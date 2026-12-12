@@ -47,6 +47,7 @@ import { MetricMatrixWidget } from '../src/components/widgets/MetricMatrixWidget
 import { QuotaPoolsWidget } from '../src/components/widgets/QuotaPoolsWidget.js';
 import { LiveActivityWidget } from '../src/components/widgets/LiveActivityWidget.js';
 import { CapsuleBarWidget } from '../src/components/widgets/CapsuleBarWidget.js';
+import { StepTableWidget } from '../src/components/widgets/StepTableWidget.js';
 import { SettingsGeneralTab } from '../src/views/settings/SettingsGeneralTab.js';
 import { SettingsStructureTab } from '../src/views/settings/SettingsStructureTab.js';
 import { StageRuleEditor } from '../src/components/settings/StageRuleEditor.js';
@@ -1479,6 +1480,162 @@ test('11. Secondary menus and floating popovers expose CustomScrollbar rails and
     scrollHost.remove?.();
     quotaWidget.destroy();
     ctxWidget.destroy();
+    uiStore.setState(prevUi, { sync: true });
+  }
+});
+
+test('12. Step & Time columns support compact density (24 / HH:mm), StepColumnsSection menu toggle, backup round-trip, and StepTableWidget cache invalidation', async (t) => {
+  const dom = setupDomEnv(t);
+  t.after(() => dom.cleanup());
+  setI18nLanguage('zh-CN');
+
+  // 12A. Normalization & backup round-trip
+  const normalized = normalizeStepColumnConfigs({
+    step: { density: 'compact', color: true },
+    time: { density: 'compact', color: false },
+    model: { density: 'compact' },
+    input_tokens: { density: 'compact' },
+    tps: { density: 'compact', color: true },
+  });
+  assert.deepEqual(normalized, {
+    step: { density: 'compact' },
+    time: { density: 'compact' },
+    tps: { color: true, density: 'compact' },
+  });
+
+  const exported = buildExportableSettingsJson({ stepColumnConfigs: normalized });
+  const parsed = parseImportedSettingsJson(exported);
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.patch.stepColumnConfigs, normalized);
+
+  // 12B. Registry rendering, tooltip preservation, and sigPart invalidation
+  const sampleDate = new Date(2026, 11, 13, 9, 5, 7);
+  const sampleMs = sampleDate.getTime();
+  const sampleStep = { stepIndex: 24, createdAtMs: sampleMs };
+
+  const fullStepCtx = { displaySettings: { stepColumnConfigs: {} } };
+  const compactStepCtx = {
+    displaySettings: {
+      stepColumnConfigs: { step: { density: 'compact' }, time: { density: 'compact' } },
+    },
+  };
+
+  const stepCell = STEP_COLUMN_REGISTRY.step.createCell();
+  STEP_COLUMN_REGISTRY.step.updateCell(stepCell.refs, sampleStep, fullStepCtx);
+  assert.equal(stepCell.refs.valEl.textContent, '#24');
+  STEP_COLUMN_REGISTRY.step.updateCell(stepCell.refs, sampleStep, compactStepCtx);
+  assert.equal(stepCell.refs.valEl.textContent, '24');
+  assert.notEqual(
+    STEP_COLUMN_REGISTRY.step.sigPart(sampleStep, fullStepCtx),
+    STEP_COLUMN_REGISTRY.step.sigPart(sampleStep, compactStepCtx),
+    'step sigPart invalidates on density toggle'
+  );
+
+  const timeCell = STEP_COLUMN_REGISTRY.time.createCell();
+  STEP_COLUMN_REGISTRY.time.updateCell(timeCell.refs, sampleStep, fullStepCtx);
+  assert.equal(timeCell.refs.valEl.textContent, '09:05:07');
+  assert.equal(timeCell.refs.td.getAttribute('title'), '2026-12-13 09:05:07');
+  STEP_COLUMN_REGISTRY.time.updateCell(timeCell.refs, sampleStep, compactStepCtx);
+  assert.equal(timeCell.refs.valEl.textContent, '09:05');
+  assert.equal(
+    timeCell.refs.td.getAttribute('title'),
+    '2026-12-13 09:05:07',
+    'Compact time preserves full timestamp tooltip'
+  );
+  assert.notEqual(
+    STEP_COLUMN_REGISTRY.time.sigPart(sampleStep, fullStepCtx),
+    STEP_COLUMN_REGISTRY.time.sigPart(sampleStep, compactStepCtx),
+    'time sigPart invalidates on density toggle'
+  );
+
+  // Missing timestamp gracefully falls back to dash in both modes
+  STEP_COLUMN_REGISTRY.time.updateCell(timeCell.refs, { stepIndex: 1, createdAtMs: 0 }, compactStepCtx);
+  assert.equal(timeCell.refs.valEl.textContent, '—');
+  assert.equal(timeCell.refs.td.getAttribute('title'), null);
+
+  // 12C. StepTableWidget re-renders when stepColumnConfigs changes with identical steps array reference
+  const tableWidget = StepTableWidget({ standalone: true, interactiveBadges: false });
+  const sameSteps = [sampleStep];
+  tableWidget.refs.renderStepTable(sameSteps, 'cid-cache-test', ['step', 'time'], 'zh-CN', {
+    displaySettings: { stepColumnConfigs: {} },
+  });
+  let tds = tableWidget.refs.stepsTbody.querySelectorAll('td');
+  assert.equal(tds[0]?.textContent, '#24');
+  assert.equal(tds[1]?.textContent, '09:05:07');
+
+  tableWidget.refs.renderStepTable(sameSteps, 'cid-cache-test', ['step', 'time'], 'zh-CN', {
+    displaySettings: {
+      stepColumnConfigs: { step: { density: 'compact' }, time: { density: 'compact' } },
+    },
+  });
+  tds = tableWidget.refs.stepsTbody.querySelectorAll('td');
+  assert.equal(tds[0]?.textContent, '24', 'StepTableWidget updates step cell even with same steps reference');
+  assert.equal(tds[1]?.textContent, '09:05', 'StepTableWidget updates time cell even with same steps reference');
+  tableWidget.destroy();
+
+  // 12D. StepColumnsSection menu exposes 简/繁 for step & time, persists config, and skips unsupported model column
+  const postedPatches = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/api/settings') && init?.body) {
+      postedPatches.push(JSON.parse(init.body));
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, settings: {} }),
+    };
+  };
+  const prevUi = { ...uiStore.getState() };
+  uiStore.setState({ activeView: 'settings', settingsSubTab: 'structure', settingsStructureTab: 'steps' }, { sync: true });
+  const tab = SettingsStructureTab({});
+  try {
+    dom.document.body.appendChild(tab.el);
+    tab.refs.renderSettings({
+      stepTableColumns: ['step', 'time', 'model', 'tps'],
+      stepColumnConfigs: {},
+    });
+
+    const getHeader = (colKey) =>
+      tab.refs.stepTablePreview.refs.stepsTheadRow.querySelector(`th[data-col-key="${colKey}"]`);
+    const getFirstRowCellText = (colIdx) =>
+      tab.refs.stepTablePreview.refs.stepsTbody.children[0]?.children[colIdx]?.textContent || '';
+
+    assert.equal(getFirstRowCellText(0).endsWith('#24'), true, 'Step preview starts in full mode (#24)');
+    assert.match(getFirstRowCellText(1), /^\d{2}:\d{2}:\d{2}$/, 'Time preview starts in full mode (HH:mm:ss)');
+
+    // Click step column header -> toggle to compact
+    getHeader('step').dispatchEvent({ type: 'click', stopPropagation() {} });
+    let densityBtns = tab.refs.canvasMenu.el.querySelectorAll('.seg-btn');
+    let compactBtn = densityBtns.find((b) => b.getAttribute('data-seg-value') === 'compact');
+    assert.ok(compactBtn, 'Step column menu renders 简（极简） option');
+    compactBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(getFirstRowCellText(0).includes('#'), false, 'Step preview removes # after toggling compact');
+    assert.equal(getFirstRowCellText(0).endsWith('24'), true, 'Step preview shows bare step number 24');
+    assert.equal(postedPatches.at(-1)?.stepColumnConfigs?.step?.density, 'compact');
+    tab.refs.canvasMenu.close();
+
+    // Click time column header -> toggle to compact
+    getHeader('time').dispatchEvent({ type: 'click', stopPropagation() {} });
+    densityBtns = tab.refs.canvasMenu.el.querySelectorAll('.seg-btn');
+    compactBtn = densityBtns.find((b) => b.getAttribute('data-seg-value') === 'compact');
+    assert.ok(compactBtn, 'Time column menu renders 简（极简） option');
+    compactBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.match(getFirstRowCellText(1), /^\d{2}:\d{2}$/, 'Time preview shows HH:mm after toggling compact');
+    assert.equal(postedPatches.at(-1)?.stepColumnConfigs?.time?.density, 'compact');
+    tab.refs.canvasMenu.close();
+
+    // Click model column header -> should NOT render a no-op density segmented control
+    getHeader('model').dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.equal(
+      tab.refs.canvasMenu.el.querySelectorAll('.seg-btn').length,
+      0,
+      'Model column menu does not render a dead density toggle'
+    );
+    tab.refs.canvasMenu.close();
+  } finally {
+    tab.destroy();
     uiStore.setState(prevUi, { sync: true });
   }
 });
