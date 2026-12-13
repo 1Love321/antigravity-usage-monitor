@@ -1421,14 +1421,25 @@ function isNodeOrAncestorHidden(el) {
   return false;
 }
 
+const RIGHT_SIDEBAR_LAYOUT_COMBINED_SELECTOR = [
+  ...RIGHT_SIDEBAR_SASH_SELECTORS,
+  ...RIGHT_SIDEBAR_PANE_SELECTORS,
+].join(', ');
+
 // Include hidden panes so their subsequent opening also triggers layout observation.
 export function getRightSidebarLayoutElements() {
-  return typeof document === 'undefined'
-    ? []
-    : querySimpleSelectorList(document, [
-        ...RIGHT_SIDEBAR_SASH_SELECTORS,
-        ...RIGHT_SIDEBAR_PANE_SELECTORS,
-      ]);
+  if (typeof document === 'undefined') return [];
+  if (typeof document.querySelectorAll === 'function') {
+    try {
+      return Array.from(document.querySelectorAll(RIGHT_SIDEBAR_LAYOUT_COMBINED_SELECTOR));
+    } catch {
+      // Fall back to individual queries on non-standard mock DOM implementations
+    }
+  }
+  return querySimpleSelectorList(document, [
+    ...RIGHT_SIDEBAR_SASH_SELECTORS,
+    ...RIGHT_SIDEBAR_PANE_SELECTORS,
+  ]);
 }
 
 /**

@@ -83288,11 +83288,21 @@ if(isNodeHiddenByStyle(node))return true;
 }
 return false;
 }
+const RIGHT_SIDEBAR_LAYOUT_COMBINED_SELECTOR =[
+...RIGHT_SIDEBAR_SASH_SELECTORS,
+...RIGHT_SIDEBAR_PANE_SELECTORS,
+].join(', ');
 
 function getRightSidebarLayoutElements(){
-return typeof document === 'undefined'
-?[]
-: querySimpleSelectorList(document,[
+if(typeof document === 'undefined')return[];
+if(typeof document.querySelectorAll === 'function'){
+try{
+return Array.from(document.querySelectorAll(RIGHT_SIDEBAR_LAYOUT_COMBINED_SELECTOR));
+} catch{
+
+}
+}
+return querySimpleSelectorList(document,[
 ...RIGHT_SIDEBAR_SASH_SELECTORS,
 ...RIGHT_SIDEBAR_PANE_SELECTORS,
 ]);
@@ -84799,13 +84809,39 @@ updateResponsiveLayout();
 updateResponsiveLayout();
 }
 }
+let closedObserverSyncTimer = null;
+let lastObserverSyncMs = 0;
 function syncHostLayout(){
 if(isDisposed())return;
-const observersChanged = syncHostLayoutObservers();
-if(!(panels.popoverOpen || panels.tooltipOpen || panels.multiOpen)){
+const anyOverlayOpen = Boolean(panels.popoverOpen || panels.tooltipOpen || panels.multiOpen);
+if(!anyOverlayOpen){
 lastHostBoundsSig = '';
+const nowMs = Date.now();
+if(nowMs - lastObserverSyncMs < 250){
+if(!closedObserverSyncTimer){
+closedObserverSyncTimer = setTimeout(()=>{
+closedObserverSyncTimer = null;
+if(isDisposed())return;
+lastObserverSyncMs = Date.now();
+syncHostLayoutObservers();
+},250);
+}
 return;
 }
+if(closedObserverSyncTimer){
+clearTimeout(closedObserverSyncTimer);
+closedObserverSyncTimer = null;
+}
+lastObserverSyncMs = nowMs;
+syncHostLayoutObservers();
+return;
+}
+if(closedObserverSyncTimer){
+clearTimeout(closedObserverSyncTimer);
+closedObserverSyncTimer = null;
+}
+lastObserverSyncMs = Date.now();
+const observersChanged = syncHostLayoutObservers();
 const nextSig = readHostBoundsSnapshot().sig;
 if(!observersChanged && nextSig === lastHostBoundsSig){
 return;
@@ -84979,6 +85015,10 @@ if(dockRafId && typeof cancelAnimationFrame === 'function')cancelAnimationFrame(
 dockRafId = 0;
 if(layoutRafId && typeof cancelAnimationFrame === 'function')cancelAnimationFrame(layoutRafId);
 layoutRafId = 0;
+if(closedObserverSyncTimer){
+clearTimeout(closedObserverSyncTimer);
+closedObserverSyncTimer = null;
+}
 }
 const scope = createDisposableScope('OverlayPlacement');
 scope.add(stopScheduling);
@@ -87738,7 +87778,6 @@ ensureCapsuleDocked();
 sessionSync.setMountMode(nextMountMode);
 renderCapsuleTelemetry();
 if(panels.popoverOpen){
-positionFloatingElements();
 schedulePopoverLayoutSync();
 }
 }
@@ -87756,7 +87795,6 @@ settingsStructureTab: st.settingsStructureTab,
 ()=>{
 renderCapsuleTelemetry();
 if(panels.popoverOpen){
-positionFloatingElements();
 schedulePopoverLayoutSync();
 if(typeof requestAnimationFrame === 'function'){
 panels.queueLayoutSync(true);
@@ -87921,6 +87959,65 @@ hostDomMicrotaskPending = false;
 flushHostDomMutationCheck();
 });
 }
+const BENIGN_STREAM_TAGS = new Set(['SPAN','CODE','PRE','P','STRONG','EM','B','I','BR','LI','UL','OL','A','SMALL','MARK']);
+function isBenignStreamNode(node){
+if(!node)return true;
+if(node.nodeType === 3)return true;
+if(node.nodeType !== 1)return false;
+const tag = String(node.tagName || '').toUpperCase();
+if(!BENIGN_STREAM_TAGS.has(tag))return false;
+if(node.getAttribute?.('contenteditable')|| node.getAttribute?.('role'))return false;
+if(node.getAttribute?.('data-cascade-id')|| node.getAttribute?.('data-selected')|| node.getAttribute?.('data-testid'))return false;
+const kids = node.childNodes;
+if(kids && kids.length > 8)return false;
+if(kids){
+for(let i = 0;i < kids.length;i += 1){
+const c = kids[i];
+if(c && c.nodeType !== 3 && !BENIGN_STREAM_TAGS.has(String(c.tagName || '').toUpperCase())){
+return false;
+}
+}
+}
+return true;
+}
+function isPureBenignStreamingMutationBatch(records){
+if(!Array.isArray(records)|| records.length === 0)return false;
+if(
+panels.popoverOpen ||
+panels.tooltipOpen ||
+panels.multiOpen ||
+!cacheAlertToastEl.hasAttribute('hidden')
+){
+return false;
+}
+if(!theme.hasObservedWorkbench())return false;
+const zones = zoneManager.getActiveZoneEntries?.()||[];
+if(zones.length === 0 || !portalHost?.isConnected)return false;
+for(let i = 0;i < zones.length;i += 1){
+const hEl = zones[i]?.host;
+if(!hEl?.isConnected || !hEl.parentElement)return false;
+}
+for(let i = 0;i < records.length;i += 1){
+const r = records[i];
+if(!r || r.type !== 'childList')return false;
+const tgt = r.target;
+if(!tgt || tgt === document.body || tgt === document.documentElement)return false;
+if(tgt.getAttribute?.('role')=== 'navigation' || tgt.getAttribute?.('data-testid'))return false;
+const added = r.addedNodes;
+if(added){
+for(let j = 0;j < added.length;j += 1){
+if(!isBenignStreamNode(added[j]))return false;
+}
+}
+const removed = r.removedNodes;
+if(removed){
+for(let j = 0;j < removed.length;j += 1){
+if(!isBenignStreamNode(removed[j]))return false;
+}
+}
+}
+return true;
+}
 placement.start();
 if(typeof MutationObserver !== 'undefined'){
 theme.start();
@@ -87931,6 +88028,9 @@ Array.isArray(records)&&
 records.length > 0 &&
 records.every((r)=> zoneManager.isNodeManagedHost(r?.target)|| r?.target === portalHost)
 ){
+return;
+}
+if(isPureBenignStreamingMutationBatch(records)){
 return;
 }
 scheduleHostDomMutationCheck();

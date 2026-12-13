@@ -886,13 +886,40 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
     }
   }
 
+  let closedObserverSyncTimer = null;
+  let lastObserverSyncMs = 0;
+
   function syncHostLayout() {
     if (isDisposed()) return;
-    const observersChanged = syncHostLayoutObservers();
-    if (!(panels.popoverOpen || panels.tooltipOpen || panels.multiOpen)) {
+    const anyOverlayOpen = Boolean(panels.popoverOpen || panels.tooltipOpen || panels.multiOpen);
+    if (!anyOverlayOpen) {
       lastHostBoundsSig = '';
+      const nowMs = Date.now();
+      if (nowMs - lastObserverSyncMs < 250) {
+        if (!closedObserverSyncTimer) {
+          closedObserverSyncTimer = setTimeout(() => {
+            closedObserverSyncTimer = null;
+            if (isDisposed()) return;
+            lastObserverSyncMs = Date.now();
+            syncHostLayoutObservers();
+          }, 250);
+        }
+        return;
+      }
+      if (closedObserverSyncTimer) {
+        clearTimeout(closedObserverSyncTimer);
+        closedObserverSyncTimer = null;
+      }
+      lastObserverSyncMs = nowMs;
+      syncHostLayoutObservers();
       return;
     }
+    if (closedObserverSyncTimer) {
+      clearTimeout(closedObserverSyncTimer);
+      closedObserverSyncTimer = null;
+    }
+    lastObserverSyncMs = Date.now();
+    const observersChanged = syncHostLayoutObservers();
     const nextSig = readHostBoundsSnapshot().sig;
     if (!observersChanged && nextSig === lastHostBoundsSig) {
       return;
@@ -1077,6 +1104,10 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
     dockRafId = 0;
     if (layoutRafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(layoutRafId);
     layoutRafId = 0;
+    if (closedObserverSyncTimer) {
+      clearTimeout(closedObserverSyncTimer);
+      closedObserverSyncTimer = null;
+    }
   }
   const scope = createDisposableScope('OverlayPlacement');
   scope.add(stopScheduling);
