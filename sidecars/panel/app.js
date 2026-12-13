@@ -40914,6 +40914,44 @@ let hoveredIdx = -1;
 let lastFitPointer = null;
 let lastSig = '';
 let lastUpdateParams = null;
+let lastFastReuseKey = null;
+let lastFastResult = null;
+const scatterDotPool =[];
+function syncScatterCircles(specs){
+const existingLen = scatterDotPool.length;
+const needed = specs.length;
+let frag = null;
+for(let i = 0;i < needed;i += 1){
+const sp = specs[i];
+let dot;
+if(i < existingLen){
+dot = scatterDotPool[i];
+} else{
+dot = document.createElementNS(SVG_NS,'circle');
+scatterDotPool.push(dot);
+if(!frag && typeof document.createDocumentFragment === 'function'){
+frag = document.createDocumentFragment();
+}
+(frag || scatterGroup).appendChild(dot);
+}
+patchAttr(dot,'cx',sp.cx);
+patchAttr(dot,'cy',sp.cy);
+patchAttr(dot,'r',sp.r);
+patchAttr(dot,'class',sp.cls);
+if(sp.accent){
+patchStyleVar(dot,'--sstep-fit-accent',sp.accent);
+} else if(dot.style?.removeProperty){
+dot.style.removeProperty('--sstep-fit-accent');
+} else{
+patchStyleVar(dot,'--sstep-fit-accent','');
+}
+}
+if(frag)scatterGroup.appendChild(frag);
+while(scatterDotPool.length > needed){
+const dead = scatterDotPool.pop();
+if(dead?.parentNode === scatterGroup)scatterGroup.removeChild(dead);
+}
+}
 let fitCacheMetric = '';
 const fitCache = new Map();
 const multiFitNodesByKey = new Map();
@@ -41092,6 +41130,7 @@ cachedFitSvgRect = null;
 fitTooltipCtrl.invalidateRects();
 if(syncViewWidth()&& lastUpdateParams){
 lastSig = '';
+lastFastReuseKey = null;
 update({...lastUpdateParams,_skipMorph: true});
 }
 });
@@ -41100,6 +41139,7 @@ resizeObs.observe(plotStage);
 onWinResize =()=>{
 if(syncViewWidth()&& lastUpdateParams){
 lastSig = '';
+lastFastReuseKey = null;
 update({...lastUpdateParams,_skipMorph: true});
 }
 };
@@ -41241,6 +41281,40 @@ displaySettings,
 };
 currentMetric = metric;
 syncViewWidth();
+const curLocale = getEffectiveLocale();
+const fastKeysSig = Array.isArray(modelGroupKeys)? modelGroupKeys.join('\u0001'): '';
+const fastSettingsSig = displaySettings
+? `${displaySettings.modelDisplayMode || ''}|${displaySettings.hideModelReasoningTier ? 1 : 0}|${displaySettings.showRawModelId ? 1 : 0}|${displaySettings.showModelVendorPrefix ? 1 : 0}`
+: '';
+if(
+lastFastResult &&
+lastFastReuseKey &&
+lastSig &&
+lastFastReuseKey.steps === steps &&
+lastFastReuseKey.stepsLen ===(Array.isArray(steps)? steps.length : 0)&&
+lastFastReuseKey.modelGroupKey === modelGroupKey &&
+lastFastReuseKey.fastKeysSig === fastKeysSig &&
+lastFastReuseKey.modelColorByGroup === modelColorByGroup &&
+lastFastReuseKey.metric === metric &&
+lastFastReuseKey.showAgentPrefix === showAgentPrefix &&
+lastFastReuseKey.fastSettingsSig === fastSettingsSig &&
+lastFastReuseKey.viewW === viewW &&
+lastFastReuseKey.locale === curLocale
+){
+return lastFastResult;
+}
+lastFastReuseKey ={
+steps,
+stepsLen: Array.isArray(steps)? steps.length : 0,
+modelGroupKey,
+fastKeysSig,
+modelColorByGroup,
+metric,
+showAgentPrefix,
+fastSettingsSig,
+viewW,
+locale: curLocale,
+};
 patchStyleVar(rootEl,'--sstep-fit-accent','var(--ctx-cached)');
 const rawKeys =
 Array.isArray(modelGroupKeys)&& modelGroupKeys.length > 0
@@ -41323,13 +41397,15 @@ nodes.curveEl.remove();
 while(gridGroup.firstChild)gridGroup.removeChild(gridGroup.firstChild);
 while(axesGroup.firstChild)axesGroup.removeChild(axesGroup.firstChild);
 while(scatterGroup.firstChild)scatterGroup.removeChild(scatterGroup.firstChild);
+scatterDotPool.length = 0;
 patchAttr(singleLegendEl,'hidden',false);
 patchAttr(multiLegendEl,'hidden',true);
 patchAttr(emptyHintEl,'hidden',false);
 patchText(fitMethodLabelEl,t('chart.fit.loess'));
 patchText(fitStatsEl,'n = 0');
 clearHover();
-return{sampleCount: 0,summaryBadge: t('chart.fit.zeroSamples')};
+lastFastResult ={sampleCount: 0,summaryBadge: t('chart.fit.zeroSamples')};
+return lastFastResult;
 }
 patchAttr(emptyHintEl,'hidden',true);
 const minBound = 0;
@@ -41460,14 +41536,10 @@ plotRight,
 metric,
 showAgentPrefix,
 });
-while(scatterGroup.firstChild)scatterGroup.removeChild(scatterGroup.firstChild);
 const dotRadius =
 combinedSamples.length > 80 ? '1.8' : combinedSamples.length > 36 ? '2.1' : '2.4';
 const dedupOverdraw = combinedSamples.length > 200;
-const scatterTarget =
-typeof document.createDocumentFragment === 'function'
-? document.createDocumentFragment()
-: scatterGroup;
+const scatterSpecs =[];
 const anomalyOverlayDots =[];
 const activeFitKeys = new Set();
 const fitMorphItems =[];
@@ -41484,13 +41556,13 @@ const prevCnt = binCounts.get(binKey)|| 0;
 if(prevCnt >= 6)continue;
 binCounts.set(binKey,prevCnt + 1);
 }
-const dot = document.createElementNS(SVG_NS,'circle');
-dot.setAttribute('cx',sp.x.toFixed(1));
-dot.setAttribute('cy',sp.rawY.toFixed(1));
-dot.setAttribute('r',dotRadius);
-dot.setAttribute('class','sstep-scatter-dot is-multi');
-patchStyleVar(dot,'--sstep-fit-accent',s.colorVar);
-scatterTarget.appendChild(dot);
+scatterSpecs.push({
+cx: sp.x.toFixed(1),
+cy: sp.rawY.toFixed(1),
+r: dotRadius,
+cls: 'sstep-scatter-dot is-multi',
+accent: s.colorVar,
+});
 }
 activeFitKeys.add(s.key);
 let nodes = multiFitNodesByKey.get(s.key);
@@ -41594,19 +41666,15 @@ anomalyOverlayDots.sort((a,b)=>
 a.anomalySeverity === 'danger' ? 1 : b.anomalySeverity === 'danger' ? -1 : 0
 );
 for(const sp of anomalyOverlayDots){
-const aDot = document.createElementNS(SVG_NS,'circle');
-aDot.setAttribute('cx',sp.x.toFixed(1));
-aDot.setAttribute('cy',sp.rawY.toFixed(1));
-aDot.setAttribute('r',dotRadius);
-aDot.setAttribute(
-'class',
-`sstep-scatter-dot is-anomaly${sp.anomalySeverity === 'danger' ? ' is-danger' : ''}`
-);
-scatterTarget.appendChild(aDot);
+scatterSpecs.push({
+cx: sp.x.toFixed(1),
+cy: sp.rawY.toFixed(1),
+r: dotRadius,
+cls: `sstep-scatter-dot is-anomaly${sp.anomalySeverity === 'danger' ? ' is-danger' : ''}`,
+accent: '',
+});
 }
-if(scatterTarget !== scatterGroup){
-scatterGroup.appendChild(scatterTarget);
-}
+syncScatterCircles(scatterSpecs);
 while(multiLegendEl.firstChild)multiLegendEl.removeChild(multiLegendEl.firstChild);
 for(const s of seriesList){
 const swatch = h('span',{className: 'sstep-legend-line'});
@@ -41639,13 +41707,14 @@ clearHover();
 } else if(hoveredIdx >= 0){
 showHoverAt(hoveredIdx,lastFitPointer,{forceRefresh: true});
 }
-return{
+lastFastResult ={
 sampleCount: combinedSamples.length,
 summaryBadge: t('chart.fit.multiBadge',{
 steps: combinedSamples.length,
 models: seriesList.length,
 }),
 };
+return lastFastResult;
 }
 
 const nextSingleFitKey = isPooledAll ? '__all__' : targetKeys[0]|| '__all__';
@@ -41739,13 +41808,9 @@ metric,
 showAgentPrefix,
 });
 
-while(scatterGroup.firstChild)scatterGroup.removeChild(scatterGroup.firstChild);
 const dotRadius = samples.length > 80 ? '1.8' : samples.length > 36 ? '2.1' : '2.4';
 const binCounts = samples.length > 200 ? new Map(): null;
-const scatterTarget =
-typeof document.createDocumentFragment === 'function'
-? document.createDocumentFragment()
-: scatterGroup;
+const scatterSpecs =[];
 const singleAnomalyDots =[];
 for(const s of samples){
 if(s.anomalySummary){
@@ -41758,30 +41823,27 @@ const prevCnt = binCounts.get(binKey)|| 0;
 if(prevCnt >= 6)continue;
 binCounts.set(binKey,prevCnt + 1);
 }
-const dot = document.createElementNS(SVG_NS,'circle');
-dot.setAttribute('cx',s.x.toFixed(1));
-dot.setAttribute('cy',s.rawY.toFixed(1));
-dot.setAttribute('r',dotRadius);
-dot.setAttribute('class','sstep-scatter-dot');
-scatterTarget.appendChild(dot);
+scatterSpecs.push({
+cx: s.x.toFixed(1),
+cy: s.rawY.toFixed(1),
+r: dotRadius,
+cls: 'sstep-scatter-dot',
+accent: '',
+});
 }
 singleAnomalyDots.sort((a,b)=>
 a.anomalySeverity === 'danger' ? 1 : b.anomalySeverity === 'danger' ? -1 : 0
 );
 for(const s of singleAnomalyDots){
-const aDot = document.createElementNS(SVG_NS,'circle');
-aDot.setAttribute('cx',s.x.toFixed(1));
-aDot.setAttribute('cy',s.rawY.toFixed(1));
-aDot.setAttribute('r',dotRadius);
-aDot.setAttribute(
-'class',
-`sstep-scatter-dot is-anomaly${s.anomalySeverity === 'danger' ? ' is-danger' : ''}`
-);
-scatterTarget.appendChild(aDot);
+scatterSpecs.push({
+cx: s.x.toFixed(1),
+cy: s.rawY.toFixed(1),
+r: dotRadius,
+cls: `sstep-scatter-dot is-anomaly${s.anomalySeverity === 'danger' ? ' is-danger' : ''}`,
+accent: '',
+});
 }
-if(scatterTarget !== scatterGroup){
-scatterGroup.appendChild(scatterTarget);
-}
+syncScatterCircles(scatterSpecs);
 
 if(isSingle){
 const yVal = samples[0].fitY;
@@ -41887,7 +41949,8 @@ clearHover();
 } else if(hoveredIdx >= 0){
 showHoverAt(hoveredIdx,lastFitPointer,{forceRefresh: true});
 }
-return{sampleCount: samples.length,summaryBadge};
+lastFastResult ={sampleCount: samples.length,summaryBadge};
+return lastFastResult;
 }
 return{el: rootEl,update,destroy};
 }
