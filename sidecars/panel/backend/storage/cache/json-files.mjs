@@ -349,6 +349,51 @@ export function resetCliStatusSnapshotPersistCache() {
   cliSnapshotPersistCache.clear();
 }
 
+/**
+ * 创建一个轻量尾部刷盘定时器控制器：
+ * - 仅在 `enabled === true` 时安排 `.unref()` 定时器，避免阻塞进程退出或污染同步单测；
+ * - 若已有更早到期的定时器排队则保留更早的，若新请求更紧急则缩短等待窗口。
+ *
+ * @param {() => void} onFlush
+ * @param {boolean} [enabled=false]
+ * @returns {{ schedule: (delayMs: number) => void, clear: () => void }}
+ */
+export function createDeferredPersistTimer(onFlush, enabled = false) {
+  let timer = null;
+  let dueAtWallMs = 0;
+
+  function clear() {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    dueAtWallMs = 0;
+  }
+
+  function schedule(delayMs) {
+    if (!enabled || typeof onFlush !== 'function') return;
+    const waitMs = Math.max(10, Math.ceil(Number(delayMs) || 0));
+    const targetDue = Date.now() + waitMs;
+    if (timer !== null && dueAtWallMs > 0 && dueAtWallMs <= targetDue) {
+      return;
+    }
+    clear();
+    dueAtWallMs = targetDue;
+    timer = setTimeout(() => {
+      timer = null;
+      dueAtWallMs = 0;
+      try {
+        onFlush();
+      } catch {
+        // Best-effort deferred persistence
+      }
+    }, waitMs);
+    timer.unref?.();
+  }
+
+  return { schedule, clear };
+}
+
 // ---------------------------------------------------------------------------
 // 跨模块共享运行时状态容器（首次访问时惰性加载历史轨迹缓存，避免 CLI 状态栏等无缓存消费者付出 13MB 解析开销）
 // ---------------------------------------------------------------------------

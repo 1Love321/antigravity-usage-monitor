@@ -16,13 +16,13 @@ import {
   QUOTA_RESERVATION_STATE_FILE,
   lsRuntimeEndpoint,
 } from '../core/environment.mjs';
-import { loadJson, saveJson } from '../storage/cache/json-files.mjs';
+import { createDeferredPersistTimer, loadJson, saveJson } from '../storage/cache/json-files.mjs';
 
 const AQH_SCHEMA_VERSION = 1;
 const AQH_MAX_ACCOUNTS = 32;
 const AQH_MAX_POOLS_PER_ACCOUNT = 8;
 const AQH_MAX_POINTS_PER_POOL = 1600;
-const AQH_PERSIST_MIN_INTERVAL_MS = 5000;
+const AQH_PERSIST_MIN_INTERVAL_MS = 30_000;
 const AQH_RESET_DRIFT_PERSIST_MS = 30 * 60_000;
 const AQH_CHANGE_EPSILON_PCT = 0.05;
 const AQH_MAX_FLAT_MERGE_GAP_MS = 6 * 3600 * 1000;
@@ -318,6 +318,8 @@ export function createAccountQuotaHistoryTracker({
   loadState = () => null,
   saveState = () => {},
   loadSeedEvents = () => null,
+  persistMinIntervalMs = AQH_PERSIST_MIN_INTERVAL_MS,
+  enableTrailingTimer = false,
 } = {}) {
   const accountsMap = new Map();
   let latestHostEmail = '';
@@ -325,7 +327,13 @@ export function createAccountQuotaHistoryTracker({
   let seededFromQr = false;
   let lastPersistMs = 0;
   let dirty = false;
+  let pendingThrottledWrite = false;
   let snapshotTouched = false;
+  const minPersistIntervalMs = Math.max(0, Number(persistMinIntervalMs) || 0);
+  const persistTimer = createDeferredPersistTimer(
+    () => persistIfNeeded(Date.now(), true),
+    enableTrailingTimer
+  );
 
   function ensureAccountEntry(email, nowMs) {
     let acc = accountsMap.get(email);
@@ -451,12 +459,22 @@ export function createAccountQuotaHistoryTracker({
   }
 
   function persistIfNeeded(nowMs, force = false) {
-    if (!dirty && !(force && snapshotTouched)) return;
-    if (!force && lastPersistMs > 0 && nowMs - lastPersistMs < AQH_PERSIST_MIN_INTERVAL_MS) {
+    if (!dirty && !(force && snapshotTouched)) {
+      if (force) persistTimer.clear();
       return;
     }
+    if (!force && lastPersistMs > 0 && minPersistIntervalMs > 0) {
+      const elapsed = nowMs - lastPersistMs;
+      if (elapsed >= 0 && elapsed < minPersistIntervalMs) {
+        pendingThrottledWrite = true;
+        persistTimer.schedule(minPersistIntervalMs - elapsed);
+        return;
+      }
+    }
+    persistTimer.clear();
     lastPersistMs = nowMs;
     dirty = false;
+    pendingThrottledWrite = false;
     snapshotTouched = false;
     const serializedAccounts = {};
     for (const [email, acc] of accountsMap.entries()) {
@@ -569,6 +587,8 @@ export function createAccountQuotaHistoryTracker({
     if (anyChanged) {
       dirty = true;
       persistIfNeeded(tsMs, false);
+    } else if (pendingThrottledWrite) {
+      persistIfNeeded(tsMs, false);
     }
   }
 
@@ -634,8 +654,10 @@ export function createAccountQuotaHistoryTracker({
     latestHostEmail = '';
     hydrated = true;
     seededFromQr = false;
+    persistTimer.clear();
     lastPersistMs = 0;
     dirty = false;
+    pendingThrottledWrite = false;
     snapshotTouched = false;
   }
 
@@ -663,6 +685,7 @@ const defaultAccountQuotaHistoryTracker = createAccountQuotaHistoryTracker({
     if (!aqhIsTestRuntime()) saveJson(ACCOUNT_QUOTA_HISTORY_FILE, payload, { indent: 0 });
   },
   loadSeedEvents: () => (aqhIsTestRuntime() ? null : loadJson(QUOTA_RESERVATION_STATE_FILE, null)),
+  enableTrailingTimer: true,
 });
 
 export function recordAccountQuotaSnapshot(email, pools, nowMs = Date.now(), opts = {}) {

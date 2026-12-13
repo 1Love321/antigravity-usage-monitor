@@ -2639,6 +2639,8 @@ test('quota-reservation: batches multi-pool persistence and isolates slope/calib
     nowMs: ts,
   });
   assert.equal(pStep3.get('Claude & GPT').rateEstimate?.isPreliminaryWeekly, false, '3rd genuine clean step promotes to calibrated');
+  assert.equal(stored?.buckets?.['local::batch@example.com::Claude & GPT::weekly']?.rateWindow?.length, 2, 'normal tick within 30s throttle window defers disk rewrite');
+  assert.equal(tracker.flush(ts), true, 'explicit flush persists deferred normal tick immediately');
   assert.equal(stored?.buckets?.['local::batch@example.com::Claude & GPT::weekly']?.rateWindow?.length, 3, 'normal tick persisted weekly rateWindow');
 
   // 3. Unpriced calls & expired leases do NOT poison Tier 2 anchor_slope

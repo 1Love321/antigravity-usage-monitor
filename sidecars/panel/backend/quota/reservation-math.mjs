@@ -100,7 +100,7 @@ export const QR_COLD_RATIO_WK_MIN_COST_USD = 0.25;
 const QR_DENSITY_MIN_TOKENS = 10_000;
 const QR_DENSITY_MIN_COST_USD = 0.05;
 export const QR_MAX_EVENT_LOG = 500;
-export const QR_PERSIST_MIN_INTERVAL_MS = 5000;
+export const QR_PERSIST_MIN_INTERVAL_MS = 30_000;
 export const QR_STATE_SCHEMA_VERSION = 2;
 
 export function qrEmptyBucketOutput() {

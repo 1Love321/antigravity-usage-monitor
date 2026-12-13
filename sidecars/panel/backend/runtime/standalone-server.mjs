@@ -953,10 +953,16 @@ export function createStandaloneWebServer(options = {}) {
   async function stop() {
     const [
       { stopLocalBackgroundCacheRebuild },
+      { flushAccountQuotaHistoryNow },
+      { flushQuotaReservationStateNow },
+      { flushSafetyMonitorStateNow },
       { flushAllEndpointCachesNow },
       { shutdownSessionPages },
     ] = await Promise.all([
       import('../scanner/background-drain.mjs'),
+      import('../quota/account-history.mjs'),
+      import('../quota/reservation-tracker.mjs'),
+      import('../safety/scanner.mjs'),
       import('../upstream/endpoints.mjs'),
       import('../sessions/pages.mjs'),
     ]);
@@ -970,7 +976,18 @@ export function createStandaloneWebServer(options = {}) {
     } catch {
       // Ignore session scan worker termination errors during shutdown
     }
-    flushAllEndpointCachesNow();
+    for (const flushFn of [
+      flushAccountQuotaHistoryNow,
+      flushQuotaReservationStateNow,
+      flushSafetyMonitorStateNow,
+      flushAllEndpointCachesNow,
+    ]) {
+      try {
+        flushFn();
+      } catch {
+        // Ignore cache flush errors during shutdown
+      }
+    }
     const srv = server;
     server = null;
     boundPort = 0;
