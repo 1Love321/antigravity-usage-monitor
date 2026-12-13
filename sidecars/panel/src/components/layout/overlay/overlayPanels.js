@@ -632,7 +632,9 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
       refs?.consumptionView?.refs?.viewScrollbar?.refresh();
     } else if (activeView === 'steps') {
       refs?.stepsView?.refs?.refreshStepTableViewport?.();
+      refs?.stepsView?.refs?.turnsList?.refreshViewport?.();
       refs?.stepsView?.refs?.stepsScroll?.refresh();
+      refs?.stepsView?.refs?.turnsScroll?.refresh?.();
       refs?.stepsView?.refs?.modelsScroll?.refresh();
     } else if (activeView === 'settings') {
       refs?.settingsView?.refs?.viewScrollbar?.refresh();
@@ -873,8 +875,10 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     }
     uiStore.setState({ monitorVisible: popoverOpen && !document.hidden }, { sync: true });
     if (popoverOpen) {
-      positionFloatingElements();
+      positionFloatingElements({ isInitialPopoverOpen: true });
       queueLayoutSync(true);
+    } else {
+      patchClasses(popoverEl, { 'is-width-morphing': false });
     }
   }
 

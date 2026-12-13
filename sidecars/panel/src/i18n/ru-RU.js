@@ -411,6 +411,7 @@ export const I18N_MESSAGES_RU_RU = Object.freeze({
 
   // Steps Detail View & Step Column Registry
   'steps.title': 'Журнал шагов',
+  'steps.tabTurns': 'Раунды',
   'steps.tabSteps': 'Шаги ({count})',
   'steps.tabStepsFiltered': 'Шаги ({filtered}/{total})',
   'steps.tabModels': 'Аналитика',
@@ -555,6 +556,24 @@ export const I18N_MESSAGES_RU_RU = Object.freeze({
   'steps.exportMd': 'Копировать отчёт Markdown',
   'steps.exportMdTip': 'Скопировать диагностический Markdown-отчёт по текущим шагам',
   'steps.exportMdDone': 'Markdown-отчёт по шагам скопирован',
+  'steps.expandAllTurns': 'Развернуть все',
+  'steps.collapseAllTurns': 'Свернуть все',
+  'steps.turnsSummary': '{turns} раунд. · {steps} шаг.',
+  'steps.turnsEmpty': 'В текущем диапазоне нет раундов',
+  'steps.turnStepCount': '{count} шаг.',
+  'steps.turnOrphanBadge': 'Пред.',
+  'steps.turnOrphanPrompt': 'Шаги до первого запроса',
+  'steps.turnPromptEmpty': 'Текст запроса не записан',
+  'steps.turnCompactionChip': 'Сжатие',
+  'steps.turnCompactionCount': 'Сжатие×{count}',
+  'steps.turnAnomalyChip': 'Сбои {count}',
+  'steps.turnRevertedChip': 'Отменено',
+  'steps.turnColTurn': 'Раунд',
+  'steps.turnColPrompt': 'Запрос',
+  'steps.turnColSteps': 'Шаги',
+  'steps.turnCtxDeltaTip': 'Контекст {start} → {end} (итого {delta})',
+  'steps.turnUnpricedTip': 'Включая {count} шаг. без оценки',
+  'steps.turnModelsTip': 'Модели: {models}',
 
   // Export & Toast Feedback
   'export.savedLocal': 'Экспортировано: {file}',

@@ -19,7 +19,7 @@ export const DEEP_DEVELOPER_UNLOCK_TAPS = 7;
 export const uiStore = createReactiveStore({
   activeView: 'overview',
   monitorVisible: true,
-  stepsSubTab: 'steps', // 'steps' | 'models'
+  stepsSubTab: 'steps', // 'turns' | 'steps' | 'models'
   settingsSubTab: 'general', // 'general' | 'structure' | 'sessions' | 'account' | 'developer' | 'other'
   settingsStructureTab: 'mount', // 'mount' | 'hover' | 'overview' | 'steps'
   deepDeveloperUnlocked: false, // 仅当前面板会话内存有效，关闭或重启后自动恢复隐藏

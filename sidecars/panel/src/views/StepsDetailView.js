@@ -1,12 +1,19 @@
 /**
- * @fileoverview View 3: StepsDetailView (步骤明细与总汇总分析视图).
- * 提供“按步查看”与“总汇总”双子视图切换：
- * - 单步测速表通过 `stepColumnRegistry.js` 动态渲染用户自选的 2..12 个字段列，并支持行级增量对账；
- * - 总汇总视图提供会话线性走势图、多模型同图趋势拟合曲线与极简高密度模型总览卡片。
+ * @fileoverview View 3: StepsDetailView (步骤明细和总汇总分析视图).
+ * 提供“按轮”、“按步查看”、“总汇总”三段子视图切换：
+ * - 按轮视图按用户提问轮次折叠聚合上下文净增量、加权缓存命中率和轮次耗时费用，点击单轮就地展开单步表；
+ * - 按步查看通过 `stepColumnRegistry.js` 动态渲染用户自选的 2..12 个字段列，支持行级增量对账；
+ * - 总汇总视图提供会话线性走势图、多模型同图趋势拟合曲线和极简高密度模型总览卡片。
  */
 
 import { normalizeClientFontScale } from '../core/appearance.js';
+import { normalizeDisplayCurrency } from '../../shared/currency-catalog.mjs';
 import { mergeSelectedAgentUnits, normalizeMultiModelSelection } from '../features/steps/stepsViewModel.js';
+import {
+  filterAndGroupStepsByTurn,
+  sortTurnGroups,
+} from '../features/steps/stepTurnRollup.js';
+import { createStepTurnRollupList } from '../features/steps/StepTurnRollupList.js';
 import { createStepsSummaryPanel } from '../features/steps/StepsSummaryPanel.js';
 import { defineComponent } from '../core/component.js';
 import { h, patchAttr, patchText } from '../core/domPatch.js';
@@ -66,6 +73,9 @@ export const StepsDetailView = defineComponent({
     let cachedSortSrc = null;
     let cachedSortSig = '';
     let cachedSortedOut = [];
+    let cachedTurnsSrcSteps = null;
+    let cachedTurnsSig = '';
+    let cachedTurnsOut = null;
 
     function applyAgentScopesSelection(nextScopes) {
       selectedAgentScopes = nextScopes;
@@ -125,15 +135,21 @@ export const StepsDetailView = defineComponent({
     });
     stepsModelSelect.el.setAttribute('hidden', '');
 
+    function normalizeStepsSubTab(tab) {
+      return tab === 'turns' || tab === 'models' ? tab : 'steps';
+    }
+
+    const initialSubTab = normalizeStepsSubTab(uiStore.getState().stepsSubTab);
     const subTabSwitch = SegmentedControl({
       ariaLabel: t('steps.title'),
-      modelValue: uiStore.getState().stepsSubTab,
+      modelValue: initialSubTab,
       options: [
+        { value: 'turns', label: t('steps.tabTurns') },
         { value: 'steps', label: t('steps.tabSteps', { count: 0 }) },
         { value: 'models', label: t('steps.tabModels') },
       ],
       onUpdateModelValue: (nextTab) => {
-        uiStore.setState({ stepsSubTab: nextTab });
+        uiStore.setState({ stepsSubTab: normalizeStepsSubTab(nextTab) });
       },
     });
 
@@ -166,6 +182,30 @@ export const StepsDetailView = defineComponent({
       contentEl: stepsTablePane,
       className: 'table-scroll-host',
     });
+    patchAttr(stepsScroll.el, 'hidden', initialSubTab !== 'steps');
+
+    let turnsScroll = null;
+    const turnsList = createStepTurnRollupList({
+      sharedInteractions: stepTableWidget.refs.interactions,
+      onSelectAgentScopes: applyAgentScopesSelection,
+      onSortChange: (nextKey, nextDir) => {
+        sortKey = nextKey || '';
+        sortDir = nextDir || '';
+        if (latestSlice) renderStepsData(latestSlice);
+      },
+      onToggleChange: () => {
+        turnsScroll?.refresh();
+        onLayoutChange?.();
+      },
+      onVirtualHeightChange: () => {
+        turnsScroll?.refresh();
+      },
+    });
+    turnsScroll = CustomScrollbar({
+      contentEl: turnsList.el,
+      className: 'table-scroll-host',
+    });
+    patchAttr(turnsScroll.el, 'hidden', initialSubTab !== 'turns');
 
     const anomalyFilterLabelEl = h('span', { className: 'steps-anomaly-filter-label text-mono' });
     const anomalyFilterClearBtn = h('button', {
@@ -311,6 +351,7 @@ export const StepsDetailView = defineComponent({
       showAnomalyTip, hideAnomalyTip, onLayoutChange,
     });
     const { modelsScroll, modelsAnomalyStripEl, modelsListEl, lineModelSelect, lineMetricSwitch, fitModelSelect, fitMetricSwitch } = summaryPanel.refs;
+    patchAttr(modelsScroll.el, 'hidden', initialSubTab !== 'models');
 
     const headerFiltersEl = h('div', { className: 'steps-header-filters', hidden: true }, [
       inlineScopeSelect.el,
@@ -341,6 +382,7 @@ export const StepsDetailView = defineComponent({
         stepsFilterToolbarEl,
         anomalyFilterBarEl,
         stepsScroll.el,
+        turnsScroll.el,
         modelsScroll.el,
         turnTipEl,
         anomalyTipEl,
@@ -354,6 +396,7 @@ export const StepsDetailView = defineComponent({
     let isDirty = false;
     function refreshStaticLocaleLabels() {
       summaryPanel.refreshLocale();
+      turnsList.refreshLocale();
       patchText(anomalyFilterClearBtn, t('steps.anomalyFilterAll'));
       patchAttr(stepSearchInput, 'placeholder', t('steps.searchPlaceholder'));
       patchAttr(stepSearchInput, 'aria-label', t('steps.searchPlaceholder'));
@@ -367,8 +410,10 @@ export const StepsDetailView = defineComponent({
       syncTableHeaderColumns(colKeys);
       if (!latestSlice) {
         subTabSwitch.setProps({
-          modelValue: uiStore.getState().stepsSubTab,
+          ariaLabel: t('steps.title'),
+          modelValue: normalizeStepsSubTab(uiStore.getState().stepsSubTab),
           options: [
+            { value: 'turns', label: t('steps.tabTurns') },
             { value: 'steps', label: t('steps.tabSteps', { count: 0 }) },
             { value: 'models', label: t('steps.tabModels') },
           ],
@@ -394,6 +439,7 @@ export const StepsDetailView = defineComponent({
         stepQuickChip = '';
         sortKey = '';
         sortDir = '';
+        turnsList.resetExpanded();
       }
 
       const baseScope = resolveScopedConversation(
@@ -493,7 +539,13 @@ export const StepsDetailView = defineComponent({
       };
 
       const showAgentPrefix = isMergedMultiAgents;
-      const showModels = uiSt.stepsSubTab === 'models';
+      const activeSubTab = normalizeStepsSubTab(uiSt.stepsSubTab);
+      const showModels = activeSubTab === 'models';
+      const isTurnsMode = activeSubTab === 'turns';
+      const isStepsMode = activeSubTab === 'steps';
+      patchAttr(stepsScroll.el, 'hidden', !isStepsMode);
+      patchAttr(turnsScroll.el, 'hidden', !isTurnsMode);
+      patchAttr(modelsScroll.el, 'hidden', !showModels);
 
       const availableModelKeys = new Set();
       const modelColorByGroup = new Map();
@@ -566,7 +618,7 @@ export const StepsDetailView = defineComponent({
         selectedTableModels,
         availableModelKeys
       );
-      const showStepsModelFilter = uiSt.stepsSubTab === 'steps' && hasMultipleModels;
+      const showStepsModelFilter = !showModels && hasMultipleModels;
       patchAttr(stepsModelSelect.el, 'hidden', !showStepsModelFilter);
       patchAttr(headerFiltersEl, 'hidden', !hasSubagents && !showStepsModelFilter);
       if (hasMultipleModels) {
@@ -633,32 +685,79 @@ export const StepsDetailView = defineComponent({
         }
       }
 
-      const filteredTableSteps = filterStepsBySearchAndChip(modelFilteredSteps, {
-        query: filterToolbarEnabled ? stepSearchQuery : '',
-        quickChip: effectiveQuickChip,
-        anomalyKindFilter: onlyAnomalies ? anomalyKindFilter : '',
-        displaySettings,
-      });
-
       const normTokenFmt = normalizeClientStepTokenComboFormat(slice.stepTokenComboFormat);
       const sortSig = `${sortKey}:${sortDir}:${normTokenFmt}:${displaySettings.modelDisplayMode}:${displaySettings.showUpstreamModel ? 1 : 0}`;
-      let tableSteps = filteredTableSteps;
-      if (sortKey && sortDir) {
-        if (cachedSortSrc === filteredTableSteps && cachedSortSig === sortSig) {
-          tableSteps = cachedSortedOut;
+      const useRootTurn = Boolean(hasSubagents && isMergedMultiAgents);
+      const activeQuery = filterToolbarEnabled ? stepSearchQuery : '';
+      const activeAnomalyKind = onlyAnomalies ? anomalyKindFilter : '';
+      let tableSteps = [];
+      let turnGroups = null;
+
+      if (isTurnsMode) {
+        const turnReverseOrder = !((sortKey === 'step' || sortKey === 'time') && sortDir === 'asc');
+        const turnsSig = `${sortSig}|${locale}|${activeQuery}|${effectiveQuickChip}|${activeAnomalyKind}|${useRootTurn ? 1 : 0}|${turnReverseOrder ? 1 : 0}|${displaySettings.hideModelVendorPrefix ? 1 : 0}|${displaySettings.hideModelReasoningTier ? 1 : 0}|${displaySettings.hideModelDateSuffix ? 1 : 0}`;
+        const sameTurnsInput =
+          cachedTurnsOut &&
+          cachedTurnsSig === turnsSig &&
+          cachedTurnsSrcSteps &&
+          (cachedTurnsSrcSteps === modelFilteredSteps ||
+            (cachedTurnsSrcSteps.length === modelFilteredSteps.length &&
+              modelFilteredSteps.every((step, i) => step === cachedTurnsSrcSteps[i])));
+        if (sameTurnsInput) {
+          turnGroups = cachedTurnsOut.turns;
+          tableSteps = cachedTurnsOut.matchedSteps;
         } else {
-          tableSteps = sortStepsByColumn(filteredTableSteps, sortKey, sortDir, {
-            stepTokenComboFormat: normTokenFmt,
+          const grouped = filterAndGroupStepsByTurn(modelFilteredSteps, {
+            query: activeQuery,
+            quickChip: effectiveQuickChip,
+            anomalyKindFilter: activeAnomalyKind,
             displaySettings,
+            reverseOrder: turnReverseOrder,
+            useRootTurn,
           });
-          cachedSortSrc = filteredTableSteps;
-          cachedSortSig = sortSig;
-          cachedSortedOut = tableSteps;
+          turnGroups =
+            sortKey && sortDir
+              ? sortTurnGroups(grouped.turns, sortKey, sortDir, {
+                  sortChildSteps: (childSteps) =>
+                    sortStepsByColumn(childSteps, sortKey, sortDir, {
+                      stepTokenComboFormat: normTokenFmt,
+                      displaySettings,
+                    }),
+                })
+              : grouped.turns;
+          tableSteps = grouped.matchedSteps;
+          cachedTurnsSrcSteps = modelFilteredSteps;
+          cachedTurnsSig = turnsSig;
+          cachedTurnsOut = { turns: turnGroups, matchedSteps: tableSteps };
         }
-      } else {
         cachedSortSrc = null;
         cachedSortSig = '';
         cachedSortedOut = [];
+      } else {
+        const filteredTableSteps = filterStepsBySearchAndChip(modelFilteredSteps, {
+          query: activeQuery,
+          quickChip: effectiveQuickChip,
+          anomalyKindFilter: activeAnomalyKind,
+          displaySettings,
+        });
+        tableSteps = filteredTableSteps;
+        if (sortKey && sortDir) {
+          if (cachedSortSrc === filteredTableSteps && cachedSortSig === sortSig) {
+            tableSteps = cachedSortedOut;
+          } else {
+            tableSteps = sortStepsByColumn(filteredTableSteps, sortKey, sortDir, {
+              stepTokenComboFormat: normTokenFmt,
+              displaySettings,
+            });
+            cachedSortSrc = filteredTableSteps;
+            cachedSortSig = sortSig;
+            cachedSortedOut = tableSteps;
+          }
+        } else {
+          cachedSortSrc = null;
+          cachedSortSig = '';
+          cachedSortedOut = [];
+        }
       }
 
       const showAnomalyFilterBar = !showModels && onlyAnomalies;
@@ -680,7 +779,10 @@ export const StepsDetailView = defineComponent({
           : t('steps.tabSteps', { count: steps.length });
 
       subTabSwitch.setProps({
+        ariaLabel: t('steps.title'),
+        modelValue: activeSubTab,
         options: [
+          { value: 'turns', label: t('steps.tabTurns') },
           { value: 'steps', label: stepsTabLabel },
           { value: 'models', label: t('steps.tabModels') },
         ],
@@ -695,7 +797,7 @@ export const StepsDetailView = defineComponent({
       const shouldAnimateNewRows = Boolean(allowNewRowFade && !showModels);
       if (!showModels) {
         const colKeys = normalizeClientStepColumns(slice.stepTableColumns);
-        renderStepTable(tableSteps, slice.cascadeId, colKeys, locale, {
+        const commonTableOpts = {
           effectiveScopes,
           hasSubagents,
           isMergedMultiAgents,
@@ -710,8 +812,31 @@ export const StepsDetailView = defineComponent({
           fontScale: slice.fontScale,
           sortKey,
           sortDir,
-        });
-        stepsScroll.refresh();
+        };
+        if (isTurnsMode) {
+          const fxStatus = slice.fxStatus || null;
+          const fxStatusSig = fxStatus
+            ? `${fxStatus.source || 'builtin'}|${fxStatus.date || ''}|${Number(fxStatus.fetchedAtMs || 0)}`
+            : '';
+          const tableOptsSig = `${colKeys.join(',')}|${effectiveScopes.join(',')}|${hasSubagents ? 1 : 0}|${isMergedMultiAgents ? 1 : 0}|${slice.showStepAgentBadge !== false ? 1 : 0}|${slice.showStepSpeedColor === true ? 1 : 0}|${slice.showStepSafetyReview === true ? 1 : 0}|${normTokenFmt}|${displaySettings.modelDisplayMode}|${displaySettings.showUpstreamModel ? 1 : 0}|${displaySettings.hideModelVendorPrefix ? 1 : 0}|${displaySettings.hideModelReasoningTier ? 1 : 0}|${displaySettings.hideModelDateSuffix ? 1 : 0}|${slice.fontScale || ''}|${sortKey}|${sortDir}`;
+          const didUpdateTurns = turnsList.render(turnGroups || [], {
+            cascadeId: slice.cascadeId,
+            colKeys,
+            locale,
+            displayCurrency: normalizeDisplayCurrency(slice.displayCurrency),
+            fxStatus,
+            fxStatusSig,
+            displaySettings,
+            tableOpts: commonTableOpts,
+            tableOptsSig,
+          });
+          if (didUpdateTurns) {
+            turnsScroll.refresh();
+          }
+        } else {
+          renderStepTable(tableSteps, slice.cascadeId, colKeys, locale, commonTableOpts);
+          stepsScroll.refresh();
+        }
         summaryPanel.releasePin();
         onLayoutChange?.();
         return;
@@ -721,28 +846,39 @@ export const StepsDetailView = defineComponent({
     }
 
     const unsubUi = uiStore.subscribe(
-      (st) => st.stepsSubTab,
+      (st) => normalizeStepsSubTab(st.stepsSubTab),
       (tab) => {
+        const isModelsTab = tab === 'models';
         hideTurnTip();
         hideAnomalyTip();
         subTabSwitch.setValue(tab);
-        patchAttr(anomalyFilterBarEl, 'hidden', tab !== 'steps' || !onlyAnomalies);
+        patchAttr(anomalyFilterBarEl, 'hidden', isModelsTab || !onlyAnomalies);
         const toolbarAllowed = latestSlice?.showStepFilterToolbar === true;
         patchAttr(
           stepsFilterToolbarEl,
           'hidden',
-          tab !== 'steps' || !toolbarAllowed || (currentTableSteps.length === 0 && !stepSearchQuery && !stepQuickChip)
+          isModelsTab ||
+            !toolbarAllowed ||
+            (currentAllConvSteps.length === 0 &&
+              currentTableSteps.length === 0 &&
+              !stepSearchQuery &&
+              !stepQuickChip)
         );
-        if (tab !== 'steps') {
+        if (isModelsTab) {
           patchAttr(stepsModelSelect.el, 'hidden', true);
           patchAttr(headerFiltersEl, 'hidden', inlineScopeSelect.el.hasAttribute('hidden'));
         }
-        stepsExportMenu.refs.setHidden(tab !== 'steps' || currentAllConvSteps.length === 0);
+        stepsExportMenu.refs.setHidden(isModelsTab || currentAllConvSteps.length === 0);
         syncHeaderRightVisibility();
         patchAttr(stepsScroll.el, 'hidden', tab !== 'steps');
-        patchAttr(modelsScroll.el, 'hidden', tab !== 'models');
+        patchAttr(turnsScroll.el, 'hidden', tab !== 'turns');
+        patchAttr(modelsScroll.el, 'hidden', !isModelsTab);
+        turnsList.setActive(tab === 'turns');
         if (getVisibleMonitorView() === 'steps' && latestSlice) {
           renderStepsData(latestSlice);
+        } else if (tab === 'turns') {
+          turnsList.refreshViewport();
+          turnsScroll.refresh();
         } else if (tab === 'steps') {
           refreshStepTableViewport();
           stepsScroll.refresh();
@@ -775,6 +911,8 @@ export const StepsDetailView = defineComponent({
         stepColumnConfigs: st.telemetry?.settings?.stepColumnConfigs,
         metricStageRules: st.telemetry?.settings?.metricStageRules,
         fontScale: normalizeClientFontScale(st.telemetry?.settings?.fontScale),
+        displayCurrency: normalizeDisplayCurrency(st.telemetry?.settings?.displayCurrency),
+        fxStatus: st.telemetry?.fxStatus || null,
       }),
       (slice) => {
         latestSlice = slice;
@@ -785,7 +923,7 @@ export const StepsDetailView = defineComponent({
         }
         isDirty = false;
         renderStepsData(slice, {
-          allowNewRowFade: uiStore.getState().stepsSubTab === 'steps',
+          allowNewRowFade: normalizeStepsSubTab(uiStore.getState().stepsSubTab) === 'steps',
         });
       }
     );
@@ -841,11 +979,13 @@ export const StepsDetailView = defineComponent({
       unsubView();
       unsubI18n();
       stepTableWidget.destroy();
+      turnsList.destroy();
       inlineScopeSelect.destroy();
       stepsModelSelect.destroy();
       stepQuickFilterSwitch.destroy();
       subTabSwitch.destroy();
       stepsScroll.destroy();
+      turnsScroll.destroy();
     });
 
     return {
@@ -866,6 +1006,8 @@ export const StepsDetailView = defineComponent({
         inlineScopeSelect,
         stepsModelSelect,
         subTabSwitch,
+        turnsList,
+        turnsScroll,
         lineModelSelect,
         lineMetricSwitch,
         fitModelSelect,

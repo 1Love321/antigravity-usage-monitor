@@ -2884,10 +2884,12 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     stepRows[0].children[0].onmouseleave();
     assert.equal(turnPromptTipEl.hasAttribute('hidden'), true, 'Leaving cell hides turn prompt preview');
 
-    // Verify '按步查看' multi-select model filter (visible when >1 model) & '总汇总' sub-tab rename
+    // Verify 3-segment sub-tab ('按轮', '按步查看', '总汇总') & multi-select model filter (visible when >1 model)
     const stepsHeaderSegBtns = stepsPane.querySelector('.steps-header-controls').querySelectorAll('.seg-btn');
-    assert.equal(stepsHeaderSegBtns[0].textContent, '按步查看 (2)');
-    assert.equal(stepsHeaderSegBtns[1].textContent, '总汇总', 'Second sub-tab renamed cleanly to 总汇总');
+    assert.equal(stepsHeaderSegBtns.length, 3);
+    assert.equal(stepsHeaderSegBtns[0].textContent, '按轮');
+    assert.equal(stepsHeaderSegBtns[1].textContent, '按步查看 (2)');
+    assert.equal(stepsHeaderSegBtns[2].textContent, '总汇总', 'Third sub-tab cleanly labeled 总汇总');
 
     const stepsModelSelectEl = stepsPane.querySelector('.steps-inline-model-select');
     assert.ok(stepsModelSelectEl, 'Inline model multi-select mounted in 按步查看 header');
@@ -2908,7 +2910,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       1,
       'Filtering 按步查看 by Gemini 4 Hydrogen narrows table to 1 matching row'
     );
-    assert.equal(stepsHeaderSegBtns[0].textContent, '按步查看 (1/2)');
+    assert.equal(stepsHeaderSegBtns[1].textContent, '按步查看 (1/2)');
     // Reset 按步查看 model filter back to 全部模型
     stepsModelSelectEl
       .querySelectorAll('.select-option')
@@ -2918,7 +2920,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(stepsPane.querySelectorAll('.data-table')[0].children[1].children.length, 2);
 
     // Switch to '总汇总' sub-tab and verify top SessionLineChart + ModelFitChart + minimalist model cards
-    stepsHeaderSegBtns[1].dispatchEvent({ type: 'click', stopPropagation() {} });
+    stepsHeaderSegBtns[2].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(
       stepsModelSelectEl.hasAttribute('hidden'),
@@ -3151,7 +3153,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     );
 
     // Restore sub-tab to 'steps', reset scope to 'all', and verify multi-agent rootTurnIndex rail + decoupled [主]/[子] badge toggle
-    stepsHeaderSegBtns[0].dispatchEvent({ type: 'click', stopPropagation() {} });
+    stepsHeaderSegBtns[1].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 15));
     inlineScopeSelectEl
       .querySelectorAll('.select-option')
@@ -5876,7 +5878,20 @@ test('WindowOverlayShell adaptive popover width handles virtualized .is-cols-loc
       '612px',
       'Auto width must pierce .is-cols-locked, unscale pop-in scale(0.975), and include pane padding-right'
     );
+    assert.equal(
+      popEl.classList.contains('is-width-morphing'),
+      true,
+      'Widening an already-open popover activates the 150ms width/left transition class'
+    );
     assert.equal(stepTable.classList.contains('is-cols-locked'), true, 'Virtualized 138-row table stays column-locked after measuring');
+
+    // Width transition finishes cleanly and removes .is-width-morphing
+    popEl.dispatchEvent({ type: 'transitionend', target: popEl, propertyName: 'width' });
+    assert.equal(
+      popEl.classList.contains('is-width-morphing'),
+      false,
+      'Popover removes .is-width-morphing once the width transition ends'
+    );
 
     // Animation finishes -> animationend re-verifies cleanly at scale=1
     popAnimScale = 1;
@@ -5886,12 +5901,31 @@ test('WindowOverlayShell adaptive popover width handles virtualized .is-cols-loc
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(popEl.style.width, '612px', 'Popover preserves exact 612px width after animationend');
 
-    // Narrowing table content (e.g. fewer columns) shrinks popover back to 540px even when previously locked with minWidth
+    // Switching to 'turns' (按轮) follows '按步查看' width (612px -> zero jump!) and ignores huge prompt scrollWidth
+    const turnsTabBtn = popEl.querySelector('.steps-panel-header .seg-btn[data-seg-value="turns"]');
+    const stepsTabBtn = popEl.querySelector('.steps-panel-header .seg-btn[data-seg-value="steps"]');
+    assert.ok(turnsTabBtn && stepsTabBtn, 'Turns and Steps sub-tab buttons exist in Steps header');
+    turnsTabBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 30));
+    const turnsTable = popEl.querySelector('.step-turns-table');
+    assert.ok(turnsTable, 'Turns table mounted on switching to turns sub-tab');
+    turnsTable.scrollWidth = 920;
+    turnsTable.offsetWidth = 920;
+    popEl.dispatchEvent({ type: 'animationend', target: popEl });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(popEl.style.width, '612px', 'Turns sub-tab follows Steps tab 612px width without jumping or blowing up to 960px');
+
+    // Switching back to Steps and narrowing table content shrinks both Steps and Turns cleanly to 540px
+    stepsTabBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 30));
     trueNaturalTableW = 360;
     stepTable.style.minWidth = '600px';
     popEl.dispatchEvent({ type: 'animationend', target: popEl });
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(popEl.style.width, '540px', 'Auto width ignores stale locked minWidth and shrinks back to 540px');
+    turnsTabBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(popEl.style.width, '540px', 'Turns sub-tab follows updated 540px Steps width cleanly');
   } finally {
     ov.dispose();
   }

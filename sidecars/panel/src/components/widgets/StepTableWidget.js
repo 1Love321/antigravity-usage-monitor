@@ -50,6 +50,8 @@ export const StepTableWidget = defineComponent({
   name: 'StepTableWidget',
   setup({ props, onCleanup }) {
     const standalone = Boolean(props.standalone);
+    const disableVirtualization = Boolean(props.disableVirtualization);
+    const sharedInteractions = props.sharedInteractions || null;
     const interactiveBadges = props.interactiveBadges !== false;
     const onSelectAgentScopes =
       typeof props.onSelectAgentScopes === 'function' ? props.onSelectAgentScopes : null;
@@ -202,7 +204,14 @@ export const StepTableWidget = defineComponent({
     ]);
     const stepsTablePane = h('div', { className: 'table-viewport is-step-table' }, [stepsTableEl]);
 
-    const interactions = createStepTableInteractions({ getBoundsEl: typeof props.getBoundsEl === 'function' ? props.getBoundsEl : () => standaloneHostEl || stepsTablePane });
+    const interactions =
+      sharedInteractions ||
+      createStepTableInteractions({
+        getBoundsEl:
+          typeof props.getBoundsEl === 'function'
+            ? props.getBoundsEl
+            : () => standaloneHostEl || stepsTablePane,
+      });
     const { turnTipEl, anomalyTipEl, hideTurnTip, hideAnomalyTip, showAnomalyTip, setBoundsElGetter } = interactions;
 
     const standaloneHostEl = standalone
@@ -819,7 +828,7 @@ export const StepTableWidget = defineComponent({
         hideTurnTip();
       }
 
-      const isVirtualized = !standalone && tableSteps.length > VIRTUAL_ROW_THRESHOLD;
+      const isVirtualized = !standalone && !disableVirtualization && tableSteps.length > VIRTUAL_ROW_THRESHOLD;
       patchClasses(stepsTableEl, {
         'has-turn-rail': railActive,
         'is-virtualized': isVirtualized,
@@ -886,7 +895,7 @@ export const StepTableWidget = defineComponent({
       paneResizeObs?.disconnect();
       paneResizeObs = null;
       rowRenderer.destroy();
-      interactions.destroy();
+      if (!sharedInteractions) interactions.destroy();
     });
 
     return {
@@ -898,6 +907,7 @@ export const StepTableWidget = defineComponent({
         stepsTbody,
         turnTipEl,
         anomalyTipEl,
+        interactions,
         syncTableHeaderColumns,
         renderStepTable,
         refreshViewport,

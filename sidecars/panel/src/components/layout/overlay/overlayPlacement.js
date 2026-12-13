@@ -30,6 +30,52 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
   let lastComposerAvailable = true;
   let lastZoneTargetsById = new Map();
   let lastResolvedZonePlan = null;
+  let lastStepsAutoWidth = 0;
+  let lastStepsAutoWidthSig = '';
+  let popoverWidthMorphTimer = 0;
+  let popoverWidthMorphCleanup = null;
+
+  function clearPopoverWidthMorph() {
+    if (popoverWidthMorphTimer) {
+      clearTimeout(popoverWidthMorphTimer);
+      popoverWidthMorphTimer = 0;
+    }
+    if (popoverWidthMorphCleanup) {
+      popoverWidthMorphCleanup();
+      popoverWidthMorphCleanup = null;
+    }
+    patchClasses(popoverEl, { 'is-width-morphing': false });
+  }
+
+  function startPopoverWidthMorph() {
+    if (popoverWidthMorphTimer) {
+      clearTimeout(popoverWidthMorphTimer);
+      popoverWidthMorphTimer = 0;
+    }
+    if (popoverWidthMorphCleanup) {
+      popoverWidthMorphCleanup();
+      popoverWidthMorphCleanup = null;
+    }
+    patchClasses(popoverEl, { 'is-width-morphing': true });
+    const finishMorph = () => {
+      clearPopoverWidthMorph();
+      if (!isDisposed() && panels.popoverOpen) {
+        refreshActiveViewScrollbars();
+      }
+    };
+    if (typeof popoverEl.addEventListener === 'function') {
+      const onTransitionEnd = (e) => {
+        if (e && e.target && e.target !== popoverEl) return;
+        if (e && e.propertyName && e.propertyName !== 'width') return;
+        finishMorph();
+      };
+      popoverEl.addEventListener('transitionend', onTransitionEnd);
+      popoverWidthMorphCleanup = () => {
+        popoverEl.removeEventListener?.('transitionend', onTransitionEnd);
+      };
+    }
+    popoverWidthMorphTimer = setTimeout(finishMorph, 180);
+  }
 
   let patchedActionToolbar = null;
   let patchedActionToolbarPrevMargin = '';
@@ -473,8 +519,9 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
     };
   }
 
-  function positionFloatingElements() {
+  function positionFloatingElements(opts = {}) {
     if (isDisposed()) return;
+    const isInitialPopoverOpen = Boolean(opts?.isInitialPopoverOpen);
     const triggerBtn = zoneManager?.getActiveTriggerButton?.() || capsuleBtn;
     const triggerHost = zoneManager?.getActiveTriggerHost?.() || capsuleHost;
     const multiHost = zoneManager?.getMultiHost?.() || capsuleHost;
@@ -568,34 +615,41 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
     if (panels.popoverOpen) {
       const maxPopCardW = panelBounds.availableWidth;
       const popWidthMode = normalizeClientPopoverWidthMode(curSettings?.popoverWidthMode);
-      let desiredPopW = Math.min(Math.round(POPOVER_BASE_WIDTH * panelScale), maxPopCardW);
+      const baseAutoPopW = Math.min(Math.round(POPOVER_BASE_WIDTH * panelScale), maxPopCardW);
+      let desiredPopW = baseAutoPopW;
       if (popWidthMode === 'custom') {
         desiredPopW = Math.min(
           normalizeClientPopoverWidth(curSettings?.popoverWidth),
           maxPopCardW
         );
       } else if (typeof popoverEl.querySelectorAll === 'function') {
-        const panes = popoverEl.querySelectorAll('.table-viewport.is-step-table');
-        const { scaleX: popScaleX } = getVisualTransformScale(popoverEl);
-        const rawPopRectW = Number(popoverEl.getBoundingClientRect?.()?.width || 0);
-        const curPopW = Number(
-          popoverEl.offsetWidth ||
-            (rawPopRectW > 0 ? rawPopRectW / popScaleX : 0) ||
-            POPOVER_BASE_WIDTH
-        );
-        for (const pane of panes) {
-          let anc = pane;
-          let inHiddenTree = false;
+        const stepsWidthSig = [
+          normalizeClientFontScale(curSettings?.fontScale),
+          Array.isArray(curSettings?.stepTableColumns) ? curSettings.stepTableColumns.join(',') : '',
+          curSettings?.modelDisplayMode || '',
+          curSettings?.showUpstreamModel ? 1 : 0,
+          curSettings?.stepTokenComboFormat || '',
+          curSettings?.showStepAgentBadge !== false ? 1 : 0,
+        ].join('|');
+        const isInHiddenTree = (node) => {
+          let anc = node;
           while (anc && anc !== popoverEl) {
-            if (anc.hasAttribute?.('hidden')) {
-              inHiddenTree = true;
-              break;
-            }
+            if (anc.hasAttribute?.('hidden')) return true;
             anc = anc.parentElement || anc.parentNode;
           }
-          if (inHiddenTree) continue;
+          return false;
+        };
+        const isInTurnRollupTree = (node) => {
+          let anc = node;
+          while (anc && anc !== popoverEl) {
+            if (anc.classList?.contains?.('step-turns-viewport')) return true;
+            anc = anc.parentElement || anc.parentNode;
+          }
+          return false;
+        };
+        const measureStepTablePopoverWidth = (pane, curPopW) => {
           const tableEl = pane.querySelector?.('.steps-data-table') || pane.firstElementChild;
-          if (!tableEl) continue;
+          if (!tableEl) return 0;
           const paneContentW = getElementContentWidth(pane);
           let naturalTableW = 0;
           if (tableEl.style) {
@@ -637,27 +691,86 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
           } else {
             naturalTableW = Math.ceil(Number(tableEl.scrollWidth || tableEl.offsetWidth || 0));
           }
-          if (naturalTableW > 0) {
-            const chromeW =
-              paneContentW > 0 && curPopW >= paneContentW
-                ? Math.max(24, curPopW - paneContentW)
-                : 52;
-            desiredPopW = Math.max(
-              desiredPopW,
-              Math.min(POPOVER_MAX_AUTO_WIDTH, maxPopCardW, naturalTableW + chromeW + 4)
-            );
+          if (naturalTableW <= 0) return 0;
+          const chromeW =
+            paneContentW > 0 && curPopW >= paneContentW
+              ? Math.max(24, curPopW - paneContentW)
+              : 52;
+          return Math.min(POPOVER_MAX_AUTO_WIDTH, maxPopCardW, naturalTableW + chromeW + 4);
+        };
+
+        const panes = popoverEl.querySelectorAll('.table-viewport.is-step-table');
+        const { scaleX: popScaleX } = getVisualTransformScale(popoverEl);
+        const rawPopRectW = Number(popoverEl.getBoundingClientRect?.()?.width || 0);
+        const curPopW = Number(
+          popoverEl.offsetWidth ||
+            (rawPopRectW > 0 ? rawPopRectW / popScaleX : 0) ||
+            POPOVER_BASE_WIDTH
+        );
+        let sawPrimaryStepPane = false;
+        let measuredStepAutoW = baseAutoPopW;
+        for (const pane of panes) {
+          if (isInHiddenTree(pane) || isInTurnRollupTree(pane)) continue;
+          sawPrimaryStepPane = true;
+          const candidateW = measureStepTablePopoverWidth(pane, curPopW);
+          if (candidateW > 0) {
+            measuredStepAutoW = Math.max(measuredStepAutoW, candidateW);
+          }
+        }
+        if (sawPrimaryStepPane) {
+          desiredPopW = Math.max(desiredPopW, measuredStepAutoW);
+          lastStepsAutoWidth = desiredPopW;
+          lastStepsAutoWidthSig = stepsWidthSig;
+        } else {
+          // On '按轮' (Turns) sub-tab, follow '按步查看' (Steps) measured width so switching
+          // between Turns and Steps causes zero horizontal jump while never letting long prompts blow up width.
+          const turnsPane = popoverEl.querySelector?.('.step-turns-viewport') || null;
+          if (turnsPane && !isInHiddenTree(turnsPane)) {
+            if (lastStepsAutoWidth > 0 && lastStepsAutoWidthSig === stepsWidthSig) {
+              desiredPopW = Math.max(
+                desiredPopW,
+                Math.min(POPOVER_MAX_AUTO_WIDTH, maxPopCardW, lastStepsAutoWidth)
+              );
+            } else {
+              let fallbackW = 0;
+              for (const pane of panes) {
+                if (!isInTurnRollupTree(pane) || isInHiddenTree(pane)) continue;
+                const candidateW = measureStepTablePopoverWidth(pane, curPopW);
+                if (candidateW > fallbackW) fallbackW = candidateW;
+              }
+              if (fallbackW > 0) {
+                desiredPopW = Math.max(desiredPopW, fallbackW);
+                lastStepsAutoWidth = desiredPopW;
+                lastStepsAutoWidthSig = stepsWidthSig;
+              } else if (lastStepsAutoWidth > 0) {
+                desiredPopW = Math.max(
+                  desiredPopW,
+                  Math.min(POPOVER_MAX_AUTO_WIDTH, maxPopCardW, lastStepsAutoWidth)
+                );
+              }
+            }
           }
         }
       }
       const prevPopWidthStyle = popoverEl.style.width || '';
+      const prevPopLeftStyle = popoverEl.style.left || '';
       const nextPopWidthStyle = `${desiredPopW}px`;
+      const panelW = Math.min(desiredPopW, maxPopCardW);
+      const shouldAnimateWidth = Boolean(
+        !isInitialPopoverOpen &&
+          prevPopWidthStyle &&
+          prevPopLeftStyle &&
+          prevPopWidthStyle !== nextPopWidthStyle &&
+          !popoverEl.classList?.contains?.('is-instant')
+      );
+      if (isInitialPopoverOpen) {
+        clearPopoverWidthMorph();
+      } else if (shouldAnimateWidth) {
+        startPopoverWidthMorph();
+      }
       popoverEl.style.setProperty?.('--wm-popover-w', nextPopWidthStyle);
       popoverEl.style.width = nextPopWidthStyle;
 
-      const rawW =
-        Number(popoverEl.offsetWidth) ||
-        desiredPopW;
-      const panelW = Math.min(rawW, maxPopCardW);
       const spaceBelowPop = vh - bRect.bottom - 12;
       const spaceAbovePop = bRect.top - 16;
       const openPopAbove =
@@ -688,6 +801,8 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
       if (prevPopWidthStyle && prevPopWidthStyle !== nextPopWidthStyle) {
         refreshActiveViewScrollbars();
       }
+    } else {
+      clearPopoverWidthMorph();
     }
 
     if (panels.tooltipOpen && !panels.popoverOpen && !panels.multiOpen) {
@@ -1080,6 +1195,7 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
   }
   const scope = createDisposableScope('OverlayPlacement');
   scope.add(stopScheduling);
+  scope.add(clearPopoverWidthMorph);
   scope.add(() => {
     resizeObserver?.disconnect();
     observedResizeElements.clear();

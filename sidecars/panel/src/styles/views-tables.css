@@ -47,7 +47,8 @@
   background: var(--modern-surface-card);
 }
 
-.table-viewport.is-step-table {
+.table-viewport.is-step-table,
+.table-viewport.step-turns-viewport {
   overflow-x: auto;
   overflow-anchor: none;
 }
@@ -1477,4 +1478,287 @@
 
 .step-cost-value {
   font-weight: 600;
+}
+
+/* --- 5. 调用明细「按提问轮次折叠复盘」(Single-Line Calm Turn Data Table) --- */
+.step-turns-viewport {
+  background: var(--modern-surface-card);
+}
+
+.step-turns-table[hidden],
+.step-turns-empty[hidden],
+.step-turn-detail-row[hidden] {
+  display: none !important;
+}
+
+.step-turns-toggle-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin-right: 2px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--dur-instant) var(--ease-fast),
+    color var(--dur-instant) var(--ease-fast);
+}
+
+.step-turns-toggle-all:hover {
+  background: var(--modern-surface-hover);
+  color: var(--text-primary);
+}
+
+.step-turns-toggle-all:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.step-turns-toggle-all-icon {
+  transition:
+    transform var(--dur-fast) var(--ease-fast),
+    color var(--dur-instant) var(--ease-fast);
+}
+
+.step-turns-toggle-all.is-expanded-all .step-turns-toggle-all-icon {
+  transform: rotate(90deg);
+  color: var(--accent-primary);
+}
+
+.step-turns-empty {
+  padding: var(--space-5) 2px;
+  text-align: center;
+  font-size: var(--fs-md);
+  border: none;
+  background: transparent;
+}
+
+.step-turns-table {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: calc(408px * var(--ui-font-scale, 1));
+}
+
+.step-turns-table.is-virtualized > tbody > tr.step-turn-header {
+  transition: none;
+}
+
+.step-turns-table > thead > tr > th {
+  font-weight: 500;
+  color: var(--text-muted);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-hairline) 65%, transparent);
+}
+
+.step-turns-table > thead > tr > th.is-right,
+.step-turns-table > tbody > tr.step-turn-header > td.is-right {
+  padding-left: calc(8px * var(--ui-font-scale, 1));
+  padding-right: calc(4px * var(--ui-font-scale, 1));
+}
+
+.step-turns-table > tbody > tr.step-turn-header {
+  background: transparent;
+  cursor: pointer;
+}
+
+.step-turns-table > tbody > tr.step-turn-header > td {
+  padding-top: calc(6.5px * var(--ui-font-scale, 1));
+  padding-bottom: calc(6.5px * var(--ui-font-scale, 1));
+}
+
+.step-turns-table > tbody.is-stripe-even > tr.step-turn-header {
+  background: var(--modern-stripe-bg);
+}
+
+.step-turns-table > tbody > tr.step-turn-header:hover {
+  background: var(--modern-surface-hover);
+}
+
+.step-turns-table > tbody > tr.step-turn-header:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent-primary) 55%, transparent);
+}
+
+.step-turns-table > tbody.is-expanded > tr.step-turn-header {
+  background: var(--modern-surface-subtle);
+}
+
+.step-turns-table > tbody.is-reverted > tr.step-turn-header {
+  opacity: 0.56;
+}
+
+.step-turns-table > tbody > tr.step-turn-detail-row,
+.step-turns-table > tbody > tr.step-turn-detail-row:hover {
+  background: transparent;
+}
+
+.step-turns-table > tbody > tr.step-turn-detail-row > td.step-turn-detail-cell {
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+}
+
+.step-turn-col-turn,
+.step-turn-col-steps,
+.step-turn-col-duration,
+.step-turn-col-ctx,
+.step-turn-col-cache,
+.step-turn-col-cost {
+  white-space: nowrap;
+}
+
+.step-turn-col-turn {
+  width: calc(64px * var(--ui-font-scale, 1));
+  padding-right: calc(6px * var(--ui-font-scale, 1));
+}
+
+.step-turn-col-steps {
+  width: calc(44px * var(--ui-font-scale, 1));
+}
+
+.step-turn-col-duration {
+  width: calc(58px * var(--ui-font-scale, 1));
+}
+
+.step-turn-col-ctx {
+  width: calc(66px * var(--ui-font-scale, 1));
+}
+
+.step-turn-col-cache {
+  width: calc(52px * var(--ui-font-scale, 1));
+}
+
+.step-turn-col-cost {
+  width: calc(60px * var(--ui-font-scale, 1));
+}
+
+.step-turn-col-prompt {
+  width: auto;
+  padding-right: calc(8px * var(--ui-font-scale, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-turn-num-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.step-turn-chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  opacity: 0.36;
+  transition:
+    transform var(--dur-fast) var(--ease-fast),
+    opacity var(--dur-instant) var(--ease-fast),
+    color var(--dur-instant) var(--ease-fast);
+}
+
+.step-turns-table > tbody > tr.step-turn-header:hover .step-turn-chevron,
+.step-turn-item.is-expanded .step-turn-chevron {
+  opacity: 1;
+}
+
+.step-turn-item.is-expanded .step-turn-chevron {
+  transform: rotate(90deg);
+  color: var(--accent-primary);
+}
+
+.step-turn-badge {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.step-turn-item.is-latest .step-turn-badge {
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.step-turn-prompt {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.step-turn-prompt.is-placeholder {
+  color: var(--text-muted);
+}
+
+.step-turn-metric.is-steps,
+.step-turn-metric.is-duration {
+  color: var(--text-muted);
+}
+
+.step-turn-metric.is-ctx,
+.step-turn-metric.is-cache {
+  color: var(--text-secondary);
+}
+
+.step-turn-metric.is-ctx.is-compacted {
+  color: var(--accent-primary);
+  font-weight: 500;
+}
+
+.step-turn-metric.is-cache.tone-warn {
+  color: var(--metric-warn);
+  font-weight: 500;
+}
+
+.step-turn-metric.is-cache.tone-danger {
+  color: var(--metric-danger);
+  font-weight: 600;
+}
+
+.step-turn-cost {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.step-turn-body {
+  padding: 2px 0 6px 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-hairline) 60%, transparent);
+  background: transparent;
+}
+
+.step-turn-body > .table-viewport.is-step-table {
+  overflow-x: auto;
+  overflow-y: visible;
+  background: transparent;
+}
+
+.step-turn-body.is-capped > .table-viewport.is-step-table {
+  max-height: 420px;
+  overflow-y: auto;
+  contain: layout style;
+}
+
+.step-turns-table > tbody.step-turn-vspacer,
+.step-turns-table > tbody.step-turn-vspacer > tr,
+.step-turns-table > tbody.step-turn-vspacer > tr:hover {
+  background: transparent;
+  pointer-events: none;
+}
+
+.step-turn-body .data-table th {
+  position: static;
+  background: transparent;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.step-turn-body .data-table td {
+  font-size: var(--fs-xs);
 }

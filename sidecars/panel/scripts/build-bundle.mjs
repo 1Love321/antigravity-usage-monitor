@@ -774,6 +774,8 @@ export const jsOrder = [
   'src/features/consumption/ConsumptionBreakdownPanel.js',
   'src/views/ConsumptionView.js',
   'src/features/steps/stepsViewModel.js',
+  'src/features/steps/stepTurnRollup.js',
+  'src/features/steps/StepTurnRollupList.js',
   'src/features/steps/StepsSummaryPanel.js',
   'src/views/StepsDetailView.js',
   'src/views/SettingsView.js',

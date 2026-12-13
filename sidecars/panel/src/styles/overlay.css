@@ -1031,6 +1031,13 @@
   transform: translate3d(0, 0, 0) scale(1);
 }
 
+.wm-popover-panel.is-width-morphing {
+  will-change: left, width;
+  transition:
+    width 150ms var(--ease-modern),
+    left 150ms var(--ease-modern);
+}
+
 .wm-hover-tip:not(.is-preview).is-morphing,
 .wm-multi-panel.is-morphing {
   overflow: hidden;
@@ -1316,6 +1323,7 @@
   .wm-multi-label,
   .wm-ring-fill,
   .wm-multi-dot,
+  .wm-popover-panel.is-width-morphing,
   .wm-hover-tip:not(.is-preview).is-morphing,
   .wm-hover-tip:not(.is-preview).is-closing,
   .wm-multi-panel.is-morphing,
