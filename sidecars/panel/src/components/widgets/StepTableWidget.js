@@ -663,11 +663,13 @@ export const StepTableWidget = defineComponent({
         displaySettings = {},
         allConversationSteps = null,
         allowNewRowFade = false,
+        disableNewRowFadeTracking = false,
         fontScale = '',
         sortKey = '',
         sortDir = '',
       } = {}
     ) {
+      const skipFadeTracking = Boolean(standalone || disableNewRowFadeTracking);
       const callArgs = [
         tableSteps,
         cascadeId,
@@ -683,8 +685,9 @@ export const StepTableWidget = defineComponent({
           showStepSafetyReview,
           stepTokenComboFormat,
           displaySettings,
-          allConversationSteps,
+          allConversationSteps: skipFadeTracking ? null : allConversationSteps,
           allowNewRowFade,
+          disableNewRowFadeTracking,
           fontScale,
           sortKey,
           sortDir,
@@ -697,7 +700,12 @@ export const StepTableWidget = defineComponent({
       lastRenderCallArgs = callArgs;
       const normCascadeId = String(cascadeId || '');
       let enteringRowKeys = null;
-      if (!normCascadeId || trackedCascadeId === null || normCascadeId !== trackedCascadeId) {
+      if (skipFadeTracking) {
+        if (seenStepKeys.size > 0) seenStepKeys.clear();
+        if (maxSeenStepByAgent.size > 0) maxSeenStepByAgent.clear();
+        lastAbsorbedAllSteps = null;
+        trackedCascadeId = normCascadeId || null;
+      } else if (!normCascadeId || trackedCascadeId === null || normCascadeId !== trackedCascadeId) {
         trackedCascadeId = normCascadeId || null;
         lastAbsorbedAllSteps = null;
         seenStepKeys.clear();
