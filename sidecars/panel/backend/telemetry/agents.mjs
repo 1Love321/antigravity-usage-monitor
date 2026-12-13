@@ -666,6 +666,11 @@ export function buildActiveConversationAssembly({
       (a, b) => a.turnIndex - b.turnIndex
     );
     if (mainTurns.length > 0) {
+      const mainTurnsByStart = mainTurns
+        .slice()
+        .sort((a, b) => a.startMs - b.startMs || a.turnIndex - b.turnIndex);
+      let turnCursor = 0;
+      let runningMaxTurn = null;
       const seenRootStarts = new Set();
       for (const st of allCombinedEnrichedSteps) {
         if (st.isReverted) {
@@ -685,13 +690,14 @@ export function buildActiveConversationAssembly({
           matched = mainTurnByIdx.get(st.turnIndex) || null;
         } else {
           const ts = st.createdAtMs || 0;
-          for (let k = mainTurns.length - 1; k >= 0; k--) {
-            if (ts >= mainTurns[k].startMs) {
-              matched = mainTurns[k];
-              break;
+          while (turnCursor < mainTurnsByStart.length && mainTurnsByStart[turnCursor].startMs <= ts) {
+            const candTurn = mainTurnsByStart[turnCursor];
+            if (!runningMaxTurn || candTurn.turnIndex > runningMaxTurn.turnIndex) {
+              runningMaxTurn = candTurn;
             }
+            turnCursor += 1;
           }
-          if (!matched) matched = mainTurns[0];
+          matched = runningMaxTurn || mainTurns[0];
         }
         if (matched) {
           st.rootTurnIndex = matched.turnIndex;
