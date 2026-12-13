@@ -340,34 +340,119 @@ function projectDisplayTelemetry(payload, requestedRevision, { omitSteps = false
   };
 }
 
-function serializeDisplayTelemetry(payload, requestedListRevision) {
-  if (typeof requestedListRevision !== 'string' || !Array.isArray(payload.conversations)) {
-    return JSON.stringify(payload);
-  }
-  const key = payload.endpoint?.id || LOCAL_ENDPOINT_ID;
-  const previous = displayConversationLists.get(key);
-  let list = previous;
-  if (!previous?.comparable || !isDeepStrictEqual(previous.conversations, payload.conversations)) {
-    const json = JSON.stringify(payload.conversations);
-    if (previous?.json !== json) {
-      // 以实际发给客户端的数据为比较基准，避免共享对象随后被修改。
-      const conversations = JSON.parse(json);
-      list = {
+const displayUsageHistories = new Map();
+
+function resolveUsageDisplayHistoryCache(key, cons) {
+  if (!cons || typeof cons !== 'object') return null;
+  const trendSeries = Array.isArray(cons.trendSeries) ? cons.trendSeries : null;
+  const monthlySeries = Array.isArray(cons.monthlySeries) ? cons.monthlySeries : null;
+  const sourcesBreakdown = Array.isArray(cons.sourcesBreakdown) ? cons.sourcesBreakdown : null;
+  const previous = displayUsageHistories.get(key);
+  let entry = previous;
+  const sameRefs = Boolean(
+    previous &&
+      previous.trendSeries === trendSeries &&
+      previous.monthlySeries === monthlySeries &&
+      previous.sourcesBreakdown === sourcesBreakdown
+  );
+  if (!sameRefs) {
+    const json = JSON.stringify({
+      trendSeries,
+      monthlySeries,
+      sourcesBreakdown,
+    });
+    if (previous?.json === json) {
+      entry = {
+        ...previous,
+        trendSeries,
+        monthlySeries,
+        sourcesBreakdown,
+      };
+    } else {
+      entry = {
         json,
         revision: randomUUID(),
-        conversations,
-        comparable: isDeepStrictEqual(conversations, payload.conversations),
+        trendSeries,
+        monthlySeries,
+        sourcesBreakdown,
       };
     }
   }
-  displayConversationLists.delete(key);
-  displayConversationLists.set(key, list);
-  if (displayConversationLists.size > MAX_DISPLAY_STEP_CACHE_ENTRIES) {
-    displayConversationLists.delete(displayConversationLists.keys().next().value);
+  displayUsageHistories.delete(key);
+  displayUsageHistories.set(key, entry);
+  if (displayUsageHistories.size > MAX_DISPLAY_STEP_CACHE_ENTRIES) {
+    displayUsageHistories.delete(displayUsageHistories.keys().next().value);
   }
-  const conversationsUnchanged = requestedListRevision === list.revision;
+  return entry;
+}
+
+function serializeDisplayTelemetry(payload, requestedListRevision, requestedUsageDisplayRevision) {
+  const negotiateList =
+    typeof requestedListRevision === 'string' && Array.isArray(payload.conversations);
+  const negotiateUsage =
+    typeof requestedUsageDisplayRevision === 'string' &&
+    Boolean(payload.consumption && typeof payload.consumption === 'object');
+  if (!negotiateList && !negotiateUsage) {
+    return JSON.stringify(payload);
+  }
+  const key = payload.endpoint?.id || LOCAL_ENDPOINT_ID;
+  let projectedPayload = payload;
+  let list = null;
+  let conversationsUnchanged = false;
+
+  if (negotiateList) {
+    const previous = displayConversationLists.get(key);
+    list = previous;
+    if (!previous || previous.conversationsRef !== payload.conversations) {
+      const json = JSON.stringify(payload.conversations);
+      if (previous && previous.json === json) {
+        list = {
+          ...previous,
+          conversationsRef: payload.conversations,
+        };
+      } else {
+        list = {
+          json,
+          revision: randomUUID(),
+          conversationsRef: payload.conversations,
+        };
+      }
+    }
+    displayConversationLists.delete(key);
+    displayConversationLists.set(key, list);
+    if (displayConversationLists.size > MAX_DISPLAY_STEP_CACHE_ENTRIES) {
+      displayConversationLists.delete(displayConversationLists.keys().next().value);
+    }
+    conversationsUnchanged = requestedListRevision === list.revision;
+  }
+
+  if (negotiateUsage) {
+    const usageHist = resolveUsageDisplayHistoryCache(key, payload.consumption);
+    if (usageHist) {
+      const usageDisplayUnchanged = requestedUsageDisplayRevision === usageHist.revision;
+      projectedPayload = {
+        ...projectedPayload,
+        usageDisplayRevision: usageHist.revision,
+        usageDisplayUnchanged,
+        ...(usageDisplayUnchanged
+          ? {
+              consumption: {
+                ...payload.consumption,
+                trendSeries: undefined,
+                monthlySeries: undefined,
+                sourcesBreakdown: undefined,
+              },
+            }
+          : {}),
+      };
+    }
+  }
+
+  if (!negotiateList) {
+    return JSON.stringify(projectedPayload);
+  }
   const body = JSON.stringify({
-    ...payload,
+    ...projectedPayload,
     conversations: undefined,
     conversationsRevision: list.revision,
     conversationsUnchanged,
@@ -707,7 +792,11 @@ export async function executeTelemetryAction(data, opts = {}) {
     contentType: 'application/json',
     headers: { 'Cache-Control': 'no-store' },
     body: displayMode && !scope
-      ? serializeDisplayTelemetry(responsePayload, data?.conversationsRevision)
+      ? serializeDisplayTelemetry(
+          responsePayload,
+          data?.conversationsRevision,
+          data?.usageDisplayRevision
+        )
       : JSON.stringify(responsePayload),
   };
 }
@@ -772,6 +861,7 @@ export function executeQuotaReservationLogAction() {
 
 export function invalidateLocalDisplayProjectionCaches() {
   displayConversationLists.delete(LOCAL_ENDPOINT_ID);
+  displayUsageHistories.delete(LOCAL_ENDPOINT_ID);
   const localPrefix = `${LOCAL_ENDPOINT_ID}::`;
   for (const key of Array.from(displayStepsCache.keys())) {
     if (key.startsWith(localPrefix)) {

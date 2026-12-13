@@ -574,6 +574,7 @@ export const ConsumptionView = defineComponent({
         selection.activeRankingTab,
         selection.modelsSortBy,
         cons.topConversations,
+        cons.topWorkspaces,
         selection.topConvsSortBy,
         cons.sourcesBreakdown,
         monthlyYear,

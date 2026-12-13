@@ -69,6 +69,7 @@ let inFlightPresetsPrefetch = null;
 let lastPrefetchedUsageRevision = 0;
 let lastReceivedSteps = null;
 let lastReceivedConversationList = null;
+let lastReceivedUsageDisplay = null;
 
 function reconcileSelectedCyclePool(payload) {
   const curPool = telemetryStore.getState().selectedCyclePool || 'all';
@@ -97,6 +98,7 @@ export function resetTelemetryForEndpointSwitch() {
   activeForceCount = 0;
   lastReceivedSteps = null;
   lastReceivedConversationList = null;
+  lastReceivedUsageDisplay = null;
   inFlightTelemetryPoll = null;
   consecutivePollFailures = 0;
   for (const [timer, resolve] of forceDelays) {
@@ -224,6 +226,8 @@ async function requestTelemetry(params, force) {
     }
     const previousList = force ? null : lastReceivedConversationList;
     params.set('conversationsRevision', previousList?.revision || '');
+    const previousUsageDisplay = force ? null : lastReceivedUsageDisplay;
+    params.set('usageDisplayRevision', previousUsageDisplay?.revision || '');
     const cdpTimeoutMs = force ? 20000 : 10000;
     let payload = await queryTelemetry(params, force ? 'telemetry-force' : 'telemetry-poll', context, {
       cdpTimeoutMs,
@@ -236,12 +240,17 @@ async function requestTelemetry(params, force) {
     const listMismatch =
       Boolean(payload?.conversationsUnchanged) &&
       (!previousList || payload.conversationsRevision !== previousList.revision);
-    if (stepsMismatch || listMismatch) {
+    const usageDisplayMismatch =
+      Boolean(payload?.usageDisplayUnchanged) &&
+      (!payload.consumption || !previousUsageDisplay || payload.usageDisplayRevision !== previousUsageDisplay.revision);
+    if (stepsMismatch || listMismatch || usageDisplayMismatch) {
       if (stepsMismatch && reqSeq === latestRequestSeq) lastReceivedSteps = null;
       if (listMismatch && reqSeq === latestRequestSeq) lastReceivedConversationList = null;
+      if (usageDisplayMismatch && reqSeq === latestRequestSeq) lastReceivedUsageDisplay = null;
       const fullParams = new URLSearchParams(params);
       if (stepsMismatch) fullParams.set('stepRevision', '');
       if (listMismatch) fullParams.set('conversationsRevision', '');
+      if (usageDisplayMismatch) fullParams.set('usageDisplayRevision', '');
       payload = await queryTelemetry(fullParams, force ? 'telemetry-force' : 'telemetry-poll', context, {
         cdpTimeoutMs,
       });
@@ -275,12 +284,29 @@ async function requestTelemetry(params, force) {
       }
       payload.conversations = previousList.conversations;
     }
+    if (payload?.usageDisplayUnchanged) {
+      if (!payload.consumption || !previousUsageDisplay || payload.usageDisplayRevision !== previousUsageDisplay.revision) {
+        if (reqSeq === latestRequestSeq) lastReceivedUsageDisplay = null;
+        throw new Error('Telemetry usage display revision mismatch');
+      }
+      if (previousUsageDisplay.trendSeries !== null) payload.consumption.trendSeries = previousUsageDisplay.trendSeries;
+      if (previousUsageDisplay.monthlySeries !== null) payload.consumption.monthlySeries = previousUsageDisplay.monthlySeries;
+      if (previousUsageDisplay.sourcesBreakdown !== null) payload.consumption.sourcesBreakdown = previousUsageDisplay.sourcesBreakdown;
+    }
     if (reqSeq !== latestRequestSeq) {
       return payload;
     }
     lastReceivedSteps = payload?.stepsOmitted ? null : readDisplaySteps(payload);
     lastReceivedConversationList = payload?.conversationsRevision && Array.isArray(payload.conversations)
       ? { revision: payload.conversationsRevision, conversations: payload.conversations }
+      : null;
+    lastReceivedUsageDisplay = payload?.usageDisplayRevision && payload?.consumption
+      ? {
+          revision: payload.usageDisplayRevision,
+          trendSeries: Array.isArray(payload.consumption.trendSeries) ? payload.consumption.trendSeries : null,
+          monthlySeries: Array.isArray(payload.consumption.monthlySeries) ? payload.consumption.monthlySeries : null,
+          sourcesBreakdown: Array.isArray(payload.consumption.sourcesBreakdown) ? payload.consumption.sourcesBreakdown : null,
+        }
       : null;
 
     if (payload?.uiBundleVersion) {
