@@ -628,6 +628,23 @@ function extractContextChannelDetails({
  * - `toolResultsTokens`：工具执行返回结果
  *
  * @param {object} chat `generatorMetadata.chatModel` 对象
+ * @returns {boolean} 是否包含可供上下文拆解消费的原始字段
+ */
+export function hasContextBreakdownInput(chat) {
+  if (!chat || typeof chat !== 'object') {
+    return false;
+  }
+  const tb = chat?.chatStartMetadata?.contextWindowMetadata?.tokenBreakdown;
+  return Boolean(
+    (Array.isArray(tb?.groups) && tb.groups.length > 0) ||
+      (Array.isArray(chat?.promptSections) && chat.promptSections.length > 0) ||
+      (Array.isArray(chat?.tools) && chat.tools.length > 0) ||
+      (Array.isArray(chat?.messagePrompts) && chat.messagePrompts.length > 0)
+  );
+}
+
+/**
+ * @param {object} chat `generatorMetadata.chatModel` 对象
  * @returns {object | null} 上下文 Token 构成明细，无任何可用元数据时返回 null
  */
 export function extractContextBreakdown(chat) {

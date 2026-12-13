@@ -2,6 +2,7 @@
 
 import {
   extractContextBreakdown,
+  hasContextBreakdownInput,
 } from './context.mjs';
 import {
   MEASUREMENT_VERSION,
@@ -95,7 +96,7 @@ export function extractModelSteps(rawSteps = [], generatorMetadata = [], initial
       if (gmMaxIdx >= 0) {
         lastKnownGmStepIdx = Math.max(lastKnownGmStepIdx, gmMaxIdx);
       }
-      if (!(gm.error && gmMaxIdx < 0) && extractContextBreakdown(gm.chatModel)) {
+      if (!(gm.error && gmMaxIdx < 0) && hasContextBreakdownInput(gm.chatModel)) {
         latestBreakdownChat = gm.chatModel;
         latestBreakdownStepIdx = gmMaxIdx >= 0 ? gmMaxIdx : lastKnownGmStepIdx;
         latestBreakdownUnindexed = gmMaxIdx < 0;
