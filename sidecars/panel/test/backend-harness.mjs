@@ -114,6 +114,7 @@ export const BACKEND_MODULE_FILES = [
   '../backend/storage/ledger/codec.mjs',
   '../backend/storage/cache/json-files.mjs',
   '../backend/storage/ledger/read.mjs',
+  '../backend/storage/ledger/search.mjs',
   '../backend/storage/ledger/store.mjs',
   '../backend/storage/cache/store.mjs',
   '../backend/storage/cache/local-store.mjs',

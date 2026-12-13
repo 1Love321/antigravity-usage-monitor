@@ -19,6 +19,7 @@ import {
 } from './json-files.mjs';
 import { hasBuiltinNodeSqlite } from '../sqlite/client.mjs';
 import { createTrajectorySqliteLedger } from '../ledger/store.mjs';
+import { searchInMemoryTrajectoryEntries } from '../ledger/search.mjs';
 import { DEFAULT_REDACTED_SESSION_TITLE, computePrecomputedStepFlags, redactLedgerMetaObject, redactLedgerStepDetailObject } from '../ledger/codec.mjs';
 import { isPlainObject } from '../../core/http-helpers.mjs';
 
@@ -78,6 +79,7 @@ export function createTrajectoryCacheStore({
   writeCacheFn = null,
   shouldBypassThrottleFn = () => false,
   registerExitHook = false,
+  brainDirs = null,
 }) {
   let maxHotSessions = Math.max(1, Math.floor(Number(hotSessionLimit) || DEFAULT_HOT_SESSION_LRU_LIMIT));
   const useSqlite =
@@ -96,6 +98,7 @@ export function createTrajectoryCacheStore({
         sqliteFilePath,
         legacyJsonPath: cacheFilePath,
         loadJsonFn,
+        brainDirs,
       })
     : null;
 
@@ -847,6 +850,30 @@ export function createTrajectoryCacheStore({
         rekeyedCount: Math.max(dbRes.rekeyedCount, memMoved),
         pairs: movedPairs,
       };
+    },
+    backfillSearchIndex(options = {}) {
+      ensureLoaded();
+      if (useSqlite && sqliteLedger) {
+        if (dirtyUpserts.size > 0 || dirtyRemovals.size > 0 || pendingEpochBump) {
+          flushTrajectoryCacheNow();
+        }
+        return sqliteLedger.backfillSearchIndex(options);
+      }
+      return { indexed: 0, remaining: 0 };
+    },
+    searchSessions(options = {}) {
+      ensureLoaded();
+      syncExternalIfDue();
+      if (useSqlite && sqliteLedger) {
+        if (dirtyUpserts.size > 0 || dirtyRemovals.size > 0 || pendingEpochBump) {
+          flushTrajectoryCacheNow();
+        }
+        return sqliteLedger.searchSessions(options);
+      }
+      return searchInMemoryTrajectoryEntries(Object.entries(cacheObj), {
+        ...options,
+        brainDirs: options.brainDirs || brainDirs,
+      });
     },
     persistTrajectoryCacheIfNeeded,
     flushTrajectoryCacheNow,

@@ -12,7 +12,12 @@ import { createSessionManagerController, normalizeSessionSortKey as normalizeSor
 import { defineComponent } from '../../core/component.js';
 import { h, patchAttr, patchClasses, patchText } from '../../core/domPatch.js';
 import { formatCompactBytes, formatCompactDateTime, formatTokensPrecise, formatUsd } from '../../core/formatters.js';
+import { getDefaultCtxInspectorAgentId } from '../../domain/telemetrySelectors.js';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
+import { searchLocalSessionsAction } from '../../store/sessionActions.js';
+import { captureEndpointContext, selectConversation } from '../../store/telemetryActions.js';
+import { telemetryStore } from '../../store/telemetryState.js';
+import { uiStore } from '../../store/uiStore.js';
 
 export { formatCompactBytes };
 import { t } from '../../i18n/index.js';
@@ -26,6 +31,61 @@ import { ToggleSwitch } from '../ui/ToggleSwitch.js';
 
 const SMGR_EXACT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SMGR_LARGE_SESSION_BYTES = 50 * 1024 * 1024;
+const SMGR_FTS_DEBOUNCE_MS = 200;
+const SMGR_FTS_MIN_QUERY_LEN = 2;
+const SMGR_FTS_RESULT_LIMIT = 50;
+const SMGR_ROW_PITCH_DEFAULT = 78;
+const SMGR_ROW_PITCH_FTS_EXCERPT = 96;
+
+function mapSmgrSourceFilterToApiSource(sourceFilter) {
+  if (sourceFilter === 'desktop') return 'app';
+  if (sourceFilter === 'cli') return 'cli';
+  if (sourceFilter === 'ide_legacy') return 'ide';
+  return 'all';
+}
+
+function mapFtsAppSourceToClientId(appSource) {
+  const s = String(appSource || '').toLowerCase();
+  if (s === 'cli') return 'cli';
+  if (s === 'ide') return 'ide_legacy';
+  return 'desktop';
+}
+
+function buildHighlightedSnippetNodes(snippet, matchRanges) {
+  const text = String(snippet || '');
+  if (!text) return [];
+  const ranges = Array.isArray(matchRanges) ? matchRanges : [];
+  if (ranges.length === 0) return [text];
+  const nodes = [];
+  let cursor = 0;
+  for (const range of ranges) {
+    const start = Math.max(cursor, Math.min(text.length, Number(range?.start || 0)));
+    const end = Math.max(start, Math.min(text.length, Number(range?.end || 0)));
+    if (end <= start) continue;
+    if (start > cursor) {
+      nodes.push(text.slice(cursor, start));
+    }
+    nodes.push(h('mark', { className: 'smgr-fts-mark', text: text.slice(start, end) }));
+    cursor = end;
+  }
+  if (cursor < text.length) {
+    nodes.push(text.slice(cursor));
+  }
+  return nodes.length > 0 ? nodes : [text];
+}
+
+function getFtsMatchBadgeLabel(item) {
+  const kind = String(item?.matchedIn || 'prompt');
+  if (kind === 'prompt') {
+    if (item?.matchedStepIndex !== null && item?.matchedStepIndex !== undefined && Number.isInteger(Number(item.matchedStepIndex))) {
+      return t('settings.smgr.ftsMatchPromptStep', { step: item.matchedStepIndex });
+    }
+    return t('settings.smgr.ftsMatchPrompt');
+  }
+  if (kind === 'artifact') return t('settings.smgr.ftsMatchArtifact');
+  if (kind === 'workspace') return t('settings.smgr.ftsMatchWorkspace');
+  return t('settings.smgr.ftsMatchTitle');
+}
 
 function buildSessionSizeTooltip(session) {
   const totalBytes = Math.max(0, Number(session?.sizeBytes || 0));
@@ -56,8 +116,40 @@ function getSessionDeleteBlockedTip(session) {
   const reason = String(session.deleteBlockedReason || '').trim();
   if (reason === 'session_running') return t('settings.smgr.deleteSessionRunningTip');
   if (reason === 'index_only_online') return t('settings.smgr.deleteIndexOnlyOnlineTip');
+  if (reason === 'ledger_only') return t('settings.smgr.deleteLedgerOnlyTip');
   if (reason === 'process_check_failed') return t('settings.smgr.guardCheckFailed');
   return t('settings.smgr.deleteRunningTip');
+}
+
+function doesRowShowFtsExcerpt(session, ftsHit) {
+  if (!ftsHit) return false;
+  const kind = String(ftsHit.matchedIn || 'prompt');
+  if (kind !== 'title') return true;
+  const displayTitle = String(session?.title || session?.sessionId || '').trim();
+  const snippet = String(ftsHit.snippet || '').trim();
+  return Boolean(snippet && snippet !== displayTitle);
+}
+
+function buildLedgerOnlySessionFromHit(hit) {
+  const clientId = mapFtsAppSourceToClientId(hit?.appSource);
+  const wsPath = String(hit?.workspacePath || '').trim();
+  const wsName = wsPath ? wsPath.split(/[\\/]/).filter(Boolean).pop() || wsPath : '';
+  return {
+    clientId,
+    sessionId: hit.cascadeId,
+    cascadeId: hit.cascadeId,
+    title: hit.title || hit.cascadeId,
+    preview: '',
+    workspaceName: wsName,
+    workspacePath: wsPath,
+    lastModifiedMs: Number(hit?.updatedAtMs || 0),
+    sizeBytes: 0,
+    indexOnly: false,
+    ledgerOnly: true,
+    canDelete: false,
+    deleteBlockedReason: 'ledger_only',
+    telemetry: null,
+  };
 }
 
 function getSortOptions() {
@@ -118,7 +210,11 @@ export const SessionManagerCard = defineComponent({
           renderList();
         },
         refreshCatalog: () => {
-          syncSourceSegments(); syncGuardNotice(); rebuildTopMoreMenu(); renderList();
+          syncSourceSegments(); syncGuardNotice(); rebuildTopMoreMenu();
+          if (isFtsQueryActive()) {
+            scheduleFtsSearch({ immediate: true, skipRender: true, preserveResultsWhileLoading: true });
+          }
+          renderList();
           getProps()?.onLayoutChange?.();
         },
       },
@@ -128,6 +224,20 @@ export const SessionManagerCard = defineComponent({
     let sourceFilter = 'all';
     let searchQuery = '';
     let prefsExpanded = false;
+    let ftsDisposed = false;
+    let ftsReqSeq = 0;
+    let ftsDebounceTimer = null;
+    let ftsStatus = 'idle'; // 'idle' | 'loading' | 'done'
+    let ftsResults = [];
+    let ftsHitMap = new Map();
+
+    function isFtsQueryActive() {
+      return Boolean(
+        state.prefs.ftsEnabled &&
+        !state.remoteUnsupported &&
+        Array.from(searchQuery).length >= SMGR_FTS_MIN_QUERY_LEN
+      );
+    }
 
     // 1. 顶栏
     const titleTextEl = h('span', { text: t('settings.smgr.title') });
@@ -177,6 +287,7 @@ export const SessionManagerCard = defineComponent({
         listEl.scrollTop = 0;
         state.lastAnchorKey = '';
         dismissConfirmDrawer();
+        scheduleFtsSearch({ skipRender: true, immediate: true });
         renderList();
       },
     });
@@ -248,6 +359,7 @@ export const SessionManagerCard = defineComponent({
         listEl.scrollTop = 0;
         state.lastAnchorKey = '';
         dismissConfirmDrawer();
+        scheduleFtsSearch({ skipRender: true });
         renderList();
       },
     });
@@ -305,6 +417,47 @@ export const SessionManagerCard = defineComponent({
         renderList();
       },
     });
+
+    const ftsCheckBoxEl = h('span', {
+      className: `select-checkbox smgr-checkbox smgr-inline-check${state.prefs.ftsEnabled ? ' is-checked' : ''}`,
+      'aria-hidden': 'true',
+    }, state.prefs.ftsEnabled ? [createSvgIcon('check', { size: 9 })] : []);
+    const ftsToggleTextEl = h('span', { text: t('settings.smgr.ftsToggle') });
+    const ftsToggleBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: `smgr-inline-toggle${state.prefs.ftsEnabled ? ' is-active' : ''}`,
+        'aria-pressed': state.prefs.ftsEnabled ? 'true' : 'false',
+        title: t('settings.smgr.ftsToggleTitle'),
+        onClick: () => {
+          state.prefs.ftsEnabled = !state.prefs.ftsEnabled;
+          controller.savePrefs();
+          syncFtsToggleButton();
+          listEl.scrollTop = 0;
+          state.lastAnchorKey = '';
+          dismissConfirmDrawer();
+          if (!state.prefs.ftsEnabled) {
+            resetFtsSearch({ skipRender: true });
+          } else {
+            scheduleFtsSearch({ immediate: true, skipRender: true });
+          }
+          renderList();
+        },
+      },
+      [ftsCheckBoxEl, ftsToggleTextEl]
+    );
+
+    function syncFtsToggleButton() {
+      const active = Boolean(state.prefs.ftsEnabled);
+      patchClasses(ftsToggleBtn, { 'is-active': active });
+      patchAttr(ftsToggleBtn, 'aria-pressed', active ? 'true' : 'false');
+      patchClasses(ftsCheckBoxEl, { 'is-checked': active });
+      ftsCheckBoxEl.textContent = '';
+      if (active) {
+        ftsCheckBoxEl.appendChild(createSvgIcon('check', { size: 9 }));
+      }
+    }
 
     const hideIdxBoxEl = h('span', {
       className: `select-checkbox smgr-checkbox smgr-inline-check${state.prefs.hideIndexOnly ? ' is-checked' : ''}`,
@@ -365,16 +518,16 @@ export const SessionManagerCard = defineComponent({
 
     const actionBarEl = h('div', { className: 'smgr-action-bar' }, [
       h('div', { className: 'smgr-action-left' }, [toggleAllBtn, clearSelBtn, selectedSizeEl]),
-      h('div', { className: 'smgr-action-right' }, [hideIdxBtn, batchDeleteBtn]),
+      h('div', { className: 'smgr-action-right' }, [ftsToggleBtn, hideIdxBtn, batchDeleteBtn]),
     ]);
 
     const toolbarEl = h('div', { className: 'smgr-toolbar' }, [searchRowEl, actionBarEl]);
 
-    // 6. 内联二次确认抽屉与结果提示条
+    // 6. 内联二次确认抽屉和结果提示条
     const confirmBoxEl = h('div', { className: 'smgr-confirm-box', hidden: true });
     const resultBoxEl = h('div', { className: 'smgr-result', hidden: true });
 
-    // 7. 100% 高度自适应列表滚动区
+    // 7. 100% 高度自适应统一会话列表滚动区
     const listEl = h('div', { className: 'smgr-list' });
     const listScrollbar = CustomScrollbar({
       contentEl: listEl,
@@ -400,18 +553,39 @@ export const SessionManagerCard = defineComponent({
       const all = getAllSessions();
       const q = searchQuery.toLowerCase();
       const isExactUuid = SMGR_EXACT_UUID_RE.test(q);
+      const ftsActive = isFtsQueryActive();
       const filtered = all.filter((s) => {
         if (sourceFilter !== 'all' && s.clientId !== sourceFilter) return false;
         if (state.prefs.hideIndexOnly && s.indexOnly && !isExactUuid) return false;
         if (!q) return true;
-        return (
+        const localMatch =
           String(s.title || '').toLowerCase().includes(q) ||
           String(s.preview || '').toLowerCase().includes(q) ||
           String(s.workspaceName || '').toLowerCase().includes(q) ||
           String(s.workspacePath || '').toLowerCase().includes(q) ||
-          String(s.sessionId || '').toLowerCase().includes(q)
-        );
+          String(s.sessionId || '').toLowerCase().includes(q);
+        if (localMatch) return true;
+        if (ftsActive && ftsHitMap.has(String(s.sessionId || '').toLowerCase())) {
+          return true;
+        }
+        return false;
       });
+
+      if (q && ftsActive && ftsResults.length > 0) {
+        const catalogLowerIds = new Set(
+          all.map((s) => String(s?.sessionId || '').trim().toLowerCase()).filter(Boolean)
+        );
+        const addedLedgerIds = new Set();
+        for (const hit of ftsResults) {
+          const lowerId = String(hit?.cascadeId || '').trim().toLowerCase();
+          if (!lowerId || catalogLowerIds.has(lowerId) || addedLedgerIds.has(lowerId)) continue;
+          const ledgerRow = buildLedgerOnlySessionFromHit(hit);
+          if (sourceFilter !== 'all' && ledgerRow.clientId !== sourceFilter) continue;
+          addedLedgerIds.add(lowerId);
+          filtered.push(ledgerRow);
+        }
+      }
+
       if (state.prefs.sortBy !== 'time_desc' || filtered.length > 1) {
         filtered.sort((a, b) => compareSessionsBySort(a, b, state.prefs.sortBy));
       }
@@ -897,7 +1071,12 @@ export const SessionManagerCard = defineComponent({
       renderList();
     }
 
-    const virtualList = createSessionVirtualList(listEl, 78, createRow, () => listScrollbar.refresh());
+    const virtualList = createSessionVirtualList(
+      listEl,
+      SMGR_ROW_PITCH_DEFAULT,
+      createRow,
+      () => listScrollbar.refresh()
+    );
 
     function renderList() {
       if (!state.catalog && state.loadError) {
@@ -910,11 +1089,28 @@ export const SessionManagerCard = defineComponent({
       const filtered = getFilteredSessions();
       syncTotalSizeBadge(filtered);
       syncSelectionButtons(filtered);
-      virtualList.setRows(filtered, () =>
-        h('div', {
-          className: 'smgr-empty',
-          text: t(state.isLoading && (!state.catalog || state.partial) ? 'settings.smgr.emptyLoading' : 'settings.smgr.emptyNone'),
-        })
+      const ftsActive = isFtsQueryActive();
+      const hasFtsExcerptRows =
+        ftsActive &&
+        ftsHitMap.size > 0 &&
+        filtered.some((s) => {
+          const hit = ftsHitMap.get(String(s?.sessionId || '').toLowerCase());
+          return doesRowShowFtsExcerpt(s, hit);
+        });
+      const emptyKey =
+        state.isLoading && (!state.catalog || state.partial)
+          ? 'settings.smgr.emptyLoading'
+          : ftsActive && ftsStatus === 'loading'
+            ? 'settings.smgr.ftsSearching'
+            : 'settings.smgr.emptyNone';
+      virtualList.setRows(
+        filtered,
+        () =>
+          h('div', {
+            className: 'smgr-empty',
+            text: t(emptyKey),
+          }),
+        hasFtsExcerptRows ? SMGR_ROW_PITCH_FTS_EXCERPT : SMGR_ROW_PITCH_DEFAULT
       );
     }
 
@@ -922,6 +1118,10 @@ export const SessionManagerCard = defineComponent({
       const key = sessionItemKey(s);
       const isChecked = s.canDelete && state.selectedKeys.has(key);
       const blockedTip = getSessionDeleteBlockedTip(s);
+      const ftsHit = isFtsQueryActive()
+        ? ftsHitMap.get(String(s.sessionId || '').toLowerCase()) || null
+        : null;
+      const showFtsExcerpt = doesRowShowFtsExcerpt(s, ftsHit);
 
       const checkBtn = h(
         'button',
@@ -954,22 +1154,28 @@ export const SessionManagerCard = defineComponent({
           className: `smgr-badge is-client-${s.clientId}`,
           text: getClientDisplayName(s.clientId),
         }),
-        h(
-          'span',
-          {
-            className: sizeBadgeClass,
-            title: s.sizePending ? t('settings.smgr.sizing') : buildSessionSizeTooltip(s),
-          },
-          [
-            createSvgIcon('database', { size: 10 }),
-            h('span', {
-              text: s.sizePending
-                ? '…'
-                : (s.sizeTruncated ? '≥ ' : '') + formatCompactBytes(sessionSizeBytes),
-            }),
-          ]
-        ),
       ];
+      if (s.ledgerOnly) {
+        tags.push(h('span', { className: 'smgr-badge is-muted', text: t('settings.smgr.tagLedgerOnly') }));
+      } else {
+        tags.push(
+          h(
+            'span',
+            {
+              className: sizeBadgeClass,
+              title: s.sizePending ? t('settings.smgr.sizing') : buildSessionSizeTooltip(s),
+            },
+            [
+              createSvgIcon('database', { size: 10 }),
+              h('span', {
+                text: s.sizePending
+                  ? '…'
+                  : (s.sizeTruncated ? '≥ ' : '') + formatCompactBytes(sessionSizeBytes),
+              }),
+            ]
+          )
+        );
+      }
       if (s.indexOnly) {
         tags.push(h('span', { className: 'smgr-badge is-muted', text: t('settings.smgr.tagIndexOnly') }));
       }
@@ -993,6 +1199,28 @@ export const SessionManagerCard = defineComponent({
         tags.push(h('span', { className: 'smgr-badge is-warn', text: t('settings.smgr.tagRunning') }));
       }
 
+      const ftsOpenBtn = ftsHit
+        ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'smgr-fts-open-btn',
+              title: t('settings.smgr.ftsOpenStepsTitle'),
+              onClick: (e) => {
+                e?.stopPropagation?.();
+                openConversationInSteps(ftsHit);
+              },
+            },
+            [
+              h('span', { text: t('settings.smgr.ftsOpenSteps') }),
+              createSvgIcon('arrow-right', { size: 10 }),
+            ]
+          )
+        : null;
+      if (ftsOpenBtn && !showFtsExcerpt) {
+        tags.push(ftsOpenBtn);
+      }
+
       const rightMetaParts = [];
       if (s.lastModifiedMs > 0) rightMetaParts.push(formatCompactDateTime(s.lastModifiedMs));
 
@@ -1008,11 +1236,54 @@ export const SessionManagerCard = defineComponent({
         }
       }
 
+      const displayTitle = s.title || s.sessionId;
+      const titleHighlightNodes =
+        ftsHit && !showFtsExcerpt
+          ? buildHighlightedSnippetNodes(ftsHit.snippet || displayTitle, ftsHit.matchRanges)
+          : null;
+      const titleEl = titleHighlightNodes
+        ? h('span', { className: 'smgr-item-title' }, titleHighlightNodes)
+        : h('span', { className: 'smgr-item-title', text: displayTitle });
+
+      const bodyChildren = [
+        h('div', { className: 'smgr-item-top' }, [
+          titleEl,
+          h('span', { className: 'smgr-item-meta', text: rightMetaParts.join(' · ') }),
+        ]),
+        h('div', { className: 'smgr-item-sub' }, [
+          h('span', { className: 'smgr-item-ws', text: s.workspaceName || s.sessionId.slice(0, 8) }),
+          ...telNodes,
+        ]),
+        h('div', { className: 'smgr-item-tags' }, tags),
+      ];
+
+      if (ftsHit && showFtsExcerpt) {
+        const matchKind = String(ftsHit.matchedIn || 'prompt');
+        const tagToneClass =
+          matchKind === 'artifact'
+            ? ' is-artifact'
+            : matchKind === 'prompt'
+              ? ' is-prompt'
+              : ' is-meta';
+        const snippetNodes = buildHighlightedSnippetNodes(
+          ftsHit.snippet || ftsHit.workspacePath || ftsHit.cascadeId,
+          ftsHit.matchRanges
+        );
+        bodyChildren.push(
+          h('div', { className: 'smgr-fts-hit' }, [
+            h('span', { className: `smgr-fts-tag${tagToneClass}`, text: getFtsMatchBadgeLabel(ftsHit) }),
+            h('span', { className: 'smgr-fts-snippet' }, snippetNodes),
+            ftsOpenBtn,
+          ])
+        );
+      }
+
       const itemEl = h(
         'div',
         {
           className: `smgr-item${isChecked ? ' is-checked' : ''}${s.canDelete ? '' : ' is-blocked'}`,
           'data-session-key': key,
+          'data-session-id': s.sessionId,
           title: blockedTip,
           onClick: (e) => {
             handleToggleSessionSelection(s, filtered, e);
@@ -1020,20 +1291,124 @@ export const SessionManagerCard = defineComponent({
         },
         [
           checkBtn,
-          h('div', { className: 'smgr-item-body' }, [
-            h('div', { className: 'smgr-item-top' }, [
-              h('span', { className: 'smgr-item-title', text: s.title || s.sessionId }),
-              h('span', { className: 'smgr-item-meta', text: rightMetaParts.join(' · ') }),
-            ]),
-            h('div', { className: 'smgr-item-sub' }, [
-              h('span', { className: 'smgr-item-ws', text: s.workspaceName || s.sessionId.slice(0, 8) }),
-              ...telNodes,
-            ]),
-            h('div', { className: 'smgr-item-tags' }, tags),
-          ]),
+          h('div', { className: 'smgr-item-body' }, bodyChildren),
         ]
       );
       return itemEl;
+    }
+
+    // -----------------------------------------------------------------------
+    // 全文记忆检索（防抖 200ms + 请求代次防串台 + 统一列表内联高亮）
+    // -----------------------------------------------------------------------
+
+    function openConversationInSteps(item) {
+      const cascadeId = String(item?.cascadeId || '').trim();
+      if (!cascadeId) return;
+      const customHandler = getProps()?.onOpenConversation;
+      if (typeof customHandler === 'function') {
+        customHandler(cascadeId, item);
+        return;
+      }
+      void selectConversation(cascadeId);
+      uiStore.setState({
+        activeView: 'steps',
+        stepsSubTab: 'steps',
+        selectedAgentScope: 'all',
+        ctxInspectorAgentId: getDefaultCtxInspectorAgentId(
+          telemetryStore.getState().telemetry?.settings
+        ),
+      });
+    }
+
+    function rebuildFtsHitMap(results) {
+      const nextMap = new Map();
+      for (const item of results) {
+        const lowerId = String(item?.cascadeId || '').trim().toLowerCase();
+        if (lowerId && !nextMap.has(lowerId)) {
+          nextMap.set(lowerId, item);
+        }
+      }
+      ftsHitMap = nextMap;
+    }
+
+    function resetFtsSearch({ skipRender = false } = {}) {
+      ftsReqSeq += 1;
+      if (ftsDebounceTimer) {
+        clearTimeout(ftsDebounceTimer);
+        ftsDebounceTimer = null;
+      }
+      const hadState = ftsStatus !== 'idle' || ftsResults.length > 0 || ftsHitMap.size > 0;
+      ftsStatus = 'idle';
+      ftsResults = [];
+      ftsHitMap = new Map();
+      if (!skipRender && hadState) {
+        renderList();
+      }
+    }
+
+    function scheduleFtsSearch({
+      immediate = false,
+      skipRender = false,
+      preserveResultsWhileLoading = false,
+    } = {}) {
+      if (ftsDebounceTimer) {
+        clearTimeout(ftsDebounceTimer);
+        ftsDebounceTimer = null;
+      }
+      if (!isFtsQueryActive()) {
+        resetFtsSearch({ skipRender });
+        return;
+      }
+      const seq = ++ftsReqSeq;
+      const querySnapshot = searchQuery;
+      const apiSource = mapSmgrSourceFilterToApiSource(sourceFilter);
+      if (!preserveResultsWhileLoading) {
+        ftsResults = [];
+        ftsHitMap = new Map();
+      }
+      ftsStatus = 'loading';
+      if (!skipRender) {
+        renderList();
+      }
+
+      const execute = async () => {
+        ftsDebounceTimer = null;
+        if (ftsDisposed || seq !== ftsReqSeq) return;
+        const context = captureEndpointContext(() => !ftsDisposed && seq === ftsReqSeq);
+        const customSearch = getProps()?.searchSessions;
+        const runner = typeof customSearch === 'function' ? customSearch : searchLocalSessionsAction;
+        try {
+          const res = await runner(
+            { q: querySnapshot, source: apiSource, limit: SMGR_FTS_RESULT_LIMIT },
+            context
+          );
+          if (ftsDisposed || seq !== ftsReqSeq || !context.isValid()) return;
+          if (res?.error === 'unsupported_remote') {
+            ftsStatus = 'idle';
+            ftsResults = [];
+            ftsHitMap = new Map();
+          } else {
+            ftsResults = Array.isArray(res?.results) ? res.results : [];
+            rebuildFtsHitMap(ftsResults);
+            ftsStatus = 'done';
+          }
+          renderList();
+        } catch (err) {
+          if (err?.name === 'AbortError' || ftsDisposed || seq !== ftsReqSeq) return;
+          ftsResults = [];
+          ftsHitMap = new Map();
+          ftsStatus = 'done';
+          renderList();
+        }
+      };
+
+      if (immediate) {
+        void execute();
+      } else {
+        ftsDebounceTimer = setTimeout(() => {
+          void execute();
+        }, SMGR_FTS_DEBOUNCE_MS);
+      }
     }
 
     // -----------------------------------------------------------------------
@@ -1065,6 +1440,8 @@ export const SessionManagerCard = defineComponent({
         ariaLabel: t('settings.smgr.searchAria'),
         clearAriaLabel: t('settings.smgr.clearSearchAria'),
       });
+      patchText(ftsToggleTextEl, t('settings.smgr.ftsToggle'));
+      patchAttr(ftsToggleBtn, 'title', t('settings.smgr.ftsToggleTitle'));
       sortSelect.setProps({
         ariaLabel: t('settings.smgr.sortAria'),
         modelValue: state.prefs.sortBy,
@@ -1087,6 +1464,12 @@ export const SessionManagerCard = defineComponent({
     syncSourceSegments();
 
     onCleanup(() => {
+      ftsDisposed = true;
+      ftsReqSeq += 1;
+      if (ftsDebounceTimer) {
+        clearTimeout(ftsDebounceTimer);
+        ftsDebounceTimer = null;
+      }
       controller.destroy();
       virtualList.destroy();
       moreMenu.destroy();
@@ -1104,6 +1487,7 @@ export const SessionManagerCard = defineComponent({
         totalSizeBadge,
         selectedSizeEl,
         searchInput: searchControl.inputEl,
+        ftsToggleBtn,
         sortSelect,
         hideIdxBtn,
         toggleAllBtn,
@@ -1115,7 +1499,10 @@ export const SessionManagerCard = defineComponent({
         isLoaded: () => state.loadedOnce,
         ensureLoaded,
         reload,
-        markStale,
+        markStale: () => {
+          resetFtsSearch({ skipRender: true });
+          markStale();
+        },
         refreshLabels,
       },
     };

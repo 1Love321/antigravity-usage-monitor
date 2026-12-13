@@ -7,7 +7,8 @@
 
 import { h, patchClasses } from '../../core/domPatch.js';
 
-export function createSessionVirtualList(listEl, pitch, createRow, refresh) {
+export function createSessionVirtualList(listEl, defaultPitch, createRow, refresh) {
+  let pitch = defaultPitch;
   const mounted = new Map();
   let windowRows = [];
   let virtual = false;
@@ -15,7 +16,11 @@ export function createSessionVirtualList(listEl, pitch, createRow, refresh) {
   const rowCanvas = h('div', { className: 'session-row-canvas' });
   rowCanvas.style.setProperty('--session-row-height', `${pitch - 2}px`);
 
-  function setRows(filtered, empty) {
+  function setRows(filtered, empty, nextPitch = defaultPitch) {
+    if (Number.isFinite(nextPitch) && nextPitch > 0 && nextPitch !== pitch) {
+      pitch = nextPitch;
+      rowCanvas.style.setProperty('--session-row-height', `${pitch - 2}px`);
+    }
     windowRows = filtered;
     mounted.clear();
     rowCanvas.textContent = '';

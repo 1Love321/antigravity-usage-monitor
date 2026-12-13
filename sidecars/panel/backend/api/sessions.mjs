@@ -27,6 +27,8 @@ import { migrateSessions } from '../sessions/migration/migrate.mjs';
 import { previewSessionCleanupAsync } from '../sessions/preview.mjs';
 import { pricingCatalogRevision } from '../pricing/catalog.mjs';
 import { revealLocalSessionPath } from './local-files.mjs';
+import { searchCachedTrajectories } from '../storage/cache/local-store.mjs';
+import { searchLedgerSqliteFile } from '../storage/ledger/search.mjs';
 
 export function executeSessionMigrationCatalogAction(data = undefined, opts = {}) {
   const epCtx = resolveActionEndpoint(data, opts);
@@ -321,6 +323,67 @@ export function executeSessionsRevealAction(data = undefined, opts = {}) {
   }
   return {
     status: Number(result.status || (result.ok ? 200 : 400)),
+    contentType: 'application/json',
+    headers: { 'Cache-Control': 'no-store' },
+    body: JSON.stringify(result),
+  };
+}
+
+export function executeSessionsSearchAction(data = undefined, opts = {}) {
+  const epCtx = resolveActionEndpoint(data, opts);
+  if (!epCtx.ok) {
+    return buildEndpointErrorResponse(epCtx);
+  }
+  if (epCtx.isRemote) {
+    return {
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'Cache-Control': 'no-store' },
+      body: JSON.stringify({
+        ok: false,
+        error: 'unsupported_remote',
+        query: '',
+        source: 'all',
+        engine: 'none',
+        total: 0,
+        results: [],
+      }),
+    };
+  }
+  const cleanData = stripEndpointField(data) || {};
+  const query = String(cleanData.q ?? cleanData.query ?? '').trim();
+  const rawLimit = cleanData.limit ?? cleanData.n;
+  const limit =
+    rawLimit !== undefined && rawLimit !== null && rawLimit !== '' && Number.isFinite(Number(rawLimit))
+      ? Math.max(1, Math.min(100, Math.floor(Number(rawLimit))))
+      : 20;
+  const source = String(cleanData.source || 'all').trim();
+  const includeArchived =
+    cleanData.includeArchived === undefined
+      ? true
+      : !(cleanData.includeArchived === false || cleanData.includeArchived === '0' || cleanData.includeArchived === 'false');
+  const sessionOpts = opts?.sessionOptions || {};
+  const searchParams = {
+    query,
+    limit,
+    source,
+    includeArchived,
+    ...(sessionOpts.maxBackfill !== undefined ? { maxBackfill: sessionOpts.maxBackfill } : {}),
+    ...(Array.isArray(sessionOpts.brainDirs) ? { brainDirs: sessionOpts.brainDirs } : {}),
+    ...(sessionOpts.geminiDir ? { geminiDir: sessionOpts.geminiDir } : {}),
+  };
+
+  let result;
+  if (sessionOpts.cacheStore && typeof sessionOpts.cacheStore.searchSessions === 'function') {
+    result = sessionOpts.cacheStore.searchSessions(searchParams);
+  } else if (sessionOpts.sqliteFilePath) {
+    result = searchLedgerSqliteFile(sessionOpts.sqliteFilePath, searchParams);
+  } else {
+    result = searchCachedTrajectories(searchParams);
+  }
+
+  return {
+    status: 200,
     contentType: 'application/json',
     headers: { 'Cache-Control': 'no-store' },
     body: JSON.stringify(result),
