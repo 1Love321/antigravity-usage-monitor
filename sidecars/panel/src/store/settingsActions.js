@@ -137,16 +137,26 @@ function clearPendingBatchTimer() {
   }
 }
 
+function flushSoonOnUnload() {
+  void flushPendingSettingsWrites();
+}
+
 function ensureUnloadFlushHook() {
   if (unloadFlushBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
     return;
   }
   unloadFlushBound = true;
-  const flushSoon = () => {
-    void flushPendingSettingsWrites();
-  };
-  window.addEventListener('pagehide', flushSoon);
-  window.addEventListener('beforeunload', flushSoon);
+  window.addEventListener('pagehide', flushSoonOnUnload);
+  window.addEventListener('beforeunload', flushSoonOnUnload);
+}
+
+function releaseUnloadFlushHookIfIdle() {
+  if (!unloadFlushBound || activeSettingsWrite || pendingSettingsBatch) return;
+  unloadFlushBound = false;
+  if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+    window.removeEventListener('pagehide', flushSoonOnUnload);
+    window.removeEventListener('beforeunload', flushSoonOnUnload);
+  }
 }
 
 function rollbackBatchTransactions(batch) {
@@ -257,6 +267,8 @@ function pumpSettingsWriteQueue({ forceFlushTimer = false } = {}) {
     }
     if (pendingSettingsBatch && pendingBatchTimer === null) {
       pumpSettingsWriteQueue();
+    } else {
+      releaseUnloadFlushHookIfIdle();
     }
   });
   activeSettingsWrite = tracked;
