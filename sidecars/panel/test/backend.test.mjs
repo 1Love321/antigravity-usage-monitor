@@ -4513,3 +4513,97 @@ test('CLI statusLine preserves multi-session LRU memo entries and uses short SQL
     rmSync(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('persistCliStatusSnapshot dual-track throttling, compact JSON output, and desktop quota-only persistence', (t) => {
+  const dataDir = mkdtempSync(fileURLToPath(new URL('./.cli-snapshot-policy-', import.meta.url)));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  const builderUrl = new URL('../backend/telemetry/service.mjs', import.meta.url).href;
+  const jsonFilesUrl = new URL('../backend/storage/cache/json-files.mjs', import.meta.url).href;
+  const script = `
+    import assert from 'node:assert/strict';
+    import { readFileSync, writeFileSync } from 'node:fs';
+    import { join } from 'node:path';
+    import { persistCliStatusSnapshot } from ${JSON.stringify(builderUrl)};
+    import { saveJson } from ${JSON.stringify(jsonFilesUrl)};
+
+    const dataDir = process.env.USAGE_MONITOR_DATA_DIR;
+    const snapFile = join(dataDir, 'cli-status-snapshot.json');
+    const settingsFile = join(dataDir, 'settings.json');
+    const readSnap = () => JSON.parse(readFileSync(snapFile, 'utf8'));
+
+    // Default saveJson keeps human-readable pretty formatting for settings.json
+    saveJson(settingsFile, { language: 'zh-CN', nested: { a: 1 } });
+    assert.ok(readFileSync(settingsFile, 'utf8').includes('\\n  '), 'settings.json remains pretty-printed');
+
+    const payload = {
+      runningConversations: [{ cascadeId: 'c1', runningSubagentCount: 0 }],
+      quotas: { activePool: { poolKey: 'Gemini', remainingPct: 88.5 } },
+      activeConversation: {
+        cascadeId: 'c1',
+        isRunning: true,
+        stepCount: 5,
+        latestTokPerSec: 42.1,
+        context: { totalTokens: 20000, limitTokens: 200000 },
+      },
+    };
+
+    // 1. CLI statusLine active: initial write is compact JSON
+    assert.equal(persistCliStatusSnapshot(payload, 1000, { enableCliStatusLine: true }), true);
+    const rawSnap = readFileSync(snapFile, 'utf8');
+    assert.equal(rawSnap.includes('\\n'), false, 'cli-status-snapshot.json uses compact JSON');
+    assert.equal(readSnap().activeConversation.latestTokPerSec, 42.1);
+
+    // Volatile streaming tick within 3s is throttled
+    payload.activeConversation.latestTokPerSec = 55.8;
+    payload.activeConversation.stepCount = 6;
+    assert.equal(persistCliStatusSnapshot(payload, 2500, { enableCliStatusLine: true }), false);
+    assert.equal(readSnap().updatedAtMs, 1000);
+    assert.equal(readSnap().activeConversation.latestTokPerSec, 42.1);
+
+    // Volatile streaming tick after >= 3s persists
+    assert.equal(persistCliStatusSnapshot(payload, 4100, { enableCliStatusLine: true }), true);
+    assert.equal(readSnap().updatedAtMs, 4100);
+    assert.equal(readSnap().activeConversation.latestTokPerSec, 55.8);
+
+    // Structural transition (isRunning true -> false) persists immediately even 100ms later
+    payload.activeConversation.isRunning = false;
+    payload.activeConversation.latestTokPerSec = 61.2;
+    assert.equal(persistCliStatusSnapshot(payload, 4200, { enableCliStatusLine: true }), true);
+    assert.equal(readSnap().updatedAtMs, 4200);
+    assert.equal(readSnap().activeConversation.isRunning, false);
+    assert.equal(readSnap().activeConversation.latestTokPerSec, 61.2);
+
+    // Rapid same-tick same-size external overwrite is still reconciled cleanly
+    const tampered = { ...readSnap(), runningCount: 9 };
+    writeFileSync(snapFile, JSON.stringify(tampered));
+    assert.equal(persistCliStatusSnapshot(payload, 4201, { enableCliStatusLine: true }), true);
+    assert.equal(readSnap().runningCount, 1);
+
+    // 2. Desktop / quota-only mode (enableCliStatusLine: false): ignores volatile & running churn
+    payload.activeConversation.isRunning = true;
+    payload.activeConversation.latestTokPerSec = 99.9;
+    payload.activeConversation.stepCount = 99;
+    payload.runningConversations.push({ cascadeId: 'c2', runningSubagentCount: 2 });
+    assert.equal(persistCliStatusSnapshot(payload, 60_000, { enableCliStatusLine: false }), false);
+    assert.equal(readSnap().updatedAtMs, 4201);
+
+    // Quota change still writes immediately for #usage offline lookup
+    payload.quotas = { activePool: { poolKey: 'Gemini', remainingPct: 87.2 } };
+    assert.equal(persistCliStatusSnapshot(payload, 61_000, { enableCliStatusLine: false }), true);
+    assert.equal(readSnap().updatedAtMs, 61_000);
+    assert.equal(readSnap().quotas.activePool.remainingPct, 87.2);
+
+    // Unchanged quota stays silent until 5-minute quota-only heartbeat expires
+    assert.equal(persistCliStatusSnapshot(payload, 61_000 + 299_000, { enableCliStatusLine: false }), false);
+    assert.equal(persistCliStatusSnapshot(payload, 61_000 + 300_000, { enableCliStatusLine: false }), true);
+    assert.equal(readSnap().updatedAtMs, 361_000);
+  `;
+  execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    env: {
+      ...process.env,
+      USAGE_MONITOR_DATA_DIR: dataDir,
+      ANTIGRAVITY_GEMINI_DIR: dataDir,
+      ANTIGRAVITY_LS_ADDRESS: 'test.invalid',
+    },
+  });
+});
