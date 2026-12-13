@@ -37,9 +37,11 @@ import {
 import {
   activeTasksMemo,
   liveActivityMemo,
+  matchesSqliteReconciledInputSig,
   readCachedActiveBackgroundTasks,
   remoteIncrementalCursorMap,
   sqliteIncrementalCursorMap,
+  sqliteReconciledInputSigMap,
 } from './incremental-activity.mjs';
 import {
   brainDirListingMemo,
@@ -185,6 +187,7 @@ export function clearScannerRuntimeMemos(endpointId = null, { totalHint = 0, arm
   transcriptBackfillMemo.clear();
   stepTitleProbeMemo.clear();
   sqliteIncrementalCursorMap.clear();
+  sqliteReconciledInputSigMap.clear();
   remoteIncrementalCursorMap.clear();
   activeTasksMemo.clear();
   swarmManifestMemo.clear();
@@ -819,6 +822,16 @@ export async function enumerateAndSyncConversations({
       cacheWriteState.cacheDirty = true;
       sigMatches = true;
     }
+    if (
+      !sigMatches &&
+      !isRemote &&
+      !conv.inSummaries &&
+      conv.dbPath &&
+      sqliteAvailable &&
+      matchesSqliteReconciledInputSig(lowerCid, conv.dbPath, sig, cached.signature)
+    ) {
+      sigMatches = true;
+    }
     if (!conv.inSummaries) {
       if (conv.dbPath && sqliteAvailable) {
         if (
@@ -1082,7 +1095,15 @@ export async function enumerateAndSyncConversations({
       return false;
     }
     const sig = buildConvSig(conv);
-    if (curCached.signature !== sig) return false;
+    const curLower = conv.cascadeId.toLowerCase();
+    const sigOk =
+      curCached.signature === sig ||
+      (!isRemote &&
+        !conv.inSummaries &&
+        conv.dbPath &&
+        sqliteAvailable &&
+        matchesSqliteReconciledInputSig(curLower, conv.dbPath, sig, curCached.signature));
+    if (!sigOk) return false;
     if (
       conv.dbPath &&
       sqliteAvailable &&

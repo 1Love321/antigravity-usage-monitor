@@ -18,6 +18,28 @@ export const remoteIncrementalCursorMap = new Map();
 const MAX_REMOTE_INCREMENTAL_CURSORS = 32;
 export const activeTasksMemo = new Map();
 const MAX_ACTIVE_TASKS_MEMO = 32;
+export const sqliteReconciledInputSigMap = new Map();
+const MAX_SQLITE_RECONCILED_SIGS = 512;
+
+export function recordSqliteReconciledInputSig(cidLower, dbPath, inputSig, finalSig) {
+  if (!cidLower || !dbPath || !inputSig || !finalSig) return;
+  if (inputSig === finalSig) {
+    sqliteReconciledInputSigMap.delete(cidLower);
+    return;
+  }
+  sqliteReconciledInputSigMap.delete(cidLower);
+  if (sqliteReconciledInputSigMap.size >= MAX_SQLITE_RECONCILED_SIGS) {
+    const oldestKey = sqliteReconciledInputSigMap.keys().next().value;
+    if (oldestKey !== undefined) sqliteReconciledInputSigMap.delete(oldestKey);
+  }
+  sqliteReconciledInputSigMap.set(cidLower, { dbPath, inputSig, finalSig });
+}
+
+export function matchesSqliteReconciledInputSig(cidLower, dbPath, inputSig, cachedSig) {
+  if (!cidLower || !dbPath || !inputSig || !cachedSig) return false;
+  const rec = sqliteReconciledInputSigMap.get(cidLower);
+  return Boolean(rec && rec.dbPath === dbPath && rec.inputSig === inputSig && rec.finalSig === cachedSig);
+}
 export function setSqliteIncrementalCursor(cidLower, cursor) {
   if (!cidLower) return;
   sqliteIncrementalCursorMap.delete(cidLower);

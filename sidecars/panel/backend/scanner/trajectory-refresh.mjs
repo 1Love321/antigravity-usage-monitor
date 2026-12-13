@@ -16,6 +16,7 @@ import {
   buildRemoteIncrementalCursor,
   buildSeedRemoteIncrementalCursorFromCachedEntry,
   buildSqliteIncrementalCursor,
+  recordSqliteReconciledInputSig,
   remoteIncrementalCursorMap,
   resolveBestLiveActivity,
   serializeRemoteIncMeta,
@@ -602,6 +603,10 @@ export function createTrajectoryBatchFetcher({
                 }
               }
             }
+            const preRawCountInputSig =
+              !isRemote && loadedViaSqlite && !conv.inSummaries && conv.dbPath
+                ? buildConvSig(conv)
+                : '';
             if (loadedViaSqlite && Number.isFinite(trajRes?.rawTableStepCount) && !conv.inSummaries) {
               conv.rawStepCount = trajRes.rawTableStepCount;
             }
@@ -645,6 +650,9 @@ export function createTrajectoryBatchFetcher({
             conv.lastModifiedMs = resolvedLastModMs;
             conv.stepCount = steps.length;
             const finalSig = buildConvSig(conv);
+            if (preRawCountInputSig) {
+              recordSqliteReconciledInputSig(cidLower, conv.dbPath, preRawCountInputSig, finalSig);
+            }
 
             const liveStepsForActivity = mergeLiveStepsWithActiveBackgroundTasks(
               rawSteps,
