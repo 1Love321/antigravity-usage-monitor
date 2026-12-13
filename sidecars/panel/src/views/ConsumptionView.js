@@ -28,6 +28,7 @@ import {
 import { getEffectiveLocale, i18nStore, t } from '../i18n/index.js';
 import { createSvgIcon } from '../icons/SvgIcon.js';
 import { ActionMenu } from '../components/ui/ActionMenu.js';
+import { ShareRecapModal } from '../components/modals/ShareRecapModal.js';
 import { getDefaultCtxInspectorAgentId } from '../domain/telemetrySelectors.js';
 import {
   prefetchConsumptionPresets,
@@ -227,10 +228,39 @@ export const ConsumptionView = defineComponent({
     const outputMainTokens = h('strong', { className: 'cons-hero-num text-mono', text: '0' });
 
     const overviewSegBar = createFourSegmentBar();
+    const shareRecapModal = ShareRecapModal({
+      getHomeContainer: () => rootEl,
+    });
     const consExportMenu = ActionMenu({
       ariaLabel: t('cons.exportMenuAria'),
       className: 'cons-export-menu',
       items: [
+        {
+          key: 'share_card',
+          icon: 'share-card',
+          label: t('cons.exportShareCard'),
+          title: t('cons.exportShareCardTip'),
+          onSelect: () => {
+            const cons = latestSlice?.consumption;
+            if (!cons) return;
+            const telSettings = telemetryStore.getState().telemetry?.settings;
+            shareRecapModal.refs.open({
+              mode: 'period_recap',
+              accentKey: telSettings?.themeAccent || 'host',
+              input: {
+                consumption: cons,
+                modelBreakdown: latestSlice?.modelBreakdown || [],
+                rangeKey: latestSlice?.range || 'all',
+                displaySettings: {
+                  modelDisplayMode: latestSlice?.modelDisplayMode,
+                  showUpstreamModel: latestSlice?.showUpstreamModel,
+                },
+                displayCurrency: latestSlice?.displayCurrency || 'auto',
+                fxStatus: latestSlice?.fxStatus || null,
+              },
+            });
+          },
+        },
         {
           key: 'xlsx',
           icon: 'download',
@@ -455,6 +485,7 @@ export const ConsumptionView = defineComponent({
     const rootEl = h('div', { className: 'cons-view-stage' }, [
       viewScrollbar.el,
       breakdownPopoverEl,
+      shareRecapModal.el,
     ]);
 
     let latestSlice = null;
@@ -785,6 +816,7 @@ export const ConsumptionView = defineComponent({
         if (activeView !== 'consumption') {
           prefetchedOnCurrentVisit = false;
           hideBreakdownPopover();
+          shareRecapModal.refs.close();
           return;
         }
         if (isDirty) {
@@ -816,9 +848,11 @@ export const ConsumptionView = defineComponent({
       patchText(outputUsageLabel, t('cons.outputUsage'));
       consExportMenu.refs.setAriaLabel(t('cons.exportMenuAria'));
       consExportMenu.refs.updateItemLabels({
+        share_card: { label: t('cons.exportShareCard'), title: t('cons.exportShareCardTip') },
         xlsx: { label: t('cons.exportXlsx'), title: t('cons.exportXlsxTip') },
         md: { label: t('cons.exportMd'), title: t('cons.exportMdTip') },
       });
+      shareRecapModal.refs.refreshLocale();
       patchText(trendTitleSpan, t('cons.trendTitle'));
       heatmapModeSwitch.setProps({
         ariaLabel: t('cons.hmModeAria'),
@@ -855,6 +889,7 @@ export const ConsumptionView = defineComponent({
       unsub();
       unsubView();
       unsubI18n();
+      shareRecapModal.destroy();
       consExportMenu.destroy();
       cyclePoolSelect.destroy();
       heatmapModeSwitch.destroy();
@@ -878,6 +913,7 @@ export const ConsumptionView = defineComponent({
         viewScrollbar,
         breakdownPopoverEl,
         consExportMenu,
+        shareRecapModal,
         safetyMonitorCard,
       },
     };
