@@ -42,10 +42,15 @@ function resolveValidFastSnapshot(endpoint = null) {
     return null;
   }
   const latestSettings = loadSettings();
+  const latestCacheTtlSig = JSON.stringify([
+    latestSettings.promptCacheFamilyTtlSec || null,
+    latestSettings.promptCacheModelTtlSec || null,
+  ]);
   if (
     latestSettings.weeklyLimitMode !== snap.weeklyLimitMode ||
     latestSettings.weeklyTokenBudget !== snap.weeklyTokenBudget ||
-    latestSettings.weeklyCostBudget !== snap.weeklyCostBudget
+    latestSettings.weeklyCostBudget !== snap.weeklyCostBudget ||
+    latestCacheTtlSig !== (snap.promptCacheTtlSig || '')
   ) {
     return null;
   }

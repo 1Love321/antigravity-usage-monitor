@@ -53,7 +53,7 @@ function buildConsumptionScopeSig(payload) {
   const acct = payload.account || {};
   const set = payload.settings || {};
   const cloud = payload.cloudStatus || {};
-  return `${String(ep.id || LOCAL_ENDPOINT_ID)}|${String(acct.status || '')}|${String(acct.email || acct.name || '').toLowerCase()}|${String(set.weeklyLimitMode || '')}|${String(cloud.catalogVersion || '')}`;
+  return `${String(ep.id || LOCAL_ENDPOINT_ID)}|${String(acct.status || '')}|${String(acct.email || acct.name || '').toLowerCase()}|${String(set.weeklyLimitMode || '')}|${String(cloud.catalogVersion || '')}|${JSON.stringify(set.promptCacheFamilyTtlSec || null)}|${JSON.stringify(set.promptCacheModelTtlSec || null)}`;
 }
 export function recordConversationViewToCache(payload) {
   const active = payload?.activeConversation;

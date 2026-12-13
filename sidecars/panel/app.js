@@ -4393,6 +4393,7 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'steps.anomalyTag.auth_or_model': '受限{n}',
 'steps.anomalyTag.error': '报错{n}',
 'steps.anomalyTag.mixed': '异常{n}',
+'steps.anomalyTag.cache_miss': '缓存未命中{n}',
 'steps.anomalyKind.timeout': '流空闲 / 连接超时',
 'steps.anomalyKind.rate_limit': '429 限流 / 配额耗尽',
 'steps.anomalyKind.capacity': '503 上游算力不足',
@@ -4403,6 +4404,7 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'steps.anomalyKind.auth_or_model': '请求受限 / 模型不可用',
 'steps.anomalyKind.error': '调用异常',
 'steps.anomalyKind.canceled': '用户取消',
+'steps.anomalyKind.cache_miss': '缓存未命中',
 'steps.anomalyStepTitle': '#{step} · 异常 {count} 次',
 'steps.anomalyDelayPart': '退避 {sec}s',
 'steps.compactionStepTitle': '#{step} · 自动压缩',
@@ -4444,6 +4446,34 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'steps.revertedAlsoHint': '该步骤已在对话中撤销回退（用量仍计入统计）',
 'steps.timingStepTitle': '#{step} · 耗时拆解',
 'steps.timingTotalSub': '总计 {sec}',
+'steps.cacheSummaryTitle': '缓存未命中归因',
+'steps.cacheSummaryMeta': '{count} 次 · 漏读 {tokens}',
+'steps.cacheMissKind.ttl_expired': '空闲超时',
+'steps.cacheMissKind.compaction': '压缩重建',
+'steps.cacheMissKind.model_switch': '切换模型',
+'steps.cacheMissKind.prefix_changed': '静态前缀变动',
+'steps.cacheMissKind.upstream_miss': '上游未命中',
+'steps.cacheDurSec': '{s}秒',
+'steps.cacheDurMin': '{m}分钟',
+'steps.cacheDurMinSec': '{m}分{s}秒',
+'steps.cacheDurHour': '{h}小时',
+'steps.cacheDurHourMin': '{h}小时{m}分',
+'steps.cacheCause.ttl_expired': '空闲 {gap}，超过 {ttl} 缓存窗',
+'steps.cacheCause.ttl_expiredNoTtl': '空闲 {gap}，超出缓存保活窗',
+'steps.cacheCause.ttl_expiredGeneric': '超出缓存保活窗',
+'steps.cacheCause.compaction': '上下文压缩后前缀重建',
+'steps.cacheCause.model_switch': '由 {from} 切换至 {to}',
+'steps.cacheCause.model_switchGeneric': '切换模型后缓存前缀失效',
+'steps.cacheCause.prefix_changed': '「{channel}」静态前缀变动',
+'steps.cacheCause.prefix_changedDelta': '「{channel}」变动 ({delta})',
+'steps.cacheCause.prefix_changedGeneric': '静态提示前缀变动',
+'steps.cacheCause.upstream_miss': '模型和前缀未变，上游缓存失效或发生节点切换',
+'steps.cacheCause.upstream_missGap': '间隔 {gap} 内模型和前缀未变，上游缓存失效',
+'steps.cacheDiagTitle': '步 #{step} 缓存未命中',
+'steps.cacheDiagCauseLabel': '主要原因',
+'steps.cacheDiagMissedLabel': '未命中前缀',
+'steps.cacheDiagHitDropLabel': '命中率变化',
+'steps.cacheDiagPenaltyLabel': '额外支出',
 'steps.timingTtftLabel': '首字等待 (TTFT)',
 'steps.timingStreamLabel': '流式返回',
 'steps.timingAfterTtftLabel': '首字后耗时',
@@ -4467,8 +4497,8 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'steps.chipAll': '全部',
 'steps.chipAnomaly': '异常 {count}',
 'steps.chipCompaction': '压缩 {count}',
-'steps.chipLowCache': '低缓存 {count}',
-'steps.chipLowCacheTip': '筛选缓存命中率低于 50% 的步骤',
+'steps.chipCacheAnomaly': '缓存异常 {count}',
+'steps.chipCacheAnomalyTip': '筛选触发缓存未命中归因的步骤',
 'steps.chipSlowTtft': '慢首字 {count}',
 'steps.chipSlowTtftTip': '筛选首字延迟 >= 30s 的严重卡顿步骤',
 'steps.exportMenuAria': '导出及报告选项',
@@ -6154,6 +6184,7 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "steps.anomalyTag.auth_or_model": "受限{n}",
 "steps.anomalyTag.error": "報錯{n}",
 "steps.anomalyTag.mixed": "異常{n}",
+"steps.anomalyTag.cache_miss": "快取未命中{n}",
 "steps.anomalyKind.timeout": "串流閒置 / 連線逾時",
 "steps.anomalyKind.rate_limit": "429 限流 / 配額耗盡",
 "steps.anomalyKind.capacity": "503 上游算力不足",
@@ -6164,6 +6195,7 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "steps.anomalyKind.auth_or_model": "請求受限 / 模型不可用",
 "steps.anomalyKind.error": "呼叫異常",
 "steps.anomalyKind.canceled": "使用者取消",
+"steps.anomalyKind.cache_miss": "快取未命中",
 "steps.anomalyStepTitle": "#{step} · 異常 {count} 次",
 "steps.anomalyDelayPart": "退避 {sec}s",
 "steps.compactionStepTitle": "#{step} · 自動壓縮",
@@ -6205,6 +6237,34 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "steps.revertedAlsoHint": "該步驟已在對話中復原回退（用量仍計入統計）",
 "steps.timingStepTitle": "#{step} · 耗時拆解",
 "steps.timingTotalSub": "總計 {sec}",
+"steps.cacheSummaryTitle": "快取未命中歸因",
+"steps.cacheSummaryMeta": "{count} 次 · 漏讀 {tokens}",
+"steps.cacheMissKind.ttl_expired": "閒置逾時",
+"steps.cacheMissKind.compaction": "壓縮重建",
+"steps.cacheMissKind.model_switch": "切換模型",
+"steps.cacheMissKind.prefix_changed": "靜態前綴變動",
+"steps.cacheMissKind.upstream_miss": "上游未命中",
+"steps.cacheDurSec": "{s}秒",
+"steps.cacheDurMin": "{m}分鐘",
+"steps.cacheDurMinSec": "{m}分{s}秒",
+"steps.cacheDurHour": "{h}小時",
+"steps.cacheDurHourMin": "{h}小時{m}分",
+"steps.cacheCause.ttl_expired": "閒置 {gap}，超過 {ttl} 快取窗",
+"steps.cacheCause.ttl_expiredNoTtl": "閒置 {gap}，超出快取保活窗",
+"steps.cacheCause.ttl_expiredGeneric": "超出快取保活窗",
+"steps.cacheCause.compaction": "上下文壓縮後前綴重建",
+"steps.cacheCause.model_switch": "由 {from} 切換至 {to}",
+"steps.cacheCause.model_switchGeneric": "切換模型後快取前綴失效",
+"steps.cacheCause.prefix_changed": "「{channel}」靜態前綴變動",
+"steps.cacheCause.prefix_changedDelta": "「{channel}」變動 ({delta})",
+"steps.cacheCause.prefix_changedGeneric": "靜態提示前綴變動",
+"steps.cacheCause.upstream_miss": "模型和前綴未變，上游快取失效或發生節點切換",
+"steps.cacheCause.upstream_missGap": "間隔 {gap} 內模型和前綴未變，上游快取失效",
+"steps.cacheDiagTitle": "步 #{step} 快取未命中",
+"steps.cacheDiagCauseLabel": "主要原因",
+"steps.cacheDiagMissedLabel": "未命中前綴",
+"steps.cacheDiagHitDropLabel": "命中率變化",
+"steps.cacheDiagPenaltyLabel": "額外支出",
 "steps.timingTtftLabel": "首字等待 (TTFT)",
 "steps.timingStreamLabel": "串流回傳",
 "steps.timingAfterTtftLabel": "首字後耗時",
@@ -6228,8 +6288,8 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "steps.chipAll": "全部",
 "steps.chipAnomaly": "異常 {count}",
 "steps.chipCompaction": "壓縮 {count}",
-"steps.chipLowCache": "低快取 {count}",
-"steps.chipLowCacheTip": "篩選快取命中率低於 50% 的步驟",
+"steps.chipCacheAnomaly": "快取異常 {count}",
+"steps.chipCacheAnomalyTip": "篩選觸發快取未命中歸因的步驟",
 "steps.chipSlowTtft": "慢首字 {count}",
 "steps.chipSlowTtftTip": "篩選首字延遲 >= 30s 的嚴重卡頓步驟",
 "steps.exportMenuAria": "匯出與報告選項",
@@ -7915,6 +7975,7 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'steps.anomalyTag.auth_or_model': 'Err{n}',
 'steps.anomalyTag.error': 'Err{n}',
 'steps.anomalyTag.mixed': 'Warn{n}',
+'steps.anomalyTag.cache_miss': 'CacheMiss×{n}',
 'steps.anomalyKind.timeout': 'Stream Idle / Connect Timeout',
 'steps.anomalyKind.rate_limit': '429 Rate Limit / Quota Reached',
 'steps.anomalyKind.capacity': '503 No Capacity Available',
@@ -7925,6 +7986,7 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'steps.anomalyKind.auth_or_model': 'Request / Model Rejected',
 'steps.anomalyKind.error': 'Call Error',
 'steps.anomalyKind.canceled': 'Canceled by User',
+'steps.anomalyKind.cache_miss': 'Cache Miss',
 'steps.anomalyStepTitle': '#{step} · {count} Retries / Errors',
 'steps.anomalyDelayPart': 'Backoff {sec}s',
 'steps.compactionStepTitle': '#{step} · Auto-Compaction',
@@ -7966,6 +8028,34 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'steps.revertedAlsoHint': 'This step was reverted via conversation undo (usage retained in totals)',
 'steps.timingStepTitle': '#{step} · Timing Breakdown',
 'steps.timingTotalSub': 'Total {sec}',
+'steps.cacheSummaryTitle': 'Cache Miss Attribution',
+'steps.cacheSummaryMeta': '{count} hits missed · {tokens}',
+'steps.cacheMissKind.ttl_expired': 'Idle TTL expired',
+'steps.cacheMissKind.compaction': 'Compaction rebuild',
+'steps.cacheMissKind.model_switch': 'Model switch',
+'steps.cacheMissKind.prefix_changed': 'Static prefix changed',
+'steps.cacheMissKind.upstream_miss': 'Upstream miss',
+'steps.cacheDurSec': '{s}s',
+'steps.cacheDurMin': '{m}m',
+'steps.cacheDurMinSec': '{m}m {s}s',
+'steps.cacheDurHour': '{h}h',
+'steps.cacheDurHourMin': '{h}h {m}m',
+'steps.cacheCause.ttl_expired': 'Idle {gap}, exceeded {ttl} cache window',
+'steps.cacheCause.ttl_expiredNoTtl': 'Idle {gap}, exceeded cache TTL',
+'steps.cacheCause.ttl_expiredGeneric': 'Exceeded cache TTL window',
+'steps.cacheCause.compaction': 'Prefix rebuilt after context compaction',
+'steps.cacheCause.model_switch': 'Switched from {from} to {to}',
+'steps.cacheCause.model_switchGeneric': 'Cache prefix invalidated by model switch',
+'steps.cacheCause.prefix_changed': 'Static prefix "{channel}" changed',
+'steps.cacheCause.prefix_changedDelta': '"{channel}" changed ({delta})',
+'steps.cacheCause.prefix_changedGeneric': 'Static prompt prefix changed',
+'steps.cacheCause.upstream_miss': 'Same model & prefix; upstream eviction or node switch',
+'steps.cacheCause.upstream_missGap': 'Same model & prefix within {gap}; upstream cache miss',
+'steps.cacheDiagTitle': 'Step #{step} Cache Miss',
+'steps.cacheDiagCauseLabel': 'Root cause',
+'steps.cacheDiagMissedLabel': 'Missed prefix',
+'steps.cacheDiagHitDropLabel': 'Hit rate drop',
+'steps.cacheDiagPenaltyLabel': 'Extra cost',
 'steps.timingTtftLabel': 'First Token (TTFT)',
 'steps.timingStreamLabel': 'Streaming',
 'steps.timingAfterTtftLabel': 'After First Token',
@@ -7989,8 +8079,8 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'steps.chipAll': 'All',
 'steps.chipAnomaly': 'Anomaly {count}',
 'steps.chipCompaction': 'Compact {count}',
-'steps.chipLowCache': 'Low Cache {count}',
-'steps.chipLowCacheTip': 'Filter steps with cache hit rate below 50%',
+'steps.chipCacheAnomaly': 'Cache Miss {count}',
+'steps.chipCacheAnomalyTip': 'Filter steps with cache miss attribution',
 'steps.chipSlowTtft': 'Slow TTFT {count}',
 'steps.chipSlowTtftTip': 'Filter severely delayed steps with TTFT >= 30s',
 'steps.exportMenuAria': 'Export and report actions',
@@ -9675,6 +9765,7 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "steps.anomalyTag.auth_or_model": "制限{n}",
 "steps.anomalyTag.error": "エラー{n}",
 "steps.anomalyTag.mixed": "異常{n}",
+"steps.anomalyTag.cache_miss": "キャッシュミス{n}",
 "steps.anomalyKind.timeout": "ストリーム待機 / 接続タイムアウト",
 "steps.anomalyKind.rate_limit": "429 レート制限 / クォータ上限",
 "steps.anomalyKind.capacity": "503 上流リソース不足",
@@ -9685,6 +9776,7 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "steps.anomalyKind.auth_or_model": "リクエスト制限 / モデル利用不可",
 "steps.anomalyKind.error": "呼び出しエラー",
 "steps.anomalyKind.canceled": "ユーザーによるキャンセル",
+"steps.anomalyKind.cache_miss": "キャッシュミス",
 "steps.anomalyStepTitle": "#{step} · リトライ/エラー {count} 回",
 "steps.anomalyDelayPart": "バックオフ {sec}s",
 "steps.compactionStepTitle": "#{step} · 自動圧縮",
@@ -9726,6 +9818,34 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "steps.revertedAlsoHint": "このステップは取り消しで巻き戻されました（使用量は集計に含まれます）",
 "steps.timingStepTitle": "#{step} · 所要時間内訳",
 "steps.timingTotalSub": "合計 {sec}",
+"steps.cacheSummaryTitle": "キャッシュミス要因",
+"steps.cacheSummaryMeta": "{count} 回 · 未ヒット {tokens}",
+"steps.cacheMissKind.ttl_expired": "待機タイムアウト",
+"steps.cacheMissKind.compaction": "圧縮による再構築",
+"steps.cacheMissKind.model_switch": "モデル切替",
+"steps.cacheMissKind.prefix_changed": "静的プレフィックス変更",
+"steps.cacheMissKind.upstream_miss": "上流キャッシュミス",
+"steps.cacheDurSec": "{s}秒",
+"steps.cacheDurMin": "{m}分",
+"steps.cacheDurMinSec": "{m}分{s}秒",
+"steps.cacheDurHour": "{h}時間",
+"steps.cacheDurHourMin": "{h}時間{m}分",
+"steps.cacheCause.ttl_expired": "待機 {gap}（{ttl} 保持枠を超過）",
+"steps.cacheCause.ttl_expiredNoTtl": "待機 {gap}（キャッシュTTL超過）",
+"steps.cacheCause.ttl_expiredGeneric": "キャッシュTTLを超過",
+"steps.cacheCause.compaction": "コンテキスト圧縮後にプレフィックスを再構築",
+"steps.cacheCause.model_switch": "{from} から {to} へ切替",
+"steps.cacheCause.model_switchGeneric": "モデル切替によりキャッシュ失効",
+"steps.cacheCause.prefix_changed": "「{channel}」の静的プレフィックス変更",
+"steps.cacheCause.prefix_changedDelta": "「{channel}」が変動 ({delta})",
+"steps.cacheCause.prefix_changedGeneric": "静的プロンプトのプレフィックス変更",
+"steps.cacheCause.upstream_miss": "モデルとプレフィックスは同一（上流破棄またはノード切替）",
+"steps.cacheCause.upstream_missGap": "{gap} 以内でモデルとプレフィックス同一（上流ミス）",
+"steps.cacheDiagTitle": "ステップ #{step} キャッシュミス",
+"steps.cacheDiagCauseLabel": "主な原因",
+"steps.cacheDiagMissedLabel": "未ヒット分",
+"steps.cacheDiagHitDropLabel": "ヒット率変化",
+"steps.cacheDiagPenaltyLabel": "追加コスト",
 "steps.timingTtftLabel": "初回トークン待機 (TTFT)",
 "steps.timingStreamLabel": "ストリーミング",
 "steps.timingAfterTtftLabel": "初回トークン後",
@@ -9749,8 +9869,8 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "steps.chipAll": "全て",
 "steps.chipAnomaly": "異常 {count}",
 "steps.chipCompaction": "圧縮 {count}",
-"steps.chipLowCache": "低キャッシュ {count}",
-"steps.chipLowCacheTip": "キャッシュヒット率 50% 未満のステップを絞り込み",
+"steps.chipCacheAnomaly": "キャッシュ異常 {count}",
+"steps.chipCacheAnomalyTip": "キャッシュミス帰因が発生したステップを絞り込み",
 "steps.chipSlowTtft": "高遅延 {count}",
 "steps.chipSlowTtftTip": "TTFT >= 30s の大幅遅延ステップを絞り込み",
 "steps.exportMenuAria": "エクスポートとレポート操作",
@@ -11423,6 +11543,7 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "steps.anomalyTag.auth_or_model": "제한{n}",
 "steps.anomalyTag.error": "오류{n}",
 "steps.anomalyTag.mixed": "경고{n}",
+"steps.anomalyTag.cache_miss": "캐시 미스{n}",
 "steps.anomalyKind.timeout": "스트림 유휴 / 연결 시간 초과",
 "steps.anomalyKind.rate_limit": "429 요청 제한 / 할당량 소진",
 "steps.anomalyKind.capacity": "503 업스트림 용량 부족",
@@ -11433,6 +11554,7 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "steps.anomalyKind.auth_or_model": "요청 거부 / 모델 사용 불가",
 "steps.anomalyKind.error": "호출 오류",
 "steps.anomalyKind.canceled": "사용자 취소",
+"steps.anomalyKind.cache_miss": "캐시 미스",
 "steps.anomalyStepTitle": "#{step} · 재시도/오류 {count}회",
 "steps.anomalyDelayPart": "백오프 {sec}s",
 "steps.compactionStepTitle": "#{step} · 자동 압축",
@@ -11474,6 +11596,34 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "steps.revertedAlsoHint": "대화 실행 취소로 되돌려진 단계입니다 (사용량은 합계에 유지됨)",
 "steps.timingStepTitle": "#{step} · 소요 시간 분석",
 "steps.timingTotalSub": "총 {sec}",
+"steps.cacheSummaryTitle": "캐시 미스 원인 분석",
+"steps.cacheSummaryMeta": "{count}회 · 누락 {tokens}",
+"steps.cacheMissKind.ttl_expired": "유휴 만료",
+"steps.cacheMissKind.compaction": "압축 재구성",
+"steps.cacheMissKind.model_switch": "모델 전환",
+"steps.cacheMissKind.prefix_changed": "정적 접두사 변경",
+"steps.cacheMissKind.upstream_miss": "업스트림 미스",
+"steps.cacheDurSec": "{s}초",
+"steps.cacheDurMin": "{m}분",
+"steps.cacheDurMinSec": "{m}분 {s}초",
+"steps.cacheDurHour": "{h}시간",
+"steps.cacheDurHourMin": "{h}시간 {m}분",
+"steps.cacheCause.ttl_expired": "유휴 {gap}, {ttl} 캐시 창 초과",
+"steps.cacheCause.ttl_expiredNoTtl": "유휴 {gap}, 캐시 TTL 초과",
+"steps.cacheCause.ttl_expiredGeneric": "캐시 TTL 창 초과",
+"steps.cacheCause.compaction": "컨텍스트 압축 후 접두사 재구성",
+"steps.cacheCause.model_switch": "{from}에서 {to}(으)로 전환",
+"steps.cacheCause.model_switchGeneric": "모델 전환으로 캐시 접두사 무효화",
+"steps.cacheCause.prefix_changed": "'{channel}' 정적 접두사 변경",
+"steps.cacheCause.prefix_changedDelta": "'{channel}' 변동 ({delta})",
+"steps.cacheCause.prefix_changedGeneric": "정적 프롬프트 접두사 변경",
+"steps.cacheCause.upstream_miss": "모델·접두사 동일, 업스트림 만료 또는 노드 전환",
+"steps.cacheCause.upstream_missGap": "{gap} 내 모델·접두사 동일, 업스트림 캐시 미스",
+"steps.cacheDiagTitle": "단계 #{step} 캐시 미스",
+"steps.cacheDiagCauseLabel": "주요 원인",
+"steps.cacheDiagMissedLabel": "누락 접두사",
+"steps.cacheDiagHitDropLabel": "적중률 변화",
+"steps.cacheDiagPenaltyLabel": "추가 비용",
 "steps.timingTtftLabel": "첫 토큰 대기 (TTFT)",
 "steps.timingStreamLabel": "스트리밍 응답",
 "steps.timingAfterTtftLabel": "첫 토큰 이후 시간",
@@ -11497,8 +11647,8 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "steps.chipAll": "전체",
 "steps.chipAnomaly": "이상 {count}",
 "steps.chipCompaction": "압축 {count}",
-"steps.chipLowCache": "저캐시 {count}",
-"steps.chipLowCacheTip": "캐시 적중률이 50% 미만인 단계 필터링",
+"steps.chipCacheAnomaly": "캐시 이상 {count}",
+"steps.chipCacheAnomalyTip": "캐시 미스 원인이 감지된 단계 필터링",
 "steps.chipSlowTtft": "느린 TTFT {count}",
 "steps.chipSlowTtftTip": "TTFT가 30초 이상인 심각한 지연 단계 필터링",
 "steps.exportMenuAria": "내보내기 및 보고서 작업",
@@ -13171,6 +13321,7 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "steps.anomalyTag.auth_or_model": "Fehl.{n}",
 "steps.anomalyTag.error": "Fehl.{n}",
 "steps.anomalyTag.mixed": "Warn.{n}",
+"steps.anomalyTag.cache_miss": "Cache-Miss×{n}",
 "steps.anomalyKind.timeout": "Stream-Leerlauf / Verbindungs-Timeout",
 "steps.anomalyKind.rate_limit": "429 Ratenlimit / Kontingent erschöpft",
 "steps.anomalyKind.capacity": "503 Keine Upstream-Kapazität",
@@ -13181,6 +13332,7 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "steps.anomalyKind.auth_or_model": "Anfrage / Modell abgelehnt",
 "steps.anomalyKind.error": "Aufruffehler",
 "steps.anomalyKind.canceled": "Vom Benutzer abgebrochen",
+"steps.anomalyKind.cache_miss": "Cache-Miss",
 "steps.anomalyStepTitle": "#{step} · {count} Wiederholungen / Fehler",
 "steps.anomalyDelayPart": "Backoff {sec}s",
 "steps.compactionStepTitle": "#{step} · Auto-Komprimierung",
@@ -13222,6 +13374,34 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "steps.revertedAlsoHint": "Im Verlauf rückgängig gemacht (Nutzung bleibt in den Summen)",
 "steps.timingStepTitle": "#{step} · Zeitaufschlüsselung",
 "steps.timingTotalSub": "Gesamt {sec}",
+"steps.cacheSummaryTitle": "Cache-Miss-Ursachen",
+"steps.cacheSummaryMeta": "{count}× · {tokens} verpasst",
+"steps.cacheMissKind.ttl_expired": "Leerlauf-TTL abgelaufen",
+"steps.cacheMissKind.compaction": "Komprimierung",
+"steps.cacheMissKind.model_switch": "Modellwechsel",
+"steps.cacheMissKind.prefix_changed": "Statisches Präfix geändert",
+"steps.cacheMissKind.upstream_miss": "Upstream-Miss",
+"steps.cacheDurSec": "{s}s",
+"steps.cacheDurMin": "{m}m",
+"steps.cacheDurMinSec": "{m}m {s}s",
+"steps.cacheDurHour": "{h}h",
+"steps.cacheDurHourMin": "{h}h {m}m",
+"steps.cacheCause.ttl_expired": "Leerlauf {gap}, über {ttl}-Cache-Fenster",
+"steps.cacheCause.ttl_expiredNoTtl": "Leerlauf {gap}, Cache-TTL überschritten",
+"steps.cacheCause.ttl_expiredGeneric": "Cache-TTL-Fenster überschritten",
+"steps.cacheCause.compaction": "Präfix nach Kontext-Komprimierung neu aufgebaut",
+"steps.cacheCause.model_switch": "Wechsel von {from} zu {to}",
+"steps.cacheCause.model_switchGeneric": "Cache-Präfix durch Modellwechsel ungültig",
+"steps.cacheCause.prefix_changed": "Statisches Präfix „{channel}“ geändert",
+"steps.cacheCause.prefix_changedDelta": "„{channel}“ geändert ({delta})",
+"steps.cacheCause.prefix_changedGeneric": "Statisches Prompt-Präfix geändert",
+"steps.cacheCause.upstream_miss": "Modell & Präfix gleich; Upstream-Verdrängung oder Knotenwechsel",
+"steps.cacheCause.upstream_missGap": "Modell & Präfix binnen {gap} gleich; Upstream-Miss",
+"steps.cacheDiagTitle": "Schritt #{step} Cache-Miss",
+"steps.cacheDiagCauseLabel": "Ursache",
+"steps.cacheDiagMissedLabel": "Verpasstes Präfix",
+"steps.cacheDiagHitDropLabel": "Trefferquote",
+"steps.cacheDiagPenaltyLabel": "Mehrkosten",
 "steps.timingTtftLabel": "Erstes Token (TTFT)",
 "steps.timingStreamLabel": "Streaming",
 "steps.timingAfterTtftLabel": "Nach erstem Token",
@@ -13245,8 +13425,8 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "steps.chipAll": "Alle",
 "steps.chipAnomaly": "Anomalie {count}",
 "steps.chipCompaction": "Kompr. {count}",
-"steps.chipLowCache": "Wenig Cache {count}",
-"steps.chipLowCacheTip": "Schritte mit Cache-Trefferrate unter 50% filtern",
+"steps.chipCacheAnomaly": "Cache-Miss {count}",
+"steps.chipCacheAnomalyTip": "Schritte mit erkannter Cache-Miss-Ursache filtern",
 "steps.chipSlowTtft": "Hohe TTFT {count}",
 "steps.chipSlowTtftTip": "Stark verzögerte Schritte mit TTFT >= 30s filtern",
 "steps.exportMenuAria": "Export- und Berichtsaktionen",
@@ -14919,6 +15099,7 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "steps.anomalyTag.auth_or_model": "Err.{n}",
 "steps.anomalyTag.error": "Err.{n}",
 "steps.anomalyTag.mixed": "Avert.{n}",
+"steps.anomalyTag.cache_miss": "Cache manqué×{n}",
 "steps.anomalyKind.timeout": "Inactivité du flux / Délai de connexion dépassé",
 "steps.anomalyKind.rate_limit": "429 Limite de débit / Quota atteint",
 "steps.anomalyKind.capacity": "503 Capacité amont indisponible",
@@ -14929,6 +15110,7 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "steps.anomalyKind.auth_or_model": "Requête / Modèle refusé",
 "steps.anomalyKind.error": "Erreur d'appel",
 "steps.anomalyKind.canceled": "Annulé par l'utilisateur",
+"steps.anomalyKind.cache_miss": "Cache manqué",
 "steps.anomalyStepTitle": "#{step} · {count} tentatives / erreurs",
 "steps.anomalyDelayPart": "Attente {sec}s",
 "steps.compactionStepTitle": "#{step} · Auto-compactage",
@@ -14970,6 +15152,34 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "steps.revertedAlsoHint": "Étape annulée dans la conversation (consommation conservée dans les totaux)",
 "steps.timingStepTitle": "#{step} · Répartition des durées",
 "steps.timingTotalSub": "Total {sec}",
+"steps.cacheSummaryTitle": "Causes des échecs de cache",
+"steps.cacheSummaryMeta": "{count}× · {tokens} manqués",
+"steps.cacheMissKind.ttl_expired": "Expiration TTL",
+"steps.cacheMissKind.compaction": "Reconstruction après compaction",
+"steps.cacheMissKind.model_switch": "Changement de modèle",
+"steps.cacheMissKind.prefix_changed": "Préfixe statique modifié",
+"steps.cacheMissKind.upstream_miss": "Échec amont",
+"steps.cacheDurSec": "{s}s",
+"steps.cacheDurMin": "{m}min",
+"steps.cacheDurMinSec": "{m}min {s}s",
+"steps.cacheDurHour": "{h}h",
+"steps.cacheDurHourMin": "{h}h {m}min",
+"steps.cacheCause.ttl_expired": "Inactif {gap}, fenêtre de cache {ttl} dépassée",
+"steps.cacheCause.ttl_expiredNoTtl": "Inactif {gap}, TTL du cache dépassé",
+"steps.cacheCause.ttl_expiredGeneric": "Fenêtre TTL du cache dépassée",
+"steps.cacheCause.compaction": "Préfixe reconstruit après compaction du contexte",
+"steps.cacheCause.model_switch": "Passage de {from} vers {to}",
+"steps.cacheCause.model_switchGeneric": "Préfixe invalidé par changement de modèle",
+"steps.cacheCause.prefix_changed": "Préfixe statique « {channel} » modifié",
+"steps.cacheCause.prefix_changedDelta": "« {channel} » modifié ({delta})",
+"steps.cacheCause.prefix_changedGeneric": "Préfixe de prompt statique modifié",
+"steps.cacheCause.upstream_miss": "Modèle et préfixe identiques ; éviction amont ou changement de nœud",
+"steps.cacheCause.upstream_missGap": "Modèle et préfixe identiques en {gap} ; échec amont",
+"steps.cacheDiagTitle": "Étape #{step} Échec de cache",
+"steps.cacheDiagCauseLabel": "Cause principale",
+"steps.cacheDiagMissedLabel": "Préfixe manqué",
+"steps.cacheDiagHitDropLabel": "Baisse du taux",
+"steps.cacheDiagPenaltyLabel": "Surcoût",
 "steps.timingTtftLabel": "Premier token (TTFT)",
 "steps.timingStreamLabel": "Streaming",
 "steps.timingAfterTtftLabel": "Après premier token",
@@ -14993,8 +15203,8 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "steps.chipAll": "Tous",
 "steps.chipAnomaly": "Anomalie {count}",
 "steps.chipCompaction": "Comp. {count}",
-"steps.chipLowCache": "Cache faible {count}",
-"steps.chipLowCacheTip": "Filtrer les étapes avec un taux de cache inférieur à 50 %",
+"steps.chipCacheAnomaly": "Cache manqué {count}",
+"steps.chipCacheAnomalyTip": "Filtrer les étapes avec attribution de cache manqué",
 "steps.chipSlowTtft": "TTFT lent {count}",
 "steps.chipSlowTtftTip": "Filtrer les étapes fortement retardées avec TTFT >= 30s",
 "steps.exportMenuAria": "Actions d'export et de rapport",
@@ -16680,6 +16890,7 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'steps.anomalyTag.auth_or_model': 'Err{n}',
 'steps.anomalyTag.error': 'Err{n}',
 'steps.anomalyTag.mixed': 'Warn{n}',
+'steps.anomalyTag.cache_miss': 'Trượt cache×{n}',
 'steps.anomalyKind.timeout': 'Hết thời gian chờ kết nối / luồng',
 'steps.anomalyKind.rate_limit': '429 Giới hạn tốc độ / Hết quota',
 'steps.anomalyKind.capacity': '503 Hết tài nguyên máy chủ',
@@ -16690,6 +16901,7 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'steps.anomalyKind.auth_or_model': 'Yêu cầu / Model bị từ chối',
 'steps.anomalyKind.error': 'Lỗi gọi API',
 'steps.anomalyKind.canceled': 'Người dùng đã hủy',
+'steps.anomalyKind.cache_miss': 'Trượt cache',
 'steps.anomalyStepTitle': '#{step} · {count} Lần thử lại / Lỗi',
 'steps.anomalyDelayPart': 'Chờ {sec}s',
 'steps.compactionStepTitle': '#{step} · Tự động nén Context',
@@ -16731,6 +16943,34 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'steps.revertedAlsoHint': 'Bước này đã được hoàn tác (vẫn giữ số liệu trong tổng)',
 'steps.timingStepTitle': '#{step} · Chi tiết thời gian',
 'steps.timingTotalSub': 'Tổng {sec}',
+'steps.cacheSummaryTitle': 'Nguyên nhân trượt bộ nhớ đệm',
+'steps.cacheSummaryMeta': '{count} lần · {tokens} trượt',
+'steps.cacheMissKind.ttl_expired': 'Hết hạn TTL',
+'steps.cacheMissKind.compaction': 'Tái tạo sau nén',
+'steps.cacheMissKind.model_switch': 'Đổi mô hình',
+'steps.cacheMissKind.prefix_changed': 'Tiền tố tĩnh thay đổi',
+'steps.cacheMissKind.upstream_miss': 'Trượt từ máy chủ nguồn',
+'steps.cacheDurSec': '{s}g',
+'steps.cacheDurMin': '{m}p',
+'steps.cacheDurMinSec': '{m}p {s}g',
+'steps.cacheDurHour': '{h}giờ',
+'steps.cacheDurHourMin': '{h}giờ {m}p',
+'steps.cacheCause.ttl_expired': 'Nhàn rỗi {gap}, vượt khung cache {ttl}',
+'steps.cacheCause.ttl_expiredNoTtl': 'Nhàn rỗi {gap}, vượt TTL bộ nhớ đệm',
+'steps.cacheCause.ttl_expiredGeneric': 'Vượt khung TTL bộ nhớ đệm',
+'steps.cacheCause.compaction': 'Tiền tố được dựng lại sau khi nén ngữ cảnh',
+'steps.cacheCause.model_switch': 'Chuyển từ {from} sang {to}',
+'steps.cacheCause.model_switchGeneric': 'Tiền tố cache bị hủy do đổi mô hình',
+'steps.cacheCause.prefix_changed': 'Tiền tố tĩnh "{channel}" đã thay đổi',
+'steps.cacheCause.prefix_changedDelta': '"{channel}" thay đổi ({delta})',
+'steps.cacheCause.prefix_changedGeneric': 'Tiền tố prompt tĩnh đã thay đổi',
+'steps.cacheCause.upstream_miss': 'Mô hình và tiền tố không đổi; cache nguồn bị xóa hoặc đổi nút',
+'steps.cacheCause.upstream_missGap': 'Mô hình và tiền tố không đổi trong {gap}; trượt cache nguồn',
+'steps.cacheDiagTitle': 'Bước #{step} Trượt cache',
+'steps.cacheDiagCauseLabel': 'Nguyên nhân',
+'steps.cacheDiagMissedLabel': 'Tiền tố bị trượt',
+'steps.cacheDiagHitDropLabel': 'Tỷ lệ trúng giảm',
+'steps.cacheDiagPenaltyLabel': 'Chi phí thêm',
 'steps.timingTtftLabel': 'Token đầu (TTFT)',
 'steps.timingStreamLabel': 'Truyền luồng',
 'steps.timingAfterTtftLabel': 'Sau token đầu',
@@ -16754,8 +16994,8 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'steps.chipAll': 'Tất cả',
 'steps.chipAnomaly': 'Bất thường {count}',
 'steps.chipCompaction': 'Nén {count}',
-'steps.chipLowCache': 'Cache thấp {count}',
-'steps.chipLowCacheTip': 'Lọc các bước có tỉ lệ cache hit dưới 50%',
+'steps.chipCacheAnomaly': 'Lỗi cache {count}',
+'steps.chipCacheAnomalyTip': 'Lọc các bước có chẩn đoán trượt cache',
 'steps.chipSlowTtft': 'TTFT chậm {count}',
 'steps.chipSlowTtftTip': 'Lọc các bước trễ nặng có TTFT >= 30s',
 'steps.exportMenuAria': 'Xuất dữ liệu và báo cáo',
@@ -18453,6 +18693,7 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'steps.anomalyTag.auth_or_model': 'Err{n}',
 'steps.anomalyTag.error': 'Err{n}',
 'steps.anomalyTag.mixed': 'Warn{n}',
+'steps.anomalyTag.cache_miss': 'Промах кэша×{n}',
 'steps.anomalyKind.timeout': 'Тайм-аут потока или подключения',
 'steps.anomalyKind.rate_limit': '429 Превышен лимит запросов / квота',
 'steps.anomalyKind.capacity': '503 Нет доступных мощностей',
@@ -18463,6 +18704,7 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'steps.anomalyKind.auth_or_model': 'Запрос или модель отклонены',
 'steps.anomalyKind.error': 'Ошибка вызова',
 'steps.anomalyKind.canceled': 'Отменено пользователем',
+'steps.anomalyKind.cache_miss': 'Промах кэша',
 'steps.anomalyStepTitle': '#{step} · Повторы / ошибки: {count}',
 'steps.anomalyDelayPart': 'Задержка {sec}с',
 'steps.compactionStepTitle': '#{step} · Автосжатие контекста',
@@ -18504,6 +18746,34 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'steps.revertedAlsoHint': 'Этот шаг отменён откатом диалога (расход учтён в итогах)',
 'steps.timingStepTitle': '#{step} · Разбивка времени',
 'steps.timingTotalSub': 'Всего {sec}',
+'steps.cacheSummaryTitle': 'Причины промахов кэша',
+'steps.cacheSummaryMeta': '{count}× · {tokens} мимо',
+'steps.cacheMissKind.ttl_expired': 'Истёк TTL простоя',
+'steps.cacheMissKind.compaction': 'Сжатие контекста',
+'steps.cacheMissKind.model_switch': 'Смена модели',
+'steps.cacheMissKind.prefix_changed': 'Изменён стат. префикс',
+'steps.cacheMissKind.upstream_miss': 'Промах на стороне API',
+'steps.cacheDurSec': '{s}с',
+'steps.cacheDurMin': '{m}м',
+'steps.cacheDurMinSec': '{m}м {s}с',
+'steps.cacheDurHour': '{h}ч',
+'steps.cacheDurHourMin': '{h}ч {m}м',
+'steps.cacheCause.ttl_expired': 'Простой {gap}, превышено окно {ttl}',
+'steps.cacheCause.ttl_expiredNoTtl': 'Простой {gap}, превышен TTL кэша',
+'steps.cacheCause.ttl_expiredGeneric': 'Превышено окно TTL кэша',
+'steps.cacheCause.compaction': 'Префикс пересобран после сжатия контекста',
+'steps.cacheCause.model_switch': 'Переключение с {from} на {to}',
+'steps.cacheCause.model_switchGeneric': 'Префикс сброшен из-за смены модели',
+'steps.cacheCause.prefix_changed': 'Изменён статический префикс «{channel}»',
+'steps.cacheCause.prefix_changedDelta': '«{channel}» изменён ({delta})',
+'steps.cacheCause.prefix_changedGeneric': 'Изменён статический префикс промпта',
+'steps.cacheCause.upstream_miss': 'Модель и префикс те же; вытеснение кэша или смена узла',
+'steps.cacheCause.upstream_missGap': 'Модель и префикс те же за {gap}; промах на стороне API',
+'steps.cacheDiagTitle': 'Шаг #{step} Промах кэша',
+'steps.cacheDiagCauseLabel': 'Причина',
+'steps.cacheDiagMissedLabel': 'Потерянный префикс',
+'steps.cacheDiagHitDropLabel': 'Падение кэша',
+'steps.cacheDiagPenaltyLabel': 'Переплата',
 'steps.timingTtftLabel': 'Первый токен (TTFT)',
 'steps.timingStreamLabel': 'Поток ответа',
 'steps.timingAfterTtftLabel': 'После первого токена',
@@ -18527,8 +18797,8 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'steps.chipAll': 'Все',
 'steps.chipAnomaly': 'Аномалии {count}',
 'steps.chipCompaction': 'Сжатие {count}',
-'steps.chipLowCache': 'Низкий кэш {count}',
-'steps.chipLowCacheTip': 'Фильтровать шаги с кэш-хитом ниже 50%',
+'steps.chipCacheAnomaly': 'Сбой кэша {count}',
+'steps.chipCacheAnomalyTip': 'Фильтровать шаги с диагностикой промаха кэша',
 'steps.chipSlowTtft': 'Медл. TTFT {count}',
 'steps.chipSlowTtftTip': 'Фильтровать шаги с задержкой TTFT >= 30с',
 'steps.exportMenuAria': 'Экспорт и отчёты',
@@ -20226,6 +20496,7 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'steps.anomalyTag.auth_or_model': 'Err{n}',
 'steps.anomalyTag.error': 'Err{n}',
 'steps.anomalyTag.mixed': 'Warn{n}',
+'steps.anomalyTag.cache_miss': 'Cache miss×{n}',
 'steps.anomalyKind.timeout': 'Timeout inattività stream / connessione',
 'steps.anomalyKind.rate_limit': '429 Limite velocità / quota raggiunta',
 'steps.anomalyKind.capacity': '503 Nessuna capacità disponibile',
@@ -20236,6 +20507,7 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'steps.anomalyKind.auth_or_model': 'Richiesta / modello rifiutati',
 'steps.anomalyKind.error': 'Errore chiamata',
 'steps.anomalyKind.canceled': 'Annullato dall’utente',
+'steps.anomalyKind.cache_miss': 'Cache miss',
 'steps.anomalyStepTitle': '#{step} · {count} tentativi / errori',
 'steps.anomalyDelayPart': 'Attesa {sec}s',
 'steps.compactionStepTitle': '#{step} · Auto-compattazione',
@@ -20277,6 +20549,34 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'steps.revertedAlsoHint': 'Questo passo è stato annullato tramite undo (utilizzo mantenuto nei totali)',
 'steps.timingStepTitle': '#{step} · Dettaglio tempi',
 'steps.timingTotalSub': 'Totale {sec}',
+'steps.cacheSummaryTitle': 'Cause dei cache miss',
+'steps.cacheSummaryMeta': '{count}× · {tokens} mancati',
+'steps.cacheMissKind.ttl_expired': 'Scadenza TTL',
+'steps.cacheMissKind.compaction': 'Ricostruzione da compressione',
+'steps.cacheMissKind.model_switch': 'Cambio modello',
+'steps.cacheMissKind.prefix_changed': 'Prefisso statico modificato',
+'steps.cacheMissKind.upstream_miss': 'Miss upstream',
+'steps.cacheDurSec': '{s}s',
+'steps.cacheDurMin': '{m}m',
+'steps.cacheDurMinSec': '{m}m {s}s',
+'steps.cacheDurHour': '{h}h',
+'steps.cacheDurHourMin': '{h}h {m}m',
+'steps.cacheCause.ttl_expired': 'Inattivo {gap}, finestra cache {ttl} superata',
+'steps.cacheCause.ttl_expiredNoTtl': 'Inattivo {gap}, TTL cache superato',
+'steps.cacheCause.ttl_expiredGeneric': 'Finestra TTL cache superata',
+'steps.cacheCause.compaction': 'Prefisso ricostruito dopo compressione del contesto',
+'steps.cacheCause.model_switch': 'Passaggio da {from} a {to}',
+'steps.cacheCause.model_switchGeneric': 'Prefisso cache invalidato dal cambio modello',
+'steps.cacheCause.prefix_changed': 'Prefisso statico "{channel}" modificato',
+'steps.cacheCause.prefix_changedDelta': '"{channel}" variato ({delta})',
+'steps.cacheCause.prefix_changedGeneric': 'Prefisso prompt statico modificato',
+'steps.cacheCause.upstream_miss': 'Modello e prefisso invariati; rimozione upstream o cambio nodo',
+'steps.cacheCause.upstream_missGap': 'Modello e prefisso invariati in {gap}; miss upstream',
+'steps.cacheDiagTitle': 'Passo #{step} Cache miss',
+'steps.cacheDiagCauseLabel': 'Causa principale',
+'steps.cacheDiagMissedLabel': 'Prefisso mancato',
+'steps.cacheDiagHitDropLabel': 'Calo hit rate',
+'steps.cacheDiagPenaltyLabel': 'Costo extra',
 'steps.timingTtftLabel': 'Primo token (TTFT)',
 'steps.timingStreamLabel': 'Streaming',
 'steps.timingAfterTtftLabel': 'Dopo il primo token',
@@ -20300,8 +20600,8 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'steps.chipAll': 'Tutti',
 'steps.chipAnomaly': 'Anomalie {count}',
 'steps.chipCompaction': 'Compatt. {count}',
-'steps.chipLowCache': 'Cache bassa {count}',
-'steps.chipLowCacheTip': 'Filtra i passi con tasso hit cache inferiore al 50%',
+'steps.chipCacheAnomaly': 'Cache miss {count}',
+'steps.chipCacheAnomalyTip': 'Filtra i passi con attribuzione di cache miss',
 'steps.chipSlowTtft': 'TTFT lento {count}',
 'steps.chipSlowTtftTip': 'Filtra i passi molto lenti con TTFT >= 30s',
 'steps.exportMenuAria': 'Azioni di esportazione e report',
@@ -24955,7 +25255,7 @@ return { getAgentBadgeClass, formatAgentBadgeText, formatAgentLabel, formatConve
 })();
 
 // --- src/domain/stepDiagnostics.js ---
-const { speedReasonText, formatStreamSpeedHoverTip, formatAnomalyKindLabel, formatAnomalyTagText, resolveModelAnomalySummary, formatStepAnomalyInlineSummary, buildStepAnomalyDiagnostic, buildStepCompactionDiagnostic, buildStepRevertedDiagnostic, hasStepSafetyReview, buildStepSafetyReviewDiagnostic, buildStepSafetyReviewInlineRow, formatTimingDetailSec, hasStepTimingData, buildStepTimingDiagnostic, buildModelAnomalyDiagnostic, sampleSummary } = (() => {
+const { speedReasonText, formatStreamSpeedHoverTip, formatAnomalyKindLabel, formatAnomalyTagText, resolveModelAnomalySummary, formatStepAnomalyInlineSummary, buildStepAnomalyDiagnostic, buildStepCompactionDiagnostic, buildStepRevertedDiagnostic, hasStepSafetyReview, buildStepSafetyReviewDiagnostic, buildStepSafetyReviewInlineRow, formatTimingDetailSec, hasStepTimingData, buildStepTimingDiagnostic, buildModelAnomalyDiagnostic, sampleSummary, CACHE_MISS_REASON_ORDER, hasStepCacheDiagnosis, formatCacheMissKindLabel, formatCacheMissDuration, formatCacheStaticChannelLabel, formatCachePenaltyCost, formatCacheDiagnosisReasonDetail, buildStepCacheDiagnostic, summarizeStepListCacheMisses, buildCacheMissSummaryDiagnostic } = (() => {
 const SPEED_REASON_LABELS ={
 __proto__: null,
 incomplete_or_invalid_timing: 'fmt.speedIncomplete',
@@ -25506,7 +25806,271 @@ const valid = summary?.sampleCount || 0;
 const excluded = summary?.excludedCount || 0;
 return t('fmt.sampleSteps',{valid,total: valid + excluded});
 }
-return { speedReasonText, formatStreamSpeedHoverTip, formatAnomalyKindLabel, formatAnomalyTagText, resolveModelAnomalySummary, formatStepAnomalyInlineSummary, buildStepAnomalyDiagnostic, buildStepCompactionDiagnostic, buildStepRevertedDiagnostic, hasStepSafetyReview, buildStepSafetyReviewDiagnostic, buildStepSafetyReviewInlineRow, formatTimingDetailSec, hasStepTimingData, buildStepTimingDiagnostic, buildModelAnomalyDiagnostic, sampleSummary };
+const CACHE_MISS_REASON_ORDER = Object.freeze([
+'ttl_expired',
+'compaction',
+'model_switch',
+'prefix_changed',
+'upstream_miss',
+]);
+function hasStepCacheDiagnosis(st){
+return Boolean(
+st &&
+typeof st === 'object' &&
+st.cacheDiagnosis &&
+typeof st.cacheDiagnosis === 'object' &&
+st.cacheDiagnosis.kind
+);
+}
+function formatCacheMissKindLabel(kind){
+const k = String(kind || 'upstream_miss');
+const key = `steps.cacheMissKind.${k}`;
+const text = t(key);
+return text === key ? t('steps.cacheMissKind.upstream_miss'): text;
+}
+function formatCacheMissDuration(seconds){
+const totalSec = Math.max(0,Math.round(Number(seconds)|| 0));
+if(totalSec < 60){
+return t('steps.cacheDurSec',{s: totalSec});
+}
+if(totalSec < 3600){
+const m = Math.floor(totalSec / 60);
+const s = totalSec % 60;
+return s > 0 ? t('steps.cacheDurMinSec',{m,s}): t('steps.cacheDurMin',{m});
+}
+const h = Math.floor(totalSec / 3600);
+const m = Math.floor((totalSec % 3600)/ 60);
+return m > 0 ? t('steps.cacheDurHourMin',{h,m}): t('steps.cacheDurHour',{h});
+}
+function formatCacheStaticChannelLabel(channel){
+const clean = String(channel || '').trim();
+if(!clean)return '';
+const key = `ctx.ch.${clean}`;
+const text = t(key);
+return text === key ? clean : text;
+}
+function formatCachePenaltyCost(
+penaltyUsd,
+currencyOpts = null,
+{includeSecondary = true} ={}
+){
+if(penaltyUsd == null || !Number.isFinite(Number(penaltyUsd)))return '';
+const val = Number(penaltyUsd);
+if(!(val > 0))return '';
+const usdText = formatUsd(val,{precise: val < 0.1});
+const primary = `+${usdText}`;
+if(includeSecondary && currencyOpts && typeof currencyOpts === 'object'){
+const sec = formatSecondaryCostApprox(val,currencyOpts);
+if(sec)return `${primary} (${sec})`;
+}
+return primary;
+}
+function formatCacheDiagnosisReasonDetail(diag){
+if(!diag || typeof diag !== 'object')return '';
+const kind = String(diag.kind || 'upstream_miss');
+if(kind === 'ttl_expired'){
+const hasGap = diag.idleGapSec != null && Number.isFinite(Number(diag.idleGapSec));
+const hasTtl = Number(diag.ttlSec)> 0;
+if(hasGap && hasTtl){
+return t('steps.cacheCause.ttl_expired',{
+gap: formatCacheMissDuration(diag.idleGapSec),
+ttl: formatCacheMissDuration(diag.ttlSec),
+});
+}
+if(hasGap){
+return t('steps.cacheCause.ttl_expiredNoTtl',{
+gap: formatCacheMissDuration(diag.idleGapSec),
+});
+}
+return t('steps.cacheCause.ttl_expiredGeneric');
+}
+if(kind === 'compaction'){
+return t('steps.cacheCause.compaction');
+}
+if(kind === 'model_switch'){
+const from = String(diag.fromModel || '').trim();
+const to = String(diag.toModel || '').trim();
+if(from && to){
+return t('steps.cacheCause.model_switch',{from,to});
+}
+return t('steps.cacheCause.model_switchGeneric');
+}
+if(kind === 'prefix_changed'){
+const chLabel = formatCacheStaticChannelLabel(diag.changedStaticChannel);
+const deltaNum = Number(diag.staticDeltaTokens || 0);
+if(chLabel && Number.isFinite(deltaNum)&& deltaNum !== 0){
+const sign = deltaNum > 0 ? '+' : '-';
+return t('steps.cacheCause.prefix_changedDelta',{
+channel: chLabel,
+delta: `${sign}${formatTokens(Math.abs(deltaNum))}`,
+});
+}
+if(chLabel){
+return t('steps.cacheCause.prefix_changed',{channel: chLabel});
+}
+return t('steps.cacheCause.prefix_changedGeneric');
+}
+if(diag.idleGapSec != null && Number.isFinite(Number(diag.idleGapSec))&& Number(diag.idleGapSec)>= 0){
+return t('steps.cacheCause.upstream_missGap',{
+gap: formatCacheMissDuration(diag.idleGapSec),
+});
+}
+return t('steps.cacheCause.upstream_miss');
+}
+function buildStepCacheDiagnostic(st,currencyOpts = null){
+if(!hasStepCacheDiagnosis(st))return null;
+const diag = st.cacheDiagnosis;
+const kindLabel = formatCacheMissKindLabel(diag.kind);
+const penaltyNum =
+diag.penaltyUsd != null && Number.isFinite(Number(diag.penaltyUsd))
+? Number(diag.penaltyUsd)
+: null;
+const hasPenalty = penaltyNum !== null && penaltyNum > 0;
+const sub = hasPenalty
+? formatCachePenaltyCost(penaltyNum,null,{includeSecondary: false})
+: kindLabel;
+const rows =[
+{
+text: t('steps.cacheDiagCauseLabel'),
+value: kindLabel,
+detail: formatCacheDiagnosisReasonDetail(diag),
+mono: false,
+expanded: true,
+},
+{
+text: t('steps.cacheDiagMissedLabel'),
+value: formatTokensPrecise(diag.missedTokens || 0),
+},
+];
+if(
+diag.prevHitPct != null &&
+Number.isFinite(Number(diag.prevHitPct))&&
+st.cacheHitPct != null &&
+Number.isFinite(Number(st.cacheHitPct))
+){
+rows.push({
+text: t('steps.cacheDiagHitDropLabel'),
+value: `${formatPctNumber(diag.prevHitPct,{withSymbol: true})} → ${formatPctNumber(
+st.cacheHitPct,
+{withSymbol: true}
+)}`,
+});
+}
+rows.push({
+text: t('steps.cacheDiagPenaltyLabel'),
+value: hasPenalty
+? formatCachePenaltyCost(penaltyNum,currencyOpts,{includeSecondary: true})
+: t('fmt.pending'),
+danger: hasPenalty,
+});
+return{
+title: t('steps.cacheDiagTitle',{step: Number(st.stepIndex ?? 0)}),
+sub,
+rows,
+hint: '',
+severity: 'cache-miss',
+};
+}
+function summarizeStepListCacheMisses(steps =[]){
+const byKind = new Map();
+let totalCount = 0;
+let totalPenaltyUsd = 0;
+let totalMissedTokens = 0;
+if(Array.isArray(steps)){
+for(let i = 0;i < steps.length;i += 1){
+const diag = steps[i]?.cacheDiagnosis;
+if(!diag || typeof diag !== 'object' || !diag.kind)continue;
+const kind = CACHE_MISS_REASON_ORDER.includes(diag.kind)? diag.kind : 'upstream_miss';
+const missed = Math.max(0,Math.floor(Number(diag.missedTokens)|| 0));
+const pen =
+diag.penaltyUsd != null && Number.isFinite(Number(diag.penaltyUsd))
+? Math.max(0,Number(diag.penaltyUsd))
+: 0;
+totalCount += 1;
+totalMissedTokens += missed;
+totalPenaltyUsd += pen;
+let acc = byKind.get(kind);
+if(!acc){
+acc ={kind,count: 0,penaltyUsd: 0,missedTokens: 0};
+byKind.set(kind,acc);
+}
+acc.count += 1;
+acc.missedTokens += missed;
+acc.penaltyUsd += pen;
+}
+}
+if(totalCount === 0){
+return{totalCount: 0,totalPenaltyUsd: 0,totalMissedTokens: 0,byReason:[]};
+}
+const byReason = Array.from(byKind.values())
+.sort((a,b)=>{
+if(b.penaltyUsd !== a.penaltyUsd)return b.penaltyUsd - a.penaltyUsd;
+if(b.missedTokens !== a.missedTokens)return b.missedTokens - a.missedTokens;
+if(b.count !== a.count)return b.count - a.count;
+return CACHE_MISS_REASON_ORDER.indexOf(a.kind)- CACHE_MISS_REASON_ORDER.indexOf(b.kind);
+})
+.map((item)=>{
+const share =
+totalPenaltyUsd > 0
+?(item.penaltyUsd / totalPenaltyUsd)* 100
+: totalMissedTokens > 0
+?(item.missedTokens / totalMissedTokens)* 100
+:(item.count / totalCount)* 100;
+return{
+kind: item.kind,
+count: item.count,
+penaltyUsd: +item.penaltyUsd.toFixed(4),
+missedTokens: item.missedTokens,
+sharePct: +Math.max(0,Math.min(100,share)).toFixed(1),
+};
+});
+return{
+totalCount,
+totalPenaltyUsd: +totalPenaltyUsd.toFixed(4),
+totalMissedTokens,
+byReason,
+};
+}
+function buildCacheMissSummaryDiagnostic(summary,currencyOpts = null){
+if(!summary || !(Number(summary.totalCount)> 0))return null;
+const totalCount = Math.max(0,Math.floor(Number(summary.totalCount)|| 0));
+const totalPenaltyUsd = Math.max(0,Number(summary.totalPenaltyUsd)|| 0);
+const totalMissedTokens = Math.max(0,Math.floor(Number(summary.totalMissedTokens)|| 0));
+const reasons = Array.isArray(summary.byReason)? summary.byReason :[];
+const rows =[];
+if(totalPenaltyUsd > 0){
+rows.push({
+text: t('steps.cacheDiagPenaltyLabel'),
+value: formatCachePenaltyCost(totalPenaltyUsd,currencyOpts,{includeSecondary: true}),
+danger: true,
+});
+}
+for(let i = 0;i < reasons.length;i += 1){
+const item = reasons[i];
+if(!item || !(Number(item.count)> 0))continue;
+const itemPen = Math.max(0,Number(item.penaltyUsd)|| 0);
+const shareText = formatPctNumber(item.sharePct ?? 0,{withSymbol: true});
+const valPart =
+itemPen > 0
+? `${formatCachePenaltyCost(itemPen,null,{includeSecondary: false})} · ${shareText}`
+: `${formatTokensPrecise(item.missedTokens || 0)} · ${shareText}`;
+rows.push({
+text: `${formatCacheMissKindLabel(item.kind)} (×${item.count})`,
+value: valPart,
+});
+}
+return{
+title: t('steps.cacheSummaryTitle'),
+sub: t('steps.cacheSummaryMeta',{
+count: totalCount,
+tokens: formatTokensPrecise(totalMissedTokens),
+}),
+rows,
+hint: t('steps.anomalyModelClickHint'),
+severity: 'cache-miss',
+};
+}
+return { speedReasonText, formatStreamSpeedHoverTip, formatAnomalyKindLabel, formatAnomalyTagText, resolveModelAnomalySummary, formatStepAnomalyInlineSummary, buildStepAnomalyDiagnostic, buildStepCompactionDiagnostic, buildStepRevertedDiagnostic, hasStepSafetyReview, buildStepSafetyReviewDiagnostic, buildStepSafetyReviewInlineRow, formatTimingDetailSec, hasStepTimingData, buildStepTimingDiagnostic, buildModelAnomalyDiagnostic, sampleSummary, CACHE_MISS_REASON_ORDER, hasStepCacheDiagnosis, formatCacheMissKindLabel, formatCacheMissDuration, formatCacheStaticChannelLabel, formatCachePenaltyCost, formatCacheDiagnosisReasonDetail, buildStepCacheDiagnostic, summarizeStepListCacheMisses, buildCacheMissSummaryDiagnostic };
 })();
 
 // --- src/core/browserIO.js ---
@@ -25613,7 +26177,7 @@ return { triggerBlobDownload, triggerTextFileDownload, copyPlainTextToClipboard 
 })();
 
 // --- src/core/stepInspector.js ---
-const { STEP_LOW_CACHE_MIN_PROMPT_TOKENS, STEP_LOW_CACHE_MAX_PCT, STEP_SLOW_TTFT_MIN_SEC, getStepSelectionKey, isLowCacheStep, isSlowTtftStep, computeStepQuickChipCounts, filterStepsBySearchAndChip, findPrevAgentContextTokens, computeStepTimingWaterfall, buildStepDiagnosticMarkdown } = (() => {
+const { STEP_LOW_CACHE_MIN_PROMPT_TOKENS, STEP_LOW_CACHE_MAX_PCT, STEP_SLOW_TTFT_MIN_SEC, getStepSelectionKey, isLowCacheStep, isSlowTtftStep, isCacheAnomalyStep, computeStepQuickChipCounts, filterStepsBySearchAndChip, findPrevAgentContextTokens, computeStepTimingWaterfall, buildStepDiagnosticMarkdown } = (() => {
 const STEP_LOW_CACHE_MIN_PROMPT_TOKENS = 2000;
 const STEP_LOW_CACHE_MAX_PCT = 50;
 const STEP_SLOW_TTFT_MIN_SEC = 30;
@@ -25651,11 +26215,14 @@ return stg.tier === 'danger';
 }
 return classifyTtftTier(st.ttftSec)=== 'danger';
 }
+function isCacheAnomalyStep(st){
+return hasStepCacheDiagnosis(st);
+}
 
 function computeStepQuickChipCounts(steps,displaySettings = null){
 let anomaly = 0;
 let compaction = 0;
-let lowCache = 0;
+let cacheMiss = 0;
 let slowTtft = 0;
 if(Array.isArray(steps)){
 for(let i = 0;i < steps.length;i += 1){
@@ -25663,14 +26230,14 @@ const st = steps[i];
 if(!st)continue;
 if(st.anomaly && Number(st.anomaly.count)> 0)anomaly += 1;
 if(st.isCompactionStep)compaction += 1;
-if(isLowCacheStep(st,displaySettings))lowCache += 1;
+if(isCacheAnomalyStep(st))cacheMiss += 1;
 if(isSlowTtftStep(st,displaySettings))slowTtft += 1;
 }
 }
 return{
 anomaly,
 compaction,
-low_cache: lowCache,
+cache_miss: cacheMiss,
 slow_ttft: slowTtft,
 };
 }
@@ -25694,7 +26261,9 @@ const out =[];
 for(let i = 0;i < steps.length;i += 1){
 const st = steps[i];
 if(!st)continue;
-if(chip === 'anomaly' || kind){
+if(kind === 'cache_miss' || chip === 'cache_miss'){
+if(!isCacheAnomalyStep(st))continue;
+} else if(chip === 'anomaly' || kind){
 const a = st.anomaly;
 if(!a || !(Number(a.count)> 0))continue;
 if(kind && !(Number(a.kinds?.[kind]|| 0)> 0))continue;
@@ -25736,6 +26305,8 @@ st.agentLabel || '',
 st.agentRole || '',
 st.agentBadge || '',
 st.isCompactionStep ? 'compaction 压缩' : '',
+st.cacheDiagnosis?.kind || '',
+st.cacheDiagnosis?.changedStaticChannel || '',
 anomalyKinds,
 anomalyEventsText,
 anomalyItemsText,
@@ -25873,6 +26444,18 @@ const kinds = Object.entries(st.anomaly.kinds ||{})
 .join(', ');
 lines.push(`- **Anomalies (${st.anomaly.count})**: ${kinds || st.anomaly.primaryKind || 'error'}`);
 }
+if(st.cacheDiagnosis && st.cacheDiagnosis.kind){
+const cd = st.cacheDiagnosis;
+const pen = formatCachePenaltyCost(cd.penaltyUsd,null,{includeSecondary: false});
+const detail = formatCacheDiagnosisReasonDetail(cd);
+const parts =[
+formatCacheMissKindLabel(cd.kind),
+...(detail ?[detail]:[]),
+...(Number(cd.missedTokens)> 0 ?[`Missed ${formatTokensPrecise(cd.missedTokens)}`]:[]),
+...(pen ?[pen]:[]),
+];
+lines.push(`- **Cache Miss**: ${parts.join(' | ')}`);
+}
 const sr = st.safetyReview;
 if(sr &&(Number(sr.lightCalls)> 0 || Number(sr.heavyCalls)> 0)){
 const srParts =[
@@ -25906,7 +26489,7 @@ lines.push('','> ' + promptText.replace(/\r?\n/g,'\n> '));
 }
 return lines.join('\n');
 }
-return { STEP_LOW_CACHE_MIN_PROMPT_TOKENS, STEP_LOW_CACHE_MAX_PCT, STEP_SLOW_TTFT_MIN_SEC, getStepSelectionKey, isLowCacheStep, isSlowTtftStep, computeStepQuickChipCounts, filterStepsBySearchAndChip, findPrevAgentContextTokens, computeStepTimingWaterfall, buildStepDiagnosticMarkdown };
+return { STEP_LOW_CACHE_MIN_PROMPT_TOKENS, STEP_LOW_CACHE_MAX_PCT, STEP_SLOW_TTFT_MIN_SEC, getStepSelectionKey, isLowCacheStep, isSlowTtftStep, isCacheAnomalyStep, computeStepQuickChipCounts, filterStepsBySearchAndChip, findPrevAgentContextTokens, computeStepTimingWaterfall, buildStepDiagnosticMarkdown };
 })();
 
 // --- src/core/settingsBackup.js ---
@@ -29846,7 +30429,7 @@ const ep = payload.endpoint ||{};
 const acct = payload.account ||{};
 const set = payload.settings ||{};
 const cloud = payload.cloudStatus ||{};
-return `${String(ep.id || LOCAL_ENDPOINT_ID)}|${String(acct.status || '')}|${String(acct.email || acct.name || '').toLowerCase()}|${String(set.weeklyLimitMode || '')}|${String(cloud.catalogVersion || '')}`;
+return `${String(ep.id || LOCAL_ENDPOINT_ID)}|${String(acct.status || '')}|${String(acct.email || acct.name || '').toLowerCase()}|${String(set.weeklyLimitMode || '')}|${String(cloud.catalogVersion || '')}|${JSON.stringify(set.promptCacheFamilyTtlSec || null)}|${JSON.stringify(set.promptCacheModelTtlSec || null)}`;
 }
 function recordConversationViewToCache(payload){
 const active = payload?.activeConversation;
@@ -30015,6 +30598,34 @@ if(!Array.isArray(a)|| !Array.isArray(b))return false;
 if(a.length !== b.length)return false;
 for(let i = 0;i < a.length;i += 1){
 if(a[i]!== b[i])return false;
+}
+return true;
+};
+const sameCacheMissSummary =(a,b)=>{
+if(a === b)return true;
+const ac = Number(a?.totalCount || 0);
+const bc = Number(b?.totalCount || 0);
+if(ac === 0 && bc === 0)return true;
+if(
+ac !== bc ||
+Number(a?.totalPenaltyUsd || 0)!== Number(b?.totalPenaltyUsd || 0)||
+Number(a?.totalMissedTokens || 0)!== Number(b?.totalMissedTokens || 0)
+){
+return false;
+}
+const ar = Array.isArray(a?.byReason)? a.byReason :[];
+const br = Array.isArray(b?.byReason)? b.byReason :[];
+if(ar.length !== br.length)return false;
+for(let i = 0;i < ar.length;i += 1){
+if(
+ar[i]?.kind !== br[i]?.kind ||
+Number(ar[i]?.count || 0)!== Number(br[i]?.count || 0)||
+Number(ar[i]?.penaltyUsd || 0)!== Number(br[i]?.penaltyUsd || 0)||
+Number(ar[i]?.missedTokens || 0)!== Number(br[i]?.missedTokens || 0)||
+Number(ar[i]?.sharePct || 0)!== Number(br[i]?.sharePct || 0)
+){
+return false;
+}
 }
 return true;
 };
@@ -30341,7 +30952,9 @@ if(
 !sameJsonField(pSet?.overviewModuleConfigs,nSet?.overviewModuleConfigs)||
 !sameJsonField(pSet?.hoverModuleConfigs,nSet?.hoverModuleConfigs)||
 !sameJsonField(pSet?.stepColumnConfigs,nSet?.stepColumnConfigs)||
-!sameJsonField(pSet?.structurePresets,nSet?.structurePresets)
+!sameJsonField(pSet?.structurePresets,nSet?.structurePresets)||
+!sameJsonField(pSet?.promptCacheFamilyTtlSec,nSet?.promptCacheFamilyTtlSec)||
+!sameJsonField(pSet?.promptCacheModelTtlSec,nSet?.promptCacheModelTtlSec)
 ){
 return false;
 }
@@ -30540,6 +31153,9 @@ if(pAct?.aggregated?.activeModelShort !== nAct?.aggregated?.activeModelShort)ret
 if(pAct?.aggregated?.activeModelUpstream !== nAct?.aggregated?.activeModelUpstream)return false;
 if(pAct?.aggregated?.latestCacheHitPct !== nAct?.aggregated?.latestCacheHitPct)return false;
 if(pAct?.aggregated?.latestSpeedReason !== nAct?.aggregated?.latestSpeedReason)return false;
+if(!sameCacheMissSummary(pAct?.aggregated?.cacheMissSummary,nAct?.aggregated?.cacheMissSummary)){
+return false;
+}
 if(pAct?.latestTokPerSec !== nAct?.latestTokPerSec)return false;
 if(pAct?.latestStreamTokPerSec !== nAct?.latestStreamTokPerSec)return false;
 if(pAct?.latestStreamSec !== nAct?.latestStreamSec)return false;
@@ -30565,7 +31181,8 @@ return false;
 if(
 pAct?.latestStepCostUsd !== nAct?.latestStepCostUsd ||
 pAct?.sessionCostUsd !== nAct?.sessionCostUsd ||
-pAct?.sessionUnpricedCalls !== nAct?.sessionUnpricedCalls
+pAct?.sessionUnpricedCalls !== nAct?.sessionUnpricedCalls ||
+!sameCacheMissSummary(pAct?.cacheMissSummary,nAct?.cacheMissSummary)
 ){
 return false;
 }
@@ -30618,7 +31235,8 @@ pa?.context?.mcpToolsTokens !== na?.context?.mcpToolsTokens ||
 pa?.context?.skillsTokens !== na?.context?.skillsTokens ||
 pa?.context?.systemPromptTokens !== na?.context?.systemPromptTokens ||
 pa?.context?.userRulesTokens !== na?.context?.userRulesTokens ||
-!sameChannelDetails(pa?.context?.channelDetails,na?.context?.channelDetails)
+!sameChannelDetails(pa?.context?.channelDetails,na?.context?.channelDetails)||
+!sameCacheMissSummary(pa?.cacheMissSummary,na?.cacheMissSummary)
 ){
 return false;
 }
@@ -30659,6 +31277,7 @@ bs?.cacheHitPct !== as?.cacheHitPct ||
 bs?.selectedSpeedReason !== as?.selectedSpeedReason ||
 bs?.anomalySig !== as?.anomalySig ||
 bs?.safetyReviewSig !== as?.safetyReviewSig ||
+bs?.cacheDiagnosisSig !== as?.cacheDiagnosisSig ||
 bs?.turnIndex !== as?.turnIndex ||
 bs?.rootTurnIndex !== as?.rootTurnIndex ||
 bs?.isTurnStart !== as?.isTurnStart ||
@@ -30723,6 +31342,7 @@ before.cacheHitPct !== after.cacheHitPct ||
 before.selectedSpeedReason !== after.selectedSpeedReason ||
 before.anomalySig !== after.anomalySig ||
 before.safetyReviewSig !== after.safetyReviewSig ||
+before.cacheDiagnosisSig !== after.cacheDiagnosisSig ||
 before.turnIndex !== after.turnIndex ||
 before.rootTurnIndex !== after.rootTurnIndex ||
 before.isTurnStart !== after.isTurnStart ||
@@ -51423,7 +52043,7 @@ key: 'cache',
 thLabel:()=> t('stepCol.cache.th'),
 optLabel:()=> t('stepCol.cache.opt'),
 sigPart:(st,ctx)=>
-`${st.isFailedAttemptStep ? 1 : 0}:${st.cacheHitPct ?? ''}:${(st.inputTokens || 0)+(st.cacheReadTokens || 0)> 0 ? 1 : 0}:${buildStepColStageSig(ctx,'cache','cache')}`,
+`${st.isFailedAttemptStep ? 1 : 0}:${st.cacheHitPct ?? ''}:${(st.inputTokens || 0)+(st.cacheReadTokens || 0)> 0 ? 1 : 0}:${st.cacheDiagnosisSig || ''}:${buildStepColStageSig(ctx,'cache','cache')}`,
 sortValue:(st)=>{
 if(st?.isFailedAttemptStep || st?.cacheHitPct == null)return null;
 const prompt = Number(st?.inputTokens || 0)+ Number(st?.cacheReadTokens || 0);
@@ -51441,6 +52061,7 @@ if(st?.isFailedAttemptStep || st?.cacheHitPct == null){
 patchText(refs.valEl,'—');
 patchAttr(refs.valEl,'class','cell-value step-cell-metric tone-muted');
 applyStageColorVars(refs.valEl,'');
+patchClasses(refs.td,{'has-cache-diag': false});
 return;
 }
 const colCfg = ctx?.displaySettings?.stepColumnConfigs?.cache;
@@ -51462,6 +52083,7 @@ refs.valEl,
 tone ? `cell-value step-cell-metric ${tone}` : 'cell-value step-cell-metric'
 );
 applyStageColorVars(refs.valEl,colorEnabled ? stage?.customHex || '' : '');
+patchClasses(refs.td,{'has-cache-diag': hasStepCacheDiagnosis(st)});
 },
 },
 cost:{
@@ -54414,6 +55036,7 @@ patchClasses(anomalyTipEl,{
 'is-compaction': diag.severity === 'compaction',
 'is-timing': diag.severity === 'timing',
 'is-reverted': diag.severity === 'reverted',
+'is-cache-miss': diag.severity === 'cache-miss',
 'is-rich': Boolean(diag.rich || rows.some((r)=> r?.expanded)),
 });
 patchText(anomalyTipTitleEl,diag.title);
@@ -54654,7 +55277,9 @@ const safetySig = hasStepSafetyReview(st,cellCtx.showStepSafetyReview === true)
 : '';
 const compactSig = isCompactionStepItem(st)? 'C' : '';
 const revertedSig = st.isReverted ? 'R' : '';
-return `${locale}:${colOrderSig}:${stripeSig}:${badgeSig}:${anomalySig}:${safetySig}:${compactSig}:${revertedSig}:${railActive}:${item.hasTurn}:${item.hasUp}:${item.hasDown}:${item.isStart}:${item.isLatest}:${item.prompt}:${parts}`;
+const cacheDiagSig = st.cacheDiagnosisSig || '';
+const cacheCurrencySig = cacheDiagSig ? cellCtx.currencySig || '' : '';
+return `${locale}:${colOrderSig}:${stripeSig}:${badgeSig}:${anomalySig}:${safetySig}:${compactSig}:${revertedSig}:${cacheDiagSig}:${cacheCurrencySig}:${railActive}:${item.hasTurn}:${item.hasUp}:${item.hasDown}:${item.isStart}:${item.isLatest}:${item.prompt}:${parts}`;
 },
 createRow:(item)=>{
 if(item.isSizer){
@@ -54942,7 +55567,16 @@ refs.railEl,
 }
 const hasTimingTip = hasStepTimingData(st);
 const timingDiagGetter = hasTimingTip ?()=> buildStepTimingDiagnostic(st): null;
+const hasCacheDiagTip = hasStepCacheDiagnosis(st);
+const cacheDiagGetter = hasCacheDiagTip
+?()=> buildStepCacheDiagnostic(st,cellCtx.currencyOpts)
+: null;
 const isFirstTimingCol = firstColKey === 'ttft' || firstColKey === 'duration';
+const firstCellDiagGetter = isFirstTimingCol
+? timingDiagGetter
+: firstColKey === 'cache'
+? cacheDiagGetter
+: null;
 const hoverTd = showRowRail && prompt ? firstTd : null;
 if(refs.hoverTd !== hoverTd)clearCellHover(refs.hoverTd);
 refs.hoverTd = hoverTd;
@@ -54952,7 +55586,7 @@ badge: refs.agentBadgeEl,
 prompt,
 rowAnchorEl: firstTd || tr,
 rowDiagGetter,
-timingDiagGetter: isFirstTimingCol ? timingDiagGetter : null,
+timingDiagGetter: firstCellDiagGetter,
 tr,
 },firstColKey === 'step' && !hasRowTip);
 }
@@ -54968,6 +55602,18 @@ tr,
 rowAnchorEl: firstTd || tr,
 rowDiagGetter,
 timingDiagGetter,
+});
+}
+}
+if(cacheDiagGetter){
+const cacheTd = refs.cellMap.get('cache')?.td || null;
+if(cacheTd && cacheTd !== hoverTd){
+nextTimingTds.add(cacheTd);
+bindTimingHover(cacheTd,{
+tr,
+rowAnchorEl: firstTd || tr,
+rowDiagGetter,
+timingDiagGetter: cacheDiagGetter,
 });
 }
 }
@@ -55617,6 +56263,7 @@ allowNewRowFade = false,
 fontScale = '',
 sortKey = '',
 sortDir = '',
+currencyOpts = null,
 } ={}
 ){
 const callArgs =[
@@ -55639,6 +56286,7 @@ allowNewRowFade,
 fontScale,
 sortKey,
 sortDir,
+currencyOpts,
 },
 ];
 if(activeColDrag){
@@ -55713,11 +56361,14 @@ const normSortDir = sortDir === 'asc' || sortDir === 'desc' ? sortDir : '';
 const isCustomSorted = Boolean(normSortKey && normSortDir);
 const effectiveTurnRail = Boolean(showStepTurnRail && !isCustomSorted);
 const normFontScale = fontScale ? normalizeClientFontScale(fontScale): '';
+const currencySig = currencyOpts
+? `${currencyOpts.displayCurrency || ''}|${currencyOpts.fxStatus?.source || ''}|${currencyOpts.fxStatus?.date || ''}|${Number(currencyOpts.fxStatus?.fetchedAtMs || 0)}`
+: '';
 const renderOptions = JSON.stringify([
 cascadeId,locale,colOrderSig,effectiveScopes,hasSubagents,isMergedMultiAgents,
 effectiveTurnRail,showStepAgentBadge,showStepSpeedColor,showStepSafetyReview,normTokenFmt,
 displaySettings.modelDisplayMode,displaySettings.showUpstreamModel,
-normFontScale,normSortKey,normSortDir,
+normFontScale,normSortKey,normSortDir,currencySig,
 ]);
 if(
 lastRenderOptions === renderOptions &&
@@ -55748,6 +56399,8 @@ stepTokenComboFormat: normTokenFmt,
 effectiveScopes,
 scopeSigKey: effectiveScopes.join(','),
 displaySettings,
+currencyOpts,
+currencySig,
 onSelectAgentScopes,
 };
 const useRootTurn = Boolean(hasSubagents && isMergedMultiAgents);
@@ -79431,8 +80084,32 @@ const { mergeSelectedAgentUnits, resolveDefaultActiveModelKey, normalizeMultiMod
 function mergeSelectedAgentUnits(units){
 const combinedSteps =[];
 const modelMap = new Map();
+const cacheMissByReason = new Map();
+let cacheMissTotalCount = 0;
+let cacheMissTotalPenaltyUsd = 0;
+let cacheMissTotalMissedTokens = 0;
 for(const ag of units){
 if(!ag || typeof ag !== 'object')continue;
+const cms = ag.cacheMissSummary;
+if(cms && Number(cms.totalCount)> 0){
+cacheMissTotalCount += Math.max(0,Math.floor(Number(cms.totalCount)|| 0));
+cacheMissTotalPenaltyUsd += Math.max(0,Number(cms.totalPenaltyUsd)|| 0);
+cacheMissTotalMissedTokens += Math.max(0,Math.floor(Number(cms.totalMissedTokens)|| 0));
+if(Array.isArray(cms.byReason)){
+for(const r of cms.byReason){
+if(!r?.kind || !(Number(r.count)> 0))continue;
+const kind = CACHE_MISS_REASON_ORDER.includes(r.kind)? r.kind : 'upstream_miss';
+let acc = cacheMissByReason.get(kind);
+if(!acc){
+acc ={kind,count: 0,penaltyUsd: 0,missedTokens: 0};
+cacheMissByReason.set(kind,acc);
+}
+acc.count += Math.max(0,Math.floor(Number(r.count)|| 0));
+acc.penaltyUsd += Math.max(0,Number(r.penaltyUsd)|| 0);
+acc.missedTokens += Math.max(0,Math.floor(Number(r.missedTokens)|| 0));
+}
+}
+}
 if(Array.isArray(ag.recentSteps)){
 for(const step of ag.recentSteps)combinedSteps.push(step);
 }
@@ -79631,7 +80308,37 @@ anomalyByKind: acc.anomalyByKind,
 };
 })
 .sort((a,b)=> b.totalTokens - a.totalTokens || b.calls - a.calls);
-return{steps: combinedSteps,models: mergedModels};
+const cacheMissSummary =
+cacheMissTotalCount > 0
+?{
+totalCount: cacheMissTotalCount,
+totalPenaltyUsd: +cacheMissTotalPenaltyUsd.toFixed(4),
+totalMissedTokens: cacheMissTotalMissedTokens,
+byReason: Array.from(cacheMissByReason.values())
+.sort((a,b)=>{
+if(b.penaltyUsd !== a.penaltyUsd)return b.penaltyUsd - a.penaltyUsd;
+if(b.missedTokens !== a.missedTokens)return b.missedTokens - a.missedTokens;
+if(b.count !== a.count)return b.count - a.count;
+return CACHE_MISS_REASON_ORDER.indexOf(a.kind)- CACHE_MISS_REASON_ORDER.indexOf(b.kind);
+})
+.map((item)=>{
+const share =
+cacheMissTotalPenaltyUsd > 0
+?(item.penaltyUsd / cacheMissTotalPenaltyUsd)* 100
+: cacheMissTotalMissedTokens > 0
+?(item.missedTokens / cacheMissTotalMissedTokens)* 100
+:(item.count / cacheMissTotalCount)* 100;
+return{
+kind: item.kind,
+count: item.count,
+penaltyUsd: +item.penaltyUsd.toFixed(4),
+missedTokens: item.missedTokens,
+sharePct: +Math.max(0,Math.min(100,share)).toFixed(1),
+};
+}),
+}
+:{totalCount: 0,totalPenaltyUsd: 0,totalMissedTokens: 0,byReason:[]};
+return{steps: combinedSteps,models: mergedModels,cacheMissSummary};
 }
 function resolveDefaultActiveModelKey(scopedConv,chronoSteps,models,availableModelKeys){
 if(scopedConv?.hasKnownModel !== false){
@@ -79842,7 +80549,7 @@ cachedChronoMerged = isMergedMultiAgents;
 cachedChronoOut = toChronologicalSteps(steps,isMergedMultiAgents);
 return cachedChronoOut;
 }
-function render({steps,isMergedMultiAgents,models,activeModelSource,availableModelKeys,hasMultipleModels,modelSelectOptions,modelColorByGroup,showAgentPrefix,displaySettings,locale}){
+function render({steps,isMergedMultiAgents,models,activeModelSource,availableModelKeys,hasMultipleModels,modelSelectOptions,modelColorByGroup,showAgentPrefix,displaySettings,locale,cacheMissSummary = null,currencyOpts = null}){
 const chronoSteps = getMemoizedChronoSteps(steps,isMergedMultiAgents);
 const stepTtftFallbackMap = new Map();
 const needTtftFallback = models.some((m)=> m && m.avgTtftSec == null);
@@ -80020,22 +80727,45 @@ sumAnomalyByKind[k]=(sumAnomalyByKind[k]|| 0)+ v;
 }
 }
 }
-if(sumAnomalyCount > 0){
+const effectiveCacheMissSummary =
+cacheMissSummary && Number(cacheMissSummary.totalCount)> 0
+? cacheMissSummary
+: activeModelSource?.cacheMissSummary && Number(activeModelSource.cacheMissSummary.totalCount)> 0
+? activeModelSource.cacheMissSummary
+: summarizeStepListCacheMisses(chronoSteps);
+const hasAnomalies = sumAnomalyCount > 0;
+const hasCacheMisses = Boolean(
+effectiveCacheMissSummary && Number(effectiveCacheMissSummary.totalCount)> 0
+);
+if(hasAnomalies || hasCacheMisses){
 patchAttr(modelsAnomalyStripEl,'hidden',false);
-const sortedKinds = Object.entries(sumAnomalyByKind)
+patchAttr(modelsAnomalyMetaEl,'hidden',!hasAnomalies);
+const sortedKinds = hasAnomalies
+? Object.entries(sumAnomalyByKind)
 .filter(([,v])=> v > 0)
-.sort((a,b)=> b[1]- a[1]);
+.sort((a,b)=> b[1]- a[1])
+:[];
 const hasDangerKind = sortedKinds.some(
 ([kind])=> kind === 'rate_limit' || kind === 'auth_or_model'
 );
 patchClasses(modelsAnomalyStripEl,{'has-danger': hasDangerKind});
-const stripSig = `${locale}:${sumAnomalyCount}:${sumAnomalySteps}:${sortedKinds.map(([k,v])=> `${k}=${v}`).join(',')}`;
+const cacheReasonsSig = hasCacheMisses && Array.isArray(effectiveCacheMissSummary.byReason)
+? effectiveCacheMissSummary.byReason
+.map((r)=> `${r.kind}=${r.count}:${r.penaltyUsd}:${r.missedTokens}`)
+.join(',')
+: '';
+const cacheSig = hasCacheMisses
+? `${effectiveCacheMissSummary.totalCount}:${effectiveCacheMissSummary.totalPenaltyUsd}:${effectiveCacheMissSummary.totalMissedTokens}:${cacheReasonsSig}:${currencyOpts?.displayCurrency || ''}:${currencyOpts?.fxStatus?.fetchedAtMs || 0}`
+: '';
+const stripSig = `${locale}:${sumAnomalyCount}:${sumAnomalySteps}:${sortedKinds.map(([k,v])=> `${k}=${v}`).join(',')}|${cacheSig}`;
 if(stripSig !== lastAnomalyStripSig){
 lastAnomalyStripSig = stripSig;
+if(hasAnomalies){
 patchText(
 modelsAnomalyMetaEl,
 t('steps.anomalySummaryMeta',{count: sumAnomalyCount,steps: sumAnomalySteps})
 );
+}
 while(modelsAnomalyTagsEl.firstChild){
 modelsAnomalyTagsEl.removeChild(modelsAnomalyTagsEl.firstChild);
 }
@@ -80052,6 +80782,26 @@ onFilterSteps(['__all__'],kind);
 },
 });
 modelsAnomalyTagsEl.appendChild(btn);
+}
+if(hasCacheMisses){
+const cacheMissBtn = h('button',{
+type: 'button',
+className: 'step-anomaly-tag smodel-anomaly-tag is-cache-miss text-mono',
+text: formatAnomalyTagText('cache_miss',effectiveCacheMissSummary.totalCount),
+onclick:()=>{
+hideAnomalyTip();
+onFilterSteps(['__all__'],'cache_miss');
+},
+});
+const showCacheMissTip =()=>{
+const diag = buildCacheMissSummaryDiagnostic(effectiveCacheMissSummary,currencyOpts);
+if(diag)showAnomalyTip(cacheMissBtn,diag);
+};
+cacheMissBtn.onmouseenter = showCacheMissTip;
+cacheMissBtn.onfocus = showCacheMissTip;
+cacheMissBtn.onmouseleave = hideAnomalyTip;
+cacheMissBtn.onblur = hideAnomalyTip;
+modelsAnomalyTagsEl.appendChild(cacheMissBtn);
 }
 }
 } else{
@@ -80395,7 +81145,7 @@ fitModelSelect.destroy();
 fitMetricSwitch.destroy();
 modelsScroll.destroy();
 }
-return{render,syncConversation,refreshLocale,releasePin,suspendAutomaticPin,destroy,refs:{modelsScroll,modelsAnomalyStripEl,modelsListEl,lineModelSelect,lineMetricSwitch,fitModelSelect,fitMetricSwitch}};
+return{render,syncConversation,refreshLocale,releasePin,suspendAutomaticPin,destroy,refs:{modelsScroll,modelsAnomalyStripEl,modelsAnomalyTagsEl,modelsListEl,lineModelSelect,lineMetricSwitch,fitModelSelect,fitMetricSwitch}};
 }
 return { createStepsSummaryPanel };
 })();
@@ -80574,7 +81324,7 @@ const stepSearchClearBtn = stepSearchBox.clearBtnEl;
 const QUICK_CHIP_DEFS =[
 {key: 'anomaly',i18nKey: 'steps.chipAnomaly'},
 {key: 'compaction',i18nKey: 'steps.chipCompaction'},
-{key: 'low_cache',i18nKey: 'steps.chipLowCache',tipKey: 'steps.chipLowCacheTip'},
+{key: 'cache_miss',i18nKey: 'steps.chipCacheAnomaly',tipKey: 'steps.chipCacheAnomalyTip'},
 {key: 'slow_ttft',i18nKey: 'steps.chipSlowTtft',tipKey: 'steps.chipSlowTtftTip'},
 ];
 const stepQuickFilterSwitch = SegmentedControl({
@@ -80750,6 +81500,7 @@ let isMergedMultiAgents = false;
 let steps =[];
 let models =[];
 let activeModelSource = baseScope.scopedConv;
+let scopeCacheMissSummary = activeModelSource?.cacheMissSummary ?? null;
 patchAttr(inlineScopeSelect.el,'hidden',!hasSubagents);
 if(hasSubagents){
 const validAgentIds =['main',...subagents.map((s)=> s.agentId)];
@@ -80792,6 +81543,7 @@ steps = aggregated?.recentSteps ||[];
 models = aggregated?.modelBreakdown ||[];
 isMergedMultiAgents = true;
 activeModelSource = aggregated;
+scopeCacheMissSummary = aggregated?.cacheMissSummary ?? null;
 } else if(effectiveScopes.length === 1){
 const targetId = effectiveScopes[0];
 const unit =
@@ -80802,6 +81554,7 @@ steps = unit?.recentSteps ||[];
 models = unit?.modelBreakdown ||[];
 isMergedMultiAgents = false;
 activeModelSource = unit;
+scopeCacheMissSummary = unit?.cacheMissSummary ?? null;
 } else{
 const scopeSet = new Set(effectiveScopes);
 const selectedUnits = agents.filter((a)=>
@@ -80813,11 +81566,13 @@ models = merged.models;
 isMergedMultiAgents = true;
 activeModelSource =
 selectedUnits.find((a)=> a.isRunning)|| selectedUnits[0]|| aggregated;
+scopeCacheMissSummary = merged.cacheMissSummary;
 }
 } else{
 inlineScopeSelect.close();
 steps = slice.recentSteps ||[];
 models = slice.sessionModelBreakdown ||[];
+scopeCacheMissSummary = slice.activeConversation?.cacheMissSummary ?? null;
 }
 const displaySettings ={
 modelDisplayMode: normalizeModelDisplayMode(
@@ -80931,7 +81686,9 @@ stepQuickChip = '';
 }
 const chipCounts = computeStepQuickChipCounts(modelFilteredSteps,displaySettings);
 const effectiveQuickChip = onlyAnomalies
-? 'anomaly'
+? anomalyKindFilter === 'cache_miss'
+? 'cache_miss'
+: 'anomaly'
 : filterToolbarEnabled
 ? stepQuickChip
 : '';
@@ -80988,7 +81745,9 @@ cachedSortSrc = null;
 cachedSortSig = '';
 cachedSortedOut =[];
 }
-const showAnomalyFilterBar = !showModels && onlyAnomalies;
+const isToolbarCoveredAnomalyFilter =
+showFilterToolbar &&(!anomalyKindFilter || anomalyKindFilter === 'cache_miss');
+const showAnomalyFilterBar = !showModels && onlyAnomalies && !isToolbarCoveredAnomalyFilter;
 patchAttr(anomalyFilterBarEl,'hidden',!showAnomalyFilterBar);
 if(showAnomalyFilterBar){
 const baseLabel = t('steps.anomalyFilterLabel',{count: tableSteps.length});
@@ -81016,6 +81775,11 @@ const allConversationSteps = hasSubagents
 currentTableSteps = tableSteps;
 currentAllConvSteps = allConversationSteps;
 currentDisplaySettings = displaySettings;
+const currencyOpts ={
+displayCurrency: slice.displayCurrency,
+locale,
+fxStatus: slice.fxStatus,
+};
 const shouldAnimateNewRows = Boolean(allowNewRowFade && !showModels);
 if(!showModels){
 const colKeys = normalizeClientStepColumns(slice.stepTableColumns);
@@ -81034,13 +81798,14 @@ allowNewRowFade: shouldAnimateNewRows,
 fontScale: slice.fontScale,
 sortKey,
 sortDir,
+currencyOpts,
 });
 stepsScroll.refresh();
 summaryPanel.releasePin();
 onLayoutChange?.();
 return;
 }
-summaryPanel.render({steps,isMergedMultiAgents,models,activeModelSource,availableModelKeys,hasMultipleModels,modelSelectOptions,modelColorByGroup,showAgentPrefix,displaySettings,locale});
+summaryPanel.render({steps,isMergedMultiAgents,models,activeModelSource,availableModelKeys,hasMultipleModels,modelSelectOptions,modelColorByGroup,showAgentPrefix,displaySettings,locale,cacheMissSummary: scopeCacheMissSummary,currencyOpts});
 }
 const unsubUi = uiStore.subscribe(
 (st)=> st.stepsSubTab,
@@ -81096,6 +81861,8 @@ stepTableColumns: st.telemetry?.settings?.stepTableColumns,
 stepColumnConfigs: st.telemetry?.settings?.stepColumnConfigs,
 metricStageRules: st.telemetry?.settings?.metricStageRules,
 fontScale: normalizeClientFontScale(st.telemetry?.settings?.fontScale),
+displayCurrency: normalizeDisplayCurrency(st.telemetry?.settings?.displayCurrency),
+fxStatus: st.telemetry?.fxStatus || null,
 }),
 (slice)=>{
 latestSlice = slice;

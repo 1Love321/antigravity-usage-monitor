@@ -41,6 +41,10 @@
       "wave": 1,
       "loader": "native"
     },
+    "backend/metrics/cache-attribution.mjs": {
+      "wave": 1,
+      "loader": "native"
+    },
     "backend/metrics/context.mjs": {
       "wave": 1,
       "loader": "native"
@@ -934,6 +938,7 @@
     "backend/api/local-files.mjs",
     "backend/host/vscode-support.mjs",
     "backend/metrics/activity.mjs",
+    "backend/metrics/cache-attribution.mjs",
     "backend/metrics/context.mjs",
     "backend/metrics/measurement.mjs",
     "backend/metrics/model-evidence.mjs",

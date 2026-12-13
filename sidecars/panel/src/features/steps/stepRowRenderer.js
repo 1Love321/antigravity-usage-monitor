@@ -3,7 +3,7 @@
  */
 
 import { h, patchAttr, patchClasses, patchKeyedList, patchText } from '../../core/domPatch.js';
-import { buildStepTimingDiagnostic, hasStepSafetyReview, hasStepTimingData } from '../../domain/stepDiagnostics.js';
+import { buildStepCacheDiagnostic, buildStepTimingDiagnostic, hasStepCacheDiagnosis, hasStepSafetyReview, hasStepTimingData } from '../../domain/stepDiagnostics.js';
 import { t } from '../../i18n/index.js';
 import { STEP_COLUMN_REGISTRY, isCompactionStepItem } from '../../registries/stepColumnRegistry.js';
 import { formatAgentBadgeText, formatAgentLabel, getAgentBadgeClass } from '../../domain/agentPresentation.js';
@@ -52,7 +52,9 @@ export function createStepRowRenderer({ interactiveBadges, onSelectAgentScopes, 
           : '';
         const compactSig = isCompactionStepItem(st) ? 'C' : '';
         const revertedSig = st.isReverted ? 'R' : '';
-        return `${locale}:${colOrderSig}:${stripeSig}:${badgeSig}:${anomalySig}:${safetySig}:${compactSig}:${revertedSig}:${railActive}:${item.hasTurn}:${item.hasUp}:${item.hasDown}:${item.isStart}:${item.isLatest}:${item.prompt}:${parts}`;
+        const cacheDiagSig = st.cacheDiagnosisSig || '';
+        const cacheCurrencySig = cacheDiagSig ? cellCtx.currencySig || '' : '';
+        return `${locale}:${colOrderSig}:${stripeSig}:${badgeSig}:${anomalySig}:${safetySig}:${compactSig}:${revertedSig}:${cacheDiagSig}:${cacheCurrencySig}:${railActive}:${item.hasTurn}:${item.hasUp}:${item.hasDown}:${item.isStart}:${item.isLatest}:${item.prompt}:${parts}`;
       },
       createRow: (item) => {
         if (item.isSizer) {
@@ -348,7 +350,16 @@ export function createStepRowRenderer({ interactiveBadges, onSelectAgentScopes, 
 
         const hasTimingTip = hasStepTimingData(st);
         const timingDiagGetter = hasTimingTip ? () => buildStepTimingDiagnostic(st) : null;
+        const hasCacheDiagTip = hasStepCacheDiagnosis(st);
+        const cacheDiagGetter = hasCacheDiagTip
+          ? () => buildStepCacheDiagnostic(st, cellCtx.currencyOpts)
+          : null;
         const isFirstTimingCol = firstColKey === 'ttft' || firstColKey === 'duration';
+        const firstCellDiagGetter = isFirstTimingCol
+          ? timingDiagGetter
+          : firstColKey === 'cache'
+            ? cacheDiagGetter
+            : null;
 
         const hoverTd = showRowRail && prompt ? firstTd : null;
         if (refs.hoverTd !== hoverTd) clearCellHover(refs.hoverTd);
@@ -359,7 +370,7 @@ export function createStepRowRenderer({ interactiveBadges, onSelectAgentScopes, 
             prompt,
             rowAnchorEl: firstTd || tr,
             rowDiagGetter,
-            timingDiagGetter: isFirstTimingCol ? timingDiagGetter : null,
+            timingDiagGetter: firstCellDiagGetter,
             tr,
           }, firstColKey === 'step' && !hasRowTip);
         }
@@ -376,6 +387,18 @@ export function createStepRowRenderer({ interactiveBadges, onSelectAgentScopes, 
               rowAnchorEl: firstTd || tr,
               rowDiagGetter,
               timingDiagGetter,
+            });
+          }
+        }
+        if (cacheDiagGetter) {
+          const cacheTd = refs.cellMap.get('cache')?.td || null;
+          if (cacheTd && cacheTd !== hoverTd) {
+            nextTimingTds.add(cacheTd);
+            bindTimingHover(cacheTd, {
+              tr,
+              rowAnchorEl: firstTd || tr,
+              rowDiagGetter,
+              timingDiagGetter: cacheDiagGetter,
             });
           }
         }

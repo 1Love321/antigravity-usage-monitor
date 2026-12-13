@@ -7758,6 +7758,19 @@ html[data-standalone="true"] .app-shell {
   color: var(--text-primary);
 }
 
+.step-anomaly-tip.is-cache-miss .step-anomaly-tip-title {
+  color: var(--metric-warn);
+}
+
+.data-table td.has-cache-diag {
+  cursor: help;
+}
+
+.data-table td.has-cache-diag .step-cell-metric {
+  text-decoration: underline dotted color-mix(in srgb, var(--metric-warn) 68%, transparent);
+  text-underline-offset: 2px;
+}
+
 .step-anomaly-tip-sub {
   font-size: var(--fs-xs);
   color: var(--text-secondary);
@@ -7875,7 +7888,8 @@ html[data-standalone="true"] .app-shell {
   background: transparent;
 }
 
-.steps-anomaly-strip[hidden] {
+.steps-anomaly-strip[hidden],
+.steps-anomaly-strip-meta[hidden] {
   display: none !important;
 }
 

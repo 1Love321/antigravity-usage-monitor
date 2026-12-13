@@ -3,6 +3,13 @@
 import { computeStepCost, formatUpstreamModelId } from '../pricing/model-pricing.mjs';
 import { getEndpointCacheStore } from '../upstream/endpoints.mjs';
 import {
+  accumulateCacheDiagnosis,
+  createCacheAttributionTracker,
+  createCacheMissAccumulator,
+  finalizeCacheMissSummary,
+  formatCacheDiagnosisSig,
+} from '../metrics/cache-attribution.mjs';
+import {
   roundMetric,
   speedMetric,
   streamSpeedMetric,
@@ -123,10 +130,13 @@ export function enrichActiveConversationSteps(
   activeSteps,
   resolveStepModel,
   sharedUpstreamMap,
-  agentFields
+  agentFields,
+  cacheTtlSettings = null
 ) {
   const sessionSpeed = summarizeSpeed(activeSteps);
   const sessionTtft = summarizeTtft(activeSteps);
+  const cacheTracker = createCacheAttributionTracker(cacheTtlSettings);
+  const cacheMissAcc = createCacheMissAccumulator();
   let sessionCostUsd = 0;
   let sessionUnpricedCalls = 0;
   let sessionInputTokens = 0;
@@ -137,6 +147,11 @@ export function enrichActiveConversationSteps(
   const enrichedActiveSteps = activeSteps.map((st) => {
     const isFailedAttempt = Boolean(st?.isFailedAttemptStep);
     const mInfo = resolveStepModel(st);
+    const cacheDiagnosis = isFailedAttempt ? null : cacheTracker.observeStep(st, mInfo);
+    if (cacheDiagnosis) {
+      accumulateCacheDiagnosis(cacheMissAcc, cacheDiagnosis);
+    }
+    const cacheDiagnosisSig = cacheDiagnosis ? formatCacheDiagnosisSig(cacheDiagnosis) : '';
     const costUsd = isFailedAttempt ? null : computeStepCost(st, mInfo.pricing);
     const metric = speedMetric(st);
     const streamMetric = streamSpeedMetric(st);
@@ -215,6 +230,7 @@ export function enrichActiveConversationSteps(
       ...(streamMetric.bufferedHint ? { streamBufferedHint: true } : {}),
       ttftSec: isFailedAttempt ? null : st.nativeTtftSec,
       cacheHitPct: isFailedAttempt ? null : +cacheHitPct.toFixed(1),
+      ...(cacheDiagnosis ? { cacheDiagnosis, cacheDiagnosisSig } : {}),
       costUsd: costUsd === null ? null : +costUsd.toFixed(4),
       inCostUsd: inCostUsd === null ? null : +inCostUsd.toFixed(4),
       cacheCostUsd: cacheCostUsd === null ? null : +cacheCostUsd.toFixed(4),
@@ -304,6 +320,7 @@ export function enrichActiveConversationSteps(
     sessionInputTokens,
     sessionCacheReadTokens,
     sessionOutputTokens,
+    cacheMissSummary: finalizeCacheMissSummary(cacheMissAcc),
   };
 }
 

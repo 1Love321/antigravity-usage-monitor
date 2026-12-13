@@ -531,6 +531,14 @@ export async function buildTelemetryPayloadInternal(
   const reportedContextLimits = new Map();
   const knownUpstreamByModelKey = buildKnownUpstreamModelMap(reportedContextLimits, cacheStore);
   const activeEntry = findTrajectoryCacheEntry(activeCascadeId, cacheStore, { hydrate: true });
+  const promptCacheTtlSettings = {
+    promptCacheFamilyTtlSec: settings.promptCacheFamilyTtlSec,
+    promptCacheModelTtlSec: settings.promptCacheModelTtlSec,
+  };
+  const promptCacheTtlSig = JSON.stringify([
+    settings.promptCacheFamilyTtlSec || null,
+    settings.promptCacheModelTtlSec || null,
+  ]);
   const modelInputs = {
     catalogRevision: pricingCatalogRevision,
     phaseEpoch: getPricingPhaseEpoch(),
@@ -540,6 +548,8 @@ export async function buildTelemetryPayloadInternal(
     hasOfficialSubscriptionBuckets: extRuntime.hasOfficialSubscriptionBuckets,
     externalChannelBindings: extRuntime.externalChannelBindings,
     externalChannelBindingsSig: extRuntime.externalChannelBindingsSig,
+    promptCacheTtlSettings,
+    promptCacheTtlSig,
   };
   const {
     activeConversation: assembledActiveConversation,
@@ -589,25 +599,10 @@ export async function buildTelemetryPayloadInternal(
 
   // 5. 多时间窗口聚合（预设窗口 + 当前选定窗口 + 趋势 + 月序列 + 来源与模型拆解 + 各配额池独立周期统计）
   const {
-    usageRevision,
-    selectedWindow,
-    trendStartMs,
-    trendEndMs,
-    finalizedSelectedSession,
-    finalizedSelectedAccount,
-    finalizedPresets,
-    trendSeries,
-    sourcesBreakdown,
-    currentYear,
-    monthlySeries,
-    weekBucket,
-    quotaWeekBucket,
-    modelBreakdown,
-    topConversations,
-    topWorkspaces,
-    poolCycleStats,
-    poolsWeeklySummary,
-    externalChannelStats,
+    usageRevision, selectedWindow, trendStartMs, trendEndMs, finalizedSelectedSession,
+    finalizedSelectedAccount, finalizedPresets, trendSeries, sourcesBreakdown, currentYear,
+    monthlySeries, weekBucket, quotaWeekBucket, modelBreakdown, topConversations,
+    topWorkspaces, poolCycleStats, poolsWeeklySummary, externalChannelStats,
   } = aggregateMultiWindowUsage({
     filterOpts,
     cycleAnchors,
@@ -994,6 +989,7 @@ export async function buildTelemetryPayloadInternal(
       weeklyCostBudget: settings.weeklyCostBudget,
       catalogRevision: modelInputs.catalogRevision,
       phaseEpoch: modelInputs.phaseEpoch,
+      promptCacheTtlSig,
       basePayload: {
         endpoint: finalPayload.endpoint,
         uiBundleVersion: finalPayload.uiBundleVersion,

@@ -49,6 +49,7 @@ function projectDisplayStep(st) {
     nativeStreamSec, thinkingDurationSec, hasToolCalls, selectedSpeedReason, streamSpeedReason,
     streamBufferedHint, anomaly, anomalySig,
     safetyReview, safetyReviewSig,
+    cacheDiagnosis, cacheDiagnosisSig,
     contextTokens, inputTokens, cacheReadTokens,
     outputTokens, thinkingTokens, responseTokens, cacheHitPct, costUsd, inCostUsd,
     cacheCostUsd, outCostUsd, agentId, agentCascadeId, agentKind, agentOrdinal,
@@ -68,6 +69,7 @@ function projectDisplayStep(st) {
     ...(streamBufferedHint ? { streamBufferedHint: true } : {}),
     ...(anomaly ? { anomaly, anomalySig } : {}),
     ...(safetyReview ? { safetyReview, safetyReviewSig } : {}),
+    ...(cacheDiagnosis ? { cacheDiagnosis, cacheDiagnosisSig } : {}),
     contextTokens, inputTokens, cacheReadTokens,
     outputTokens, thinkingTokens, responseTokens, cacheHitPct, costUsd, inCostUsd,
     cacheCostUsd, outCostUsd, agentId, agentCascadeId, agentKind, agentOrdinal,
@@ -244,9 +246,11 @@ const displayStepFields = Object.keys(
     anomalySig: '',
     safetyReview: true,
     safetyReviewSig: '',
+    cacheDiagnosis: true,
+    cacheDiagnosisSig: '',
     isReverted: true,
   })
-).filter((k) => k !== 'anomaly' && k !== 'safetyReview');
+).filter((k) => k !== 'anomaly' && k !== 'safetyReview' && k !== 'cacheDiagnosis');
 
 function haveSameDisplaySteps(previous, current) {
   if (!previous || !current) return previous === current;
@@ -257,7 +261,7 @@ function haveSameDisplaySteps(previous, current) {
     for (const key of displayStepFields) {
       if (key === 'isReverted') {
         if (Boolean(before[key]) !== Boolean(after[key])) return false;
-      } else if (key === 'anomalySig' || key === 'safetyReviewSig') {
+      } else if (key === 'anomalySig' || key === 'safetyReviewSig' || key === 'cacheDiagnosisSig') {
         if (String(before[key] || '') !== String(after[key] || '')) return false;
       } else if (before[key] !== after[key]) {
         return false;

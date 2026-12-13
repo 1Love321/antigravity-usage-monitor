@@ -666,6 +666,7 @@ export const StepTableWidget = defineComponent({
         fontScale = '',
         sortKey = '',
         sortDir = '',
+        currencyOpts = null,
       } = {}
     ) {
       const callArgs = [
@@ -688,6 +689,7 @@ export const StepTableWidget = defineComponent({
           fontScale,
           sortKey,
           sortDir,
+          currencyOpts,
         },
       ];
       if (activeColDrag) {
@@ -763,11 +765,14 @@ export const StepTableWidget = defineComponent({
       const isCustomSorted = Boolean(normSortKey && normSortDir);
       const effectiveTurnRail = Boolean(showStepTurnRail && !isCustomSorted);
       const normFontScale = fontScale ? normalizeClientFontScale(fontScale) : '';
+      const currencySig = currencyOpts
+        ? `${currencyOpts.displayCurrency || ''}|${currencyOpts.fxStatus?.source || ''}|${currencyOpts.fxStatus?.date || ''}|${Number(currencyOpts.fxStatus?.fetchedAtMs || 0)}`
+        : '';
       const renderOptions = JSON.stringify([
         cascadeId, locale, colOrderSig, effectiveScopes, hasSubagents, isMergedMultiAgents,
         effectiveTurnRail, showStepAgentBadge, showStepSpeedColor, showStepSafetyReview, normTokenFmt,
         displaySettings.modelDisplayMode, displaySettings.showUpstreamModel,
-        normFontScale, normSortKey, normSortDir,
+        normFontScale, normSortKey, normSortDir, currencySig,
       ]);
       if (
         lastRenderOptions === renderOptions &&
@@ -800,6 +805,8 @@ export const StepTableWidget = defineComponent({
         effectiveScopes,
         scopeSigKey: effectiveScopes.join(','),
         displaySettings,
+        currencyOpts,
+        currencySig,
         onSelectAgentScopes,
       };
 

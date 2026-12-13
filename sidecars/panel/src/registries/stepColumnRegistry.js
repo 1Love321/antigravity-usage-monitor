@@ -5,10 +5,10 @@
  * speed reason sub-lines, token combo tooltips, and high-cost highlights.
  */
 
-import { applyStageColorVars, h, patchAttr, patchText } from '../core/domPatch.js';
+import { applyStageColorVars, h, patchAttr, patchClasses, patchText } from '../core/domPatch.js';
 import { formatCachePct, formatMetric, formatSpeedMetric, formatTokens, formatUsd, resolveMetricStageStyle } from '../core/formatters.js';
 import { resolveModelDisplayInfo } from '../domain/modelPresentation.js';
-import { formatStreamSpeedHoverTip, speedReasonText } from '../domain/stepDiagnostics.js';
+import { formatStreamSpeedHoverTip, hasStepCacheDiagnosis, speedReasonText } from '../domain/stepDiagnostics.js';
 import { t } from '../i18n/index.js';
 import {
   DEFAULT_STEP_TABLE_COLUMNS,
@@ -527,7 +527,7 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
     thLabel: () => t('stepCol.cache.th'),
     optLabel: () => t('stepCol.cache.opt'),
     sigPart: (st, ctx) =>
-      `${st.isFailedAttemptStep ? 1 : 0}:${st.cacheHitPct ?? ''}:${(st.inputTokens || 0) + (st.cacheReadTokens || 0) > 0 ? 1 : 0}:${buildStepColStageSig(ctx, 'cache', 'cache')}`,
+      `${st.isFailedAttemptStep ? 1 : 0}:${st.cacheHitPct ?? ''}:${(st.inputTokens || 0) + (st.cacheReadTokens || 0) > 0 ? 1 : 0}:${st.cacheDiagnosisSig || ''}:${buildStepColStageSig(ctx, 'cache', 'cache')}`,
     sortValue: (st) => {
       if (st?.isFailedAttemptStep || st?.cacheHitPct == null) return null;
       const prompt = Number(st?.inputTokens || 0) + Number(st?.cacheReadTokens || 0);
@@ -545,6 +545,7 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
         patchText(refs.valEl, '—');
         patchAttr(refs.valEl, 'class', 'cell-value step-cell-metric tone-muted');
         applyStageColorVars(refs.valEl, '');
+        patchClasses(refs.td, { 'has-cache-diag': false });
         return;
       }
       const colCfg = ctx?.displaySettings?.stepColumnConfigs?.cache;
@@ -566,6 +567,7 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
         tone ? `cell-value step-cell-metric ${tone}` : 'cell-value step-cell-metric'
       );
       applyStageColorVars(refs.valEl, colorEnabled ? stage?.customHex || '' : '');
+      patchClasses(refs.td, { 'has-cache-diag': hasStepCacheDiagnosis(st) });
     },
   },
 

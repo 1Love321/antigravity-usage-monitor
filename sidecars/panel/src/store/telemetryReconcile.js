@@ -86,6 +86,34 @@ export function isEquivalentTelemetry(prev, next) {
     }
     return true;
   };
+  const sameCacheMissSummary = (a, b) => {
+    if (a === b) return true;
+    const ac = Number(a?.totalCount || 0);
+    const bc = Number(b?.totalCount || 0);
+    if (ac === 0 && bc === 0) return true;
+    if (
+      ac !== bc ||
+      Number(a?.totalPenaltyUsd || 0) !== Number(b?.totalPenaltyUsd || 0) ||
+      Number(a?.totalMissedTokens || 0) !== Number(b?.totalMissedTokens || 0)
+    ) {
+      return false;
+    }
+    const ar = Array.isArray(a?.byReason) ? a.byReason : [];
+    const br = Array.isArray(b?.byReason) ? b.byReason : [];
+    if (ar.length !== br.length) return false;
+    for (let i = 0; i < ar.length; i += 1) {
+      if (
+        ar[i]?.kind !== br[i]?.kind ||
+        Number(ar[i]?.count || 0) !== Number(br[i]?.count || 0) ||
+        Number(ar[i]?.penaltyUsd || 0) !== Number(br[i]?.penaltyUsd || 0) ||
+        Number(ar[i]?.missedTokens || 0) !== Number(br[i]?.missedTokens || 0) ||
+        Number(ar[i]?.sharePct || 0) !== Number(br[i]?.sharePct || 0)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
   // 1. 比对系统设置项（外观语言/主题/字号、模型显示策略、更新策略、挂载与结构布局配置）
   const pAct = prev.activeConversation;
   const nAct = next.activeConversation;
@@ -410,7 +438,9 @@ export function isEquivalentTelemetry(prev, next) {
     !sameJsonField(pSet?.overviewModuleConfigs, nSet?.overviewModuleConfigs) ||
     !sameJsonField(pSet?.hoverModuleConfigs, nSet?.hoverModuleConfigs) ||
     !sameJsonField(pSet?.stepColumnConfigs, nSet?.stepColumnConfigs) ||
-    !sameJsonField(pSet?.structurePresets, nSet?.structurePresets)
+    !sameJsonField(pSet?.structurePresets, nSet?.structurePresets) ||
+    !sameJsonField(pSet?.promptCacheFamilyTtlSec, nSet?.promptCacheFamilyTtlSec) ||
+    !sameJsonField(pSet?.promptCacheModelTtlSec, nSet?.promptCacheModelTtlSec)
   ) {
     return false;
   }
@@ -613,6 +643,9 @@ export function isEquivalentTelemetry(prev, next) {
   if (pAct?.aggregated?.activeModelUpstream !== nAct?.aggregated?.activeModelUpstream) return false;
   if (pAct?.aggregated?.latestCacheHitPct !== nAct?.aggregated?.latestCacheHitPct) return false;
   if (pAct?.aggregated?.latestSpeedReason !== nAct?.aggregated?.latestSpeedReason) return false;
+  if (!sameCacheMissSummary(pAct?.aggregated?.cacheMissSummary, nAct?.aggregated?.cacheMissSummary)) {
+    return false;
+  }
   if (pAct?.latestTokPerSec !== nAct?.latestTokPerSec) return false;
   if (pAct?.latestStreamTokPerSec !== nAct?.latestStreamTokPerSec) return false;
   if (pAct?.latestStreamSec !== nAct?.latestStreamSec) return false;
@@ -638,7 +671,8 @@ export function isEquivalentTelemetry(prev, next) {
   if (
     pAct?.latestStepCostUsd !== nAct?.latestStepCostUsd ||
     pAct?.sessionCostUsd !== nAct?.sessionCostUsd ||
-    pAct?.sessionUnpricedCalls !== nAct?.sessionUnpricedCalls
+    pAct?.sessionUnpricedCalls !== nAct?.sessionUnpricedCalls ||
+    !sameCacheMissSummary(pAct?.cacheMissSummary, nAct?.cacheMissSummary)
   ) {
     return false;
   }
@@ -692,7 +726,8 @@ export function isEquivalentTelemetry(prev, next) {
       pa?.context?.skillsTokens !== na?.context?.skillsTokens ||
       pa?.context?.systemPromptTokens !== na?.context?.systemPromptTokens ||
       pa?.context?.userRulesTokens !== na?.context?.userRulesTokens ||
-      !sameChannelDetails(pa?.context?.channelDetails, na?.context?.channelDetails)
+      !sameChannelDetails(pa?.context?.channelDetails, na?.context?.channelDetails) ||
+      !sameCacheMissSummary(pa?.cacheMissSummary, na?.cacheMissSummary)
     ) {
       return false;
     }
@@ -733,6 +768,7 @@ export function isEquivalentTelemetry(prev, next) {
         bs?.selectedSpeedReason !== as?.selectedSpeedReason ||
         bs?.anomalySig !== as?.anomalySig ||
         bs?.safetyReviewSig !== as?.safetyReviewSig ||
+        bs?.cacheDiagnosisSig !== as?.cacheDiagnosisSig ||
         bs?.turnIndex !== as?.turnIndex ||
         bs?.rootTurnIndex !== as?.rootTurnIndex ||
         bs?.isTurnStart !== as?.isTurnStart ||
@@ -798,6 +834,7 @@ export function isEquivalentTelemetry(prev, next) {
       before.selectedSpeedReason !== after.selectedSpeedReason ||
       before.anomalySig !== after.anomalySig ||
       before.safetyReviewSig !== after.safetyReviewSig ||
+      before.cacheDiagnosisSig !== after.cacheDiagnosisSig ||
       before.turnIndex !== after.turnIndex ||
       before.rootTurnIndex !== after.rootTurnIndex ||
       before.isTurnStart !== after.isTurnStart ||
