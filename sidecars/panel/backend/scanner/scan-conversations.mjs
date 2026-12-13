@@ -82,8 +82,9 @@ import {
   sanitizeStandaloneForkCacheEntry,
 } from './trajectory-steps.mjs';
 import { localSummaryMemo, readLocalSummarySnapshot } from '../storage/sqlite/native-summary.mjs';
+import { isParkedOnSwarmWait } from '../metrics/activity.mjs';
 import { parseIsoMs } from '../metrics/measurement.mjs';
-import { transcriptBackfillMemo, transcriptTailMemo } from './transcript-recovery.mjs';
+import { readTranscriptTailSteps, transcriptBackfillMemo, transcriptTailMemo } from './transcript-recovery.mjs';
 
 const LEGACY_MIGRATION_BATCH_SIZE = 8;
 /**
@@ -832,8 +833,27 @@ export async function enumerateAndSyncConversations({
     ) {
       sigMatches = true;
     }
+    const isConfirmedParkedSwarmWait = () => {
+      if (isRemote || forceRefresh || !isRunning || !sigMatches) return false;
+      if (!conv.dbPath || !sqliteAvailable) return false;
+      if (cached.wasRunning || !cached.parkedOnSwarmWait) return false;
+      if (Array.isArray(conv.activeBackgroundTasks) && conv.activeBackgroundTasks.length > 0) {
+        return false;
+      }
+      const tailSteps = readTranscriptTailSteps(conv.cascadeId);
+      if (tailSteps.length > 0 && !isParkedOnSwarmWait(tailSteps)) {
+        return false;
+      }
+      conv.status = 'IDLE';
+      conv.liveActivity = null;
+      activeLiveActivityMemo.delete(lowerCid);
+      return true;
+    };
     if (!conv.inSummaries) {
       if (conv.dbPath && sqliteAvailable) {
+        if (isConfirmedParkedSwarmWait()) {
+          return false;
+        }
         if (
           Boolean(isRunning) !== Boolean(cached.wasRunning) ||
           !sigMatches ||
@@ -877,6 +897,9 @@ export async function enumerateAndSyncConversations({
           conv.appSource !== 'cli' ||
           (forceRefresh && lowerCid === reqLower));
       if (!isRemote && conv.dbPath && sqliteAvailable) {
+        if (!shouldRetryOfflineUpgrade && !missingSubagentRefs && isConfirmedParkedSwarmWait()) {
+          return false;
+        }
         if (
           shouldRetryOfflineUpgrade ||
           missingSubagentRefs ||
