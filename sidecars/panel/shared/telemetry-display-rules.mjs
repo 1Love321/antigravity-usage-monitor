@@ -691,3 +691,140 @@ export function evaluatePromptCacheStatus(promptCache, settings = null, nowMs = 
     shouldAlert: false,
   };
 }
+
+export const CONGESTION_MIN_HOUR_CALLS = 2;
+export const CONGESTION_MIN_BASELINE_SAMPLES = 4;
+const CONGESTION_RELATIVE_BASELINE_FLOOR_SEC = 0.6;
+const CONGESTION_RELATIVE_MIN_DELTA_SEC = 0.4;
+
+function toFiniteNonNegativeNumber(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function scoreRelativeTtftCongestion(refTtftSec, baselineTtftSec) {
+  if (!Number.isFinite(refTtftSec) || !Number.isFinite(baselineTtftSec) || baselineTtftSec <= 0) {
+    return 0;
+  }
+  const delta = refTtftSec - baselineTtftSec;
+  if (delta <= 0) return 0;
+
+  const effBaseline = Math.max(CONGESTION_RELATIVE_BASELINE_FLOOR_SEC, baselineTtftSec);
+  const ratio = refTtftSec / effBaseline;
+  let raw = 0;
+  if (ratio <= 1.2) {
+    raw = 0;
+  } else if (ratio <= 1.8) {
+    raw = ((ratio - 1.2) / (1.8 - 1.2)) * 35;
+  } else if (ratio <= 3.0) {
+    raw = 35 + ((ratio - 1.8) / (3.0 - 1.8)) * 40;
+  } else if (ratio <= 5.0) {
+    raw = 75 + ((ratio - 3.0) / (5.0 - 3.0)) * 25;
+  } else {
+    raw = 100;
+  }
+
+  if (delta < CONGESTION_RELATIVE_MIN_DELTA_SEC) {
+    return raw * (delta / CONGESTION_RELATIVE_MIN_DELTA_SEC);
+  }
+  return raw;
+}
+
+const [DEFAULT_TTFT_WARN_SEC, DEFAULT_TTFT_DANGER_SEC] =
+  METRIC_STAGE_FAMILY_DEFS?.ttft?.defaultThresholds3 || [18, 30];
+
+function scoreAbsoluteTtftGuard(refTtftSec) {
+  if (!Number.isFinite(refTtftSec)) return 0;
+  const smoothCeilSec = DEFAULT_TTFT_WARN_SEC * 0.5;
+  const maxSec = DEFAULT_TTFT_DANGER_SEC * 1.5;
+  if (refTtftSec <= smoothCeilSec) return 0;
+  if (refTtftSec <= DEFAULT_TTFT_WARN_SEC) {
+    return ((refTtftSec - smoothCeilSec) / (DEFAULT_TTFT_WARN_SEC - smoothCeilSec)) * 50;
+  }
+  if (refTtftSec <= DEFAULT_TTFT_DANGER_SEC) {
+    return (
+      50 +
+      ((refTtftSec - DEFAULT_TTFT_WARN_SEC) /
+        (DEFAULT_TTFT_DANGER_SEC - DEFAULT_TTFT_WARN_SEC)) *
+        25
+    );
+  }
+  if (refTtftSec <= maxSec) {
+    return 75 + ((refTtftSec - DEFAULT_TTFT_DANGER_SEC) / (maxSec - DEFAULT_TTFT_DANGER_SEC)) * 25;
+  }
+  return 100;
+}
+
+/**
+ * Computes a bounded 0-100 congestion score for one local hour of a specific model,
+ * combining relative slowdown against the model's own TTFT baseline, an absolute
+ * latency guard, and server/rate-limit anomaly penalties.
+ */
+export function computeModelHourlyCongestionScore({
+  calls = 0,
+  ttftSamples = 0,
+  p50TtftSec = null,
+  avgTtftSec = null,
+  p90TtftSec = null,
+  baselineTtftSec = null,
+  baselineSamples = 0,
+  rateLimitCount = 0,
+  severeAnomalyCount = 0,
+} = {}) {
+  const nCalls = Math.max(0, Math.floor(Number(calls) || 0));
+  if (nCalls < CONGESTION_MIN_HOUR_CALLS) return null;
+
+  const p50 = toFiniteNonNegativeNumber(p50TtftSec);
+  const avg = toFiniteNonNegativeNumber(avgTtftSec);
+  const p90 = toFiniteNonNegativeNumber(p90TtftSec);
+  const centerTtft = p50 !== null ? p50 : avg;
+  const refTtft =
+    centerTtft !== null && p90 !== null
+      ? centerTtft * 0.6 + p90 * 0.4
+      : p90 !== null
+        ? p90
+        : centerTtft;
+  const hasTtft = Number(ttftSamples) > 0 && refTtft !== null;
+
+  const rlCount = Math.max(0, Number(rateLimitCount) || 0);
+  const severeCount = Math.max(0, Number(severeAnomalyCount) || 0);
+  const hasErrorSignal = severeCount > 0 || rlCount > 0;
+  if (!hasTtft && !hasErrorSignal) return null;
+
+  const severeRate = severeCount / nCalls;
+  const rateLimitRate = rlCount / nCalls;
+  const errorPenalty = Math.min(100, severeRate * 110 + rateLimitRate * 80);
+
+  if (!hasTtft) {
+    return Math.max(0, Math.min(100, Math.round(errorPenalty)));
+  }
+
+  const baseTtft = toFiniteNonNegativeNumber(baselineTtftSec);
+  const hasBaseline =
+    Number(baselineSamples) >= CONGESTION_MIN_BASELINE_SAMPLES &&
+    baseTtft !== null &&
+    baseTtft > 0;
+  const absPenalty = scoreAbsoluteTtftGuard(refTtft);
+  const relPenalty = hasBaseline ? scoreRelativeTtftCongestion(refTtft, baseTtft) : 0;
+  const ttftPenalty = hasBaseline ? Math.max(relPenalty, absPenalty) : absPenalty;
+
+  const combined = Math.max(
+    ttftPenalty,
+    errorPenalty,
+    ttftPenalty * 0.65 + errorPenalty * 0.6
+  );
+  return Math.max(0, Math.min(100, Math.round(combined)));
+}
+
+/**
+ * Maps a 0-100 congestion score to a semantic heat tier driven by CSS tokens.
+ */
+export function resolveCongestionTier(score) {
+  if (score === null || score === undefined || !Number.isFinite(Number(score))) return 'empty';
+  const v = Number(score);
+  if (v < 25) return 'low';
+  if (v < 50) return 'moderate';
+  if (v < 75) return 'warn';
+  return 'danger';
+}

@@ -2668,7 +2668,7 @@ return { DEFAULT_DISPLAY_CURRENCY, LOCALE_DEFAULT_CURRENCY, CURRENCY_CATALOG, SU
 })();
 
 // --- shared/telemetry-display-rules.mjs ---
-const { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus } = (() => {
+const { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier } = (() => {
 const THIRD_PARTY_POOL_RE =
 /3p|claude|anthropic|fable|gpt|openai|oss|sonnet|opus|haiku|third[-_\s]?party/i;
 
@@ -3206,7 +3206,123 @@ remainingSec,
 shouldAlert: false,
 };
 }
-return { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus };
+const CONGESTION_MIN_HOUR_CALLS = 2;
+const CONGESTION_MIN_BASELINE_SAMPLES = 4;
+const CONGESTION_RELATIVE_BASELINE_FLOOR_SEC = 0.6;
+const CONGESTION_RELATIVE_MIN_DELTA_SEC = 0.4;
+function toFiniteNonNegativeNumber(value){
+if(value === null || value === undefined || value === '')return null;
+const n = Number(value);
+return Number.isFinite(n)&& n >= 0 ? n : null;
+}
+function scoreRelativeTtftCongestion(refTtftSec,baselineTtftSec){
+if(!Number.isFinite(refTtftSec)|| !Number.isFinite(baselineTtftSec)|| baselineTtftSec <= 0){
+return 0;
+}
+const delta = refTtftSec - baselineTtftSec;
+if(delta <= 0)return 0;
+const effBaseline = Math.max(CONGESTION_RELATIVE_BASELINE_FLOOR_SEC,baselineTtftSec);
+const ratio = refTtftSec / effBaseline;
+let raw = 0;
+if(ratio <= 1.2){
+raw = 0;
+} else if(ratio <= 1.8){
+raw =((ratio - 1.2)/(1.8 - 1.2))* 35;
+} else if(ratio <= 3.0){
+raw = 35 +((ratio - 1.8)/(3.0 - 1.8))* 40;
+} else if(ratio <= 5.0){
+raw = 75 +((ratio - 3.0)/(5.0 - 3.0))* 25;
+} else{
+raw = 100;
+}
+if(delta < CONGESTION_RELATIVE_MIN_DELTA_SEC){
+return raw *(delta / CONGESTION_RELATIVE_MIN_DELTA_SEC);
+}
+return raw;
+}
+const[DEFAULT_TTFT_WARN_SEC,DEFAULT_TTFT_DANGER_SEC]=
+METRIC_STAGE_FAMILY_DEFS?.ttft?.defaultThresholds3 ||[18,30];
+function scoreAbsoluteTtftGuard(refTtftSec){
+if(!Number.isFinite(refTtftSec))return 0;
+const smoothCeilSec = DEFAULT_TTFT_WARN_SEC * 0.5;
+const maxSec = DEFAULT_TTFT_DANGER_SEC * 1.5;
+if(refTtftSec <= smoothCeilSec)return 0;
+if(refTtftSec <= DEFAULT_TTFT_WARN_SEC){
+return((refTtftSec - smoothCeilSec)/(DEFAULT_TTFT_WARN_SEC - smoothCeilSec))* 50;
+}
+if(refTtftSec <= DEFAULT_TTFT_DANGER_SEC){
+return(
+50 +
+((refTtftSec - DEFAULT_TTFT_WARN_SEC)/
+(DEFAULT_TTFT_DANGER_SEC - DEFAULT_TTFT_WARN_SEC))*
+25
+);
+}
+if(refTtftSec <= maxSec){
+return 75 +((refTtftSec - DEFAULT_TTFT_DANGER_SEC)/(maxSec - DEFAULT_TTFT_DANGER_SEC))* 25;
+}
+return 100;
+}
+
+function computeModelHourlyCongestionScore({
+calls = 0,
+ttftSamples = 0,
+p50TtftSec = null,
+avgTtftSec = null,
+p90TtftSec = null,
+baselineTtftSec = null,
+baselineSamples = 0,
+rateLimitCount = 0,
+severeAnomalyCount = 0,
+} ={}){
+const nCalls = Math.max(0,Math.floor(Number(calls)|| 0));
+if(nCalls < CONGESTION_MIN_HOUR_CALLS)return null;
+const p50 = toFiniteNonNegativeNumber(p50TtftSec);
+const avg = toFiniteNonNegativeNumber(avgTtftSec);
+const p90 = toFiniteNonNegativeNumber(p90TtftSec);
+const centerTtft = p50 !== null ? p50 : avg;
+const refTtft =
+centerTtft !== null && p90 !== null
+? centerTtft * 0.6 + p90 * 0.4
+: p90 !== null
+? p90
+: centerTtft;
+const hasTtft = Number(ttftSamples)> 0 && refTtft !== null;
+const rlCount = Math.max(0,Number(rateLimitCount)|| 0);
+const severeCount = Math.max(0,Number(severeAnomalyCount)|| 0);
+const hasErrorSignal = severeCount > 0 || rlCount > 0;
+if(!hasTtft && !hasErrorSignal)return null;
+const severeRate = severeCount / nCalls;
+const rateLimitRate = rlCount / nCalls;
+const errorPenalty = Math.min(100,severeRate * 110 + rateLimitRate * 80);
+if(!hasTtft){
+return Math.max(0,Math.min(100,Math.round(errorPenalty)));
+}
+const baseTtft = toFiniteNonNegativeNumber(baselineTtftSec);
+const hasBaseline =
+Number(baselineSamples)>= CONGESTION_MIN_BASELINE_SAMPLES &&
+baseTtft !== null &&
+baseTtft > 0;
+const absPenalty = scoreAbsoluteTtftGuard(refTtft);
+const relPenalty = hasBaseline ? scoreRelativeTtftCongestion(refTtft,baseTtft): 0;
+const ttftPenalty = hasBaseline ? Math.max(relPenalty,absPenalty): absPenalty;
+const combined = Math.max(
+ttftPenalty,
+errorPenalty,
+ttftPenalty * 0.65 + errorPenalty * 0.6
+);
+return Math.max(0,Math.min(100,Math.round(combined)));
+}
+
+function resolveCongestionTier(score){
+if(score === null || score === undefined || !Number.isFinite(Number(score)))return 'empty';
+const v = Number(score);
+if(v < 25)return 'low';
+if(v < 50)return 'moderate';
+if(v < 75)return 'warn';
+return 'danger';
+}
+return { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier };
 })();
 
 // --- shared/window-bridge-protocol.mjs ---
@@ -4334,6 +4450,27 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'cons.focusTtft': '首字 {ttft}',
 'cons.focusSpeedMeta': '首字 {ttft} · 缓存 {cache}% · 输出 {out}',
 'cons.focusCallsMeta': '单次均耗 {avgTok} · 费用 {cost}',
+'bench.radarTitle': '拥堵雷达',
+'bench.legendEmpty': '无样本',
+'bench.legendSmooth': '流畅',
+'bench.legendWarn': '偏慢',
+'bench.legendDanger': '拥堵',
+'bench.colModel': '模型',
+'bench.colBaseline': '基准',
+'bench.colBaselineTip': '该模型在本时间段内的 P50 首字响应基线，用于区分各模型自身响应速度差异',
+'bench.rowStripAria': '{model} 时段拥堵雷达',
+'bench.rowBaselineTip': '基准 P50 首字 {p50} · 共 {calls} 次',
+'bench.rowBaselineTipP90': '基准 P50 首字 {p50} · P90 {p90} · 共 {calls} 次',
+'bench.showMoreModels': '展开其余 {count} 个模型',
+'bench.showLessModels': '收起部分模型',
+'bench.tipNoCalls': '该时段暂无调用',
+'bench.tipScore': '拥堵指数 {score}',
+'bench.tipInsufficient': '样本不足 (<2次)',
+'bench.tipBaseline': '基准 {ttft}',
+'bench.tipTtftLabel': '首字 P50 / P90',
+'bench.tipSpeedLabel': '平均速度',
+'bench.tipAnomalyLabel': '异常 / 429',
+'bench.tipAnomalyWith429': '{pct}% ({rl}次 429)',
 
 'steps.title': '调用记录',
 'steps.tabSteps': '按步查看 ({count})',
@@ -6096,6 +6233,27 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "cons.focusTtft": "首字 {ttft}",
 "cons.focusSpeedMeta": "首字 {ttft} · 快取 {cache}% · 輸出 {out}",
 "cons.focusCallsMeta": "單次均耗 {avgTok} · 費用 {cost}",
+"bench.radarTitle": "壅塞雷達",
+"bench.legendEmpty": "無樣本",
+"bench.legendSmooth": "流暢",
+"bench.legendWarn": "偏慢",
+"bench.legendDanger": "壅塞",
+"bench.colModel": "模型",
+"bench.colBaseline": "基準",
+"bench.colBaselineTip": "此模型於本時間區間內的 P50 首字回應基準，用以區分各模型本身速度差異",
+"bench.rowStripAria": "{model} 時段壅塞雷達",
+"bench.rowBaselineTip": "基準 P50 首字 {p50} · 共 {calls} 次",
+"bench.rowBaselineTipP90": "基準 P50 首字 {p50} · P90 {p90} · 共 {calls} 次",
+"bench.showMoreModels": "展開其餘 {count} 個模型",
+"bench.showLessModels": "收合部分模型",
+"bench.tipNoCalls": "此時段暫無呼叫",
+"bench.tipScore": "壅塞指數 {score}",
+"bench.tipInsufficient": "樣本不足 (<2次)",
+"bench.tipBaseline": "基準 {ttft}",
+"bench.tipTtftLabel": "首字 P50 / P90",
+"bench.tipSpeedLabel": "平均速度",
+"bench.tipAnomalyLabel": "異常 / 429",
+"bench.tipAnomalyWith429": "{pct}% ({rl}次 429)",
 "steps.title": "呼叫紀錄",
 "steps.tabSteps": "按步檢視 ({count})",
 "steps.tabStepsFiltered": "按步檢視 ({filtered}/{total})",
@@ -7856,6 +8014,27 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'cons.focusTtft': 'TTFT {ttft}',
 'cons.focusSpeedMeta': 'TTFT {ttft} · Cache {cache}% · Out {out}',
 'cons.focusCallsMeta': 'Avg {avgTok}/call · Cost {cost}',
+'bench.radarTitle': 'Congestion Radar',
+'bench.legendEmpty': 'No data',
+'bench.legendSmooth': 'Smooth',
+'bench.legendWarn': 'Slow',
+'bench.legendDanger': 'Congested',
+'bench.colModel': 'Model',
+'bench.colBaseline': 'Base',
+'bench.colBaselineTip': 'Model-specific P50 TTFT baseline in this window used to normalize congestion across fast and slow models',
+'bench.rowStripAria': '{model} hourly congestion radar',
+'bench.rowBaselineTip': 'Baseline P50 TTFT {p50} · {calls} calls',
+'bench.rowBaselineTipP90': 'Baseline P50 TTFT {p50} · P90 {p90} · {calls} calls',
+'bench.showMoreModels': 'Show {count} more models',
+'bench.showLessModels': 'Show fewer models',
+'bench.tipNoCalls': 'No calls in this hour',
+'bench.tipScore': 'Congestion {score}',
+'bench.tipInsufficient': 'Insufficient (<2 calls)',
+'bench.tipBaseline': 'Base {ttft}',
+'bench.tipTtftLabel': 'TTFT P50 / P90',
+'bench.tipSpeedLabel': 'Avg Speed',
+'bench.tipAnomalyLabel': 'Errors / 429',
+'bench.tipAnomalyWith429': '{pct}% ({rl}× 429)',
 
 'steps.title': 'Step Records',
 'steps.tabSteps': 'Steps ({count})',
@@ -9617,6 +9796,27 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "cons.focusTtft": "TTFT {ttft}",
 "cons.focusSpeedMeta": "TTFT {ttft} · キャッシュ {cache}% · 出力 {out}",
 "cons.focusCallsMeta": "平均 {avgTok}/回 · 費用 {cost}",
+"bench.radarTitle": "混雑レーダー",
+"bench.legendEmpty": "データなし",
+"bench.legendSmooth": "快適",
+"bench.legendWarn": "やや遅い",
+"bench.legendDanger": "混雑",
+"bench.colModel": "モデル",
+"bench.colBaseline": "基準",
+"bench.colBaselineTip": "この期間におけるモデル別の P50 初回応答基準（モデルごとの速度差を補正）",
+"bench.rowStripAria": "{model} 時間帯別混雑レーダー",
+"bench.rowBaselineTip": "基準 P50 TTFT {p50} · {calls} 回",
+"bench.rowBaselineTipP90": "基準 P50 TTFT {p50} · P90 {p90} · {calls} 回",
+"bench.showMoreModels": "残り {count} 件のモデルを表示",
+"bench.showLessModels": "一部モデルを折りたたむ",
+"bench.tipNoCalls": "この時間帯の呼び出しはありません",
+"bench.tipScore": "混雑指数 {score}",
+"bench.tipInsufficient": "サンプル不足 (<2回)",
+"bench.tipBaseline": "基準 {ttft}",
+"bench.tipTtftLabel": "TTFT P50 / P90",
+"bench.tipSpeedLabel": "平均速度",
+"bench.tipAnomalyLabel": "異常 / 429",
+"bench.tipAnomalyWith429": "{pct}% (429 {rl}回)",
 "steps.title": "ステップ記録",
 "steps.tabSteps": "ステップ別 ({count})",
 "steps.tabStepsFiltered": "ステップ別 ({filtered}/{total})",
@@ -11365,6 +11565,27 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "cons.focusTtft": "TTFT {ttft}",
 "cons.focusSpeedMeta": "TTFT {ttft} · 캐시 {cache}% · 출력 {out}",
 "cons.focusCallsMeta": "호출당 평균 {avgTok} · 비용 {cost}",
+"bench.radarTitle": "혼잡 레이더",
+"bench.legendEmpty": "데이터 없음",
+"bench.legendSmooth": "원활",
+"bench.legendWarn": "지연",
+"bench.legendDanger": "혼잡",
+"bench.colModel": "모델",
+"bench.colBaseline": "기준",
+"bench.colBaselineTip": "모델별 응답 속도 차이를 반영하기 위한 해당 기간의 P50 첫 토큰 기준 시간",
+"bench.rowStripAria": "{model} 시간대별 혼잡 레이더",
+"bench.rowBaselineTip": "기준 P50 TTFT {p50} · {calls}회",
+"bench.rowBaselineTipP90": "기준 P50 TTFT {p50} · P90 {p90} · {calls}회",
+"bench.showMoreModels": "나머지 {count}개 모델 펼치기",
+"bench.showLessModels": "일부 모델 접기",
+"bench.tipNoCalls": "이 시간대에 호출 없음",
+"bench.tipScore": "혼잡 지수 {score}",
+"bench.tipInsufficient": "표본 부족 (<2회)",
+"bench.tipBaseline": "기준 {ttft}",
+"bench.tipTtftLabel": "TTFT P50 / P90",
+"bench.tipSpeedLabel": "평균 속도",
+"bench.tipAnomalyLabel": "오류 / 429",
+"bench.tipAnomalyWith429": "{pct}% (429 {rl}회)",
 "steps.title": "단계 기록",
 "steps.tabSteps": "단계별 ({count})",
 "steps.tabStepsFiltered": "단계별 ({filtered}/{total})",
@@ -13113,6 +13334,27 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "cons.focusTtft": "TTFT {ttft}",
 "cons.focusSpeedMeta": "TTFT {ttft} · Cache {cache}% · Ausg. {out}",
 "cons.focusCallsMeta": "Ø {avgTok}/Aufruf · Kosten {cost}",
+"bench.radarTitle": "Auslastungsradar",
+"bench.legendEmpty": "Keine Daten",
+"bench.legendSmooth": "Flüssig",
+"bench.legendWarn": "Träge",
+"bench.legendDanger": "Überlastet",
+"bench.colModel": "Modell",
+"bench.colBaseline": "Basis",
+"bench.colBaselineTip": "Modellspezifische P50-TTFT-Basis in diesem Zeitraum zur fairen Bewertung je Modell",
+"bench.rowStripAria": "{model} stündliches Auslastungsradar",
+"bench.rowBaselineTip": "Basis P50 TTFT {p50} · {calls} Aufrufe",
+"bench.rowBaselineTipP90": "Basis P50 TTFT {p50} · P90 {p90} · {calls} Aufrufe",
+"bench.showMoreModels": "{count} weitere Modelle anzeigen",
+"bench.showLessModels": "Weniger Modelle anzeigen",
+"bench.tipNoCalls": "Keine Aufrufe in dieser Stunde",
+"bench.tipScore": "Auslastung {score}",
+"bench.tipInsufficient": "Zu wenig Daten (<2)",
+"bench.tipBaseline": "Basis {ttft}",
+"bench.tipTtftLabel": "TTFT P50 / P90",
+"bench.tipSpeedLabel": "Ø Tempo",
+"bench.tipAnomalyLabel": "Fehler / 429",
+"bench.tipAnomalyWith429": "{pct}% ({rl}× 429)",
 "steps.title": "Schrittprotokoll",
 "steps.tabSteps": "Schritte ({count})",
 "steps.tabStepsFiltered": "Schritte ({filtered}/{total})",
@@ -14861,6 +15103,27 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "cons.focusTtft": "TTFT {ttft}",
 "cons.focusSpeedMeta": "TTFT {ttft} · Cache {cache}% · Sortie {out}",
 "cons.focusCallsMeta": "Moy. {avgTok}/appel · Coût {cost}",
+"bench.radarTitle": "Radar de congestion",
+"bench.legendEmpty": "Aucune donnée",
+"bench.legendSmooth": "Fluide",
+"bench.legendWarn": "Lent",
+"bench.legendDanger": "Congestionné",
+"bench.colModel": "Modèle",
+"bench.colBaseline": "Base",
+"bench.colBaselineTip": "Référence TTFT P50 propre à chaque modèle sur la période pour comparer sa congestion",
+"bench.rowStripAria": "Radar de congestion horaire pour {model}",
+"bench.rowBaselineTip": "Base P50 TTFT {p50} · {calls} appels",
+"bench.rowBaselineTipP90": "Base P50 TTFT {p50} · P90 {p90} · {calls} appels",
+"bench.showMoreModels": "Afficher {count} autres modèles",
+"bench.showLessModels": "Afficher moins de modèles",
+"bench.tipNoCalls": "Aucun appel sur cette heure",
+"bench.tipScore": "Congestion {score}",
+"bench.tipInsufficient": "Échantillon insuffisant (<2)",
+"bench.tipBaseline": "Base {ttft}",
+"bench.tipTtftLabel": "TTFT P50 / P90",
+"bench.tipSpeedLabel": "Vitesse moy.",
+"bench.tipAnomalyLabel": "Erreurs / 429",
+"bench.tipAnomalyWith429": "{pct}% ({rl}× 429)",
 "steps.title": "Journal des étapes",
 "steps.tabSteps": "Étapes ({count})",
 "steps.tabStepsFiltered": "Étapes ({filtered}/{total})",
@@ -16621,6 +16884,27 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'cons.focusTtft': 'TTFT {ttft}',
 'cons.focusSpeedMeta': 'TTFT {ttft} · Cache {cache}% · Ra {out}',
 'cons.focusCallsMeta': 'TB {avgTok}/lượt · Chi phí {cost}',
+'bench.radarTitle': 'Radar tắc nghẽn',
+'bench.legendEmpty': 'Chưa có dữ liệu',
+'bench.legendSmooth': 'Mượt',
+'bench.legendWarn': 'Chậm',
+'bench.legendDanger': 'Tắc nghẽn',
+'bench.colModel': 'Mô hình',
+'bench.colBaseline': 'Chuẩn',
+'bench.colBaselineTip': 'Mốc P50 TTFT riêng của mô hình trong khoảng thời gian này để so sánh công bằng giữa các mô hình',
+'bench.rowStripAria': 'Radar tắc nghẽn theo giờ của {model}',
+'bench.rowBaselineTip': 'Chuẩn P50 TTFT {p50} · {calls} lượt',
+'bench.rowBaselineTipP90': 'Chuẩn P50 TTFT {p50} · P90 {p90} · {calls} lượt',
+'bench.showMoreModels': 'Hiện thêm {count} mô hình',
+'bench.showLessModels': 'Thu gọn mô hình',
+'bench.tipNoCalls': 'Không có lượt gọi trong giờ này',
+'bench.tipScore': 'Mức tắc nghẽn {score}',
+'bench.tipInsufficient': 'Chưa đủ mẫu (<2 lượt)',
+'bench.tipBaseline': 'Chuẩn {ttft}',
+'bench.tipTtftLabel': 'TTFT P50 / P90',
+'bench.tipSpeedLabel': 'Tốc độ TB',
+'bench.tipAnomalyLabel': 'Lỗi / 429',
+'bench.tipAnomalyWith429': '{pct}% ({rl}× 429)',
 
 'steps.title': 'Nhật ký bước gọi',
 'steps.tabSteps': 'Các bước ({count})',
@@ -18394,6 +18678,27 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'cons.focusTtft': 'TTFT {ttft}',
 'cons.focusSpeedMeta': 'TTFT {ttft} · Кэш {cache}% · Вых {out}',
 'cons.focusCallsMeta': 'Ср. {avgTok}/выз. · Стоим. {cost}',
+'bench.radarTitle': 'Радар нагрузки',
+'bench.legendEmpty': 'Нет данных',
+'bench.legendSmooth': 'Плавно',
+'bench.legendWarn': 'Медленно',
+'bench.legendDanger': 'Перегрузка',
+'bench.colModel': 'Модель',
+'bench.colBaseline': 'База',
+'bench.colBaselineTip': 'Базовый P50 TTFT конкретной модели за период для учёта разницы скорости моделей',
+'bench.rowStripAria': 'Почасовой радар нагрузки {model}',
+'bench.rowBaselineTip': 'База P50 TTFT {p50} · {calls} вызовов',
+'bench.rowBaselineTipP90': 'База P50 TTFT {p50} · P90 {p90} · {calls} вызовов',
+'bench.showMoreModels': 'Показать ещё {count} моделей',
+'bench.showLessModels': 'Свернуть модели',
+'bench.tipNoCalls': 'Нет вызовов в этот час',
+'bench.tipScore': 'Нагрузка {score}',
+'bench.tipInsufficient': 'Мало данных (<2)',
+'bench.tipBaseline': 'База {ttft}',
+'bench.tipTtftLabel': 'TTFT P50 / P90',
+'bench.tipSpeedLabel': 'Средн. скорость',
+'bench.tipAnomalyLabel': 'Ошибки / 429',
+'bench.tipAnomalyWith429': '{pct}% ({rl}× 429)',
 
 'steps.title': 'Журнал шагов',
 'steps.tabSteps': 'Шаги ({count})',
@@ -20167,6 +20472,27 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'cons.focusTtft': 'TTFT {ttft}',
 'cons.focusSpeedMeta': 'TTFT {ttft} · Cache {cache}% · Out {out}',
 'cons.focusCallsMeta': 'Media {avgTok}/chiam. · Costo {cost}',
+'bench.radarTitle': 'Radar congestione',
+'bench.legendEmpty': 'Nessun dato',
+'bench.legendSmooth': 'Fluido',
+'bench.legendWarn': 'Lento',
+'bench.legendDanger': 'Congestionato',
+'bench.colModel': 'Modello',
+'bench.colBaseline': 'Base',
+'bench.colBaselineTip': 'TTFT P50 di riferimento del modello nel periodo, per normalizzare modelli veloci e lenti',
+'bench.rowStripAria': 'Radar congestione oraria per {model}',
+'bench.rowBaselineTip': 'Base P50 TTFT {p50} · {calls} chiamate',
+'bench.rowBaselineTipP90': 'Base P50 TTFT {p50} · P90 {p90} · {calls} chiamate',
+'bench.showMoreModels': 'Mostra altri {count} modelli',
+'bench.showLessModels': 'Mostra meno modelli',
+'bench.tipNoCalls': 'Nessuna chiamata in questa ora',
+'bench.tipScore': 'Congestione {score}',
+'bench.tipInsufficient': 'Campioni insufficienti (<2)',
+'bench.tipBaseline': 'Base {ttft}',
+'bench.tipTtftLabel': 'TTFT P50 / P90',
+'bench.tipSpeedLabel': 'Velocità media',
+'bench.tipAnomalyLabel': 'Errori / 429',
+'bench.tipAnomalyWith429': '{pct}% ({rl}× 429)',
 
 'steps.title': 'Registro passi',
 'steps.tabSteps': 'Passi ({count})',
@@ -29943,6 +30269,7 @@ trendSeries: Array.isArray(cons.trendSeries)? cons.trendSeries :[],
 sourcesBreakdown: Array.isArray(cons.sourcesBreakdown)? cons.sourcesBreakdown :[],
 topConversations: Array.isArray(cons.topConversations)? cons.topConversations :[],
 topWorkspaces: Array.isArray(cons.topWorkspaces)? cons.topWorkspaces :[],
+modelCongestion: Array.isArray(cons.modelCongestion)? cons.modelCongestion :[],
 safetyRange: cons.safetyRange ?? null,
 modelBreakdown: Array.isArray(modelBreakdown)? modelBreakdown :[],
 });
@@ -30901,6 +31228,49 @@ pTopWs[i]?.calls !== nTopWs[i]?.calls ||
 return false;
 }
 }
+const pCong = prev.consumption?.modelCongestion ||[];
+const nCong = next.consumption?.modelCongestion ||[];
+if(pCong.length !== nCong.length)return false;
+for(let i = 0;pCong !== nCong && i < pCong.length;i++){
+const a = pCong[i];
+const b = nCong[i];
+if(
+a?.label !== b?.label ||
+a?.baseLabel !== b?.baseLabel ||
+a?.shortName !== b?.shortName ||
+a?.upstreamName !== b?.upstreamName ||
+a?.modelKey !== b?.modelKey ||
+a?.calls !== b?.calls ||
+(a?.baselineTtftSec ?? null)!==(b?.baselineTtftSec ?? null)||
+(a?.baselineP90TtftSec ?? null)!==(b?.baselineP90TtftSec ?? null)||
+Number(a?.baselineSamples || 0)!== Number(b?.baselineSamples || 0)||
+Number(a?.rateLimitCount || 0)!== Number(b?.rateLimitCount || 0)||
+Number(a?.severeAnomalyCount || 0)!== Number(b?.severeAnomalyCount || 0)
+){
+return false;
+}
+const ah = Array.isArray(a?.hourly)? a.hourly :[];
+const bh = Array.isArray(b?.hourly)? b.hourly :[];
+if(ah.length !== bh.length)return false;
+for(let j = 0;ah !== bh && j < ah.length;j++){
+const ha = ah[j];
+const hb = bh[j];
+if(
+ha?.hour !== hb?.hour ||
+ha?.calls !== hb?.calls ||
+Number(ha?.ttftSamples || 0)!== Number(hb?.ttftSamples || 0)||
+(ha?.p50TtftSec ?? null)!==(hb?.p50TtftSec ?? null)||
+(ha?.p90TtftSec ?? null)!==(hb?.p90TtftSec ?? null)||
+(ha?.avgTtftSec ?? null)!==(hb?.avgTtftSec ?? null)||
+(ha?.avgTps ?? null)!==(hb?.avgTps ?? null)||
+Number(ha?.rateLimitCount || 0)!== Number(hb?.rateLimitCount || 0)||
+Number(ha?.severeAnomalyCount || 0)!== Number(hb?.severeAnomalyCount || 0)||
+(ha?.congestionScore ?? null)!==(hb?.congestionScore ?? null)
+){
+return false;
+}
+}
+}
 
 if(
 prev.account?.email !== next.account?.email ||
@@ -31118,6 +31488,9 @@ topConversations: Array.isArray(cachedEntry.topConversations)
 ? cachedEntry.topConversations
 :[],
 topWorkspaces: Array.isArray(cachedEntry.topWorkspaces)? cachedEntry.topWorkspaces :[],
+modelCongestion: Array.isArray(cachedEntry.modelCongestion)
+? cachedEntry.modelCongestion
+:[],
 ...(cachedEntry.safetyRange !== undefined
 ?{safetyRange: cachedEntry.safetyRange}
 : prevCons.safetyRange !== undefined
@@ -31720,6 +32093,7 @@ trendSeries: latestSt.telemetry.consumption.trendSeries,
 sourcesBreakdown: latestSt.telemetry.consumption.sourcesBreakdown,
 topConversations: latestSt.telemetry.consumption.topConversations,
 topWorkspaces: latestSt.telemetry.consumption.topWorkspaces,
+modelCongestion: latestSt.telemetry.consumption.modelCongestion,
 ...(latestSt.telemetry.consumption.safetyRange !== undefined
 ?{safetyRange: latestSt.telemetry.consumption.safetyRange}
 :{}),
@@ -37347,6 +37721,7 @@ tooltipEl.classList.add('is-floating-tip');
 }
 let cachedWrapRect = null;
 let cachedClipRect = undefined;
+let boundScrollEl = null;
 let cachedTipW = 0;
 let cachedTipH = 0;
 let lastSizeKey = null;
@@ -37368,6 +37743,13 @@ cachedClipRect = undefined;
 cachedTipW = 0;
 cachedTipH = 0;
 lastSizeKey = null;
+}
+function ensureScrollBinding(){
+if(boundScrollEl)return;
+const scrollEl = containerEl.closest?.('.custom-scroll-content')|| null;
+if(!scrollEl || typeof scrollEl.addEventListener !== 'function')return;
+boundScrollEl = scrollEl;
+boundScrollEl.addEventListener('scroll',invalidateRects,{passive: true});
 }
 function getWrapRect(){
 if(!cachedWrapRect){
@@ -37490,6 +37872,7 @@ viewWidth = defaultViewWidth,
 viewHeight = defaultViewHeight,
 sizeKey = '',
 }){
+ensureScrollBinding();
 const wasHidden = tooltipEl.hasAttribute('hidden');
 if(wasHidden){
 patchAttr(tooltipEl,'hidden',false);
@@ -37523,6 +37906,10 @@ patchClasses(activeTrackedDots[i],{'is-tracking': false});
 activeTrackedDots =[];
 }
 function destroy(){
+if(boundScrollEl && typeof boundScrollEl.removeEventListener === 'function'){
+boundScrollEl.removeEventListener('scroll',invalidateRects);
+}
+boundScrollEl = null;
 cancelTrackRaf();
 invalidateRects();
 activeTrackedDots =[];
@@ -57207,6 +57594,754 @@ shareBarEl,
 },
 });
 return { resolveSafetyMonitorAlert, SafetyMonitorCard };
+})();
+
+// --- src/components/widgets/ModelCongestionCard.js ---
+const { DEFAULT_VISIBLE_RADAR_MODELS, formatHourRangeLabel, mergeModelCongestionForDisplay, ModelCongestionCard } = (() => {
+const DEFAULT_VISIBLE_RADAR_MODELS = 5;
+const RADAR_AXIS_HOURS =[0,6,12,18,23];
+function padHour2(hour){
+return String(Math.max(0,Math.min(23,Math.floor(Number(hour)|| 0)))).padStart(2,'0');
+}
+function formatHourRangeLabel(hour){
+const hStr = padHour2(hour);
+return `${hStr}:00–${hStr}:59`;
+}
+function toFiniteNonNeg(value){
+if(value === null || value === undefined || value === '')return null;
+const n = Number(value);
+return Number.isFinite(n)&& n >= 0 ? n : null;
+}
+function createEmptyHourEntry(hour){
+return{
+hour,
+calls: 0,
+ttftSamples: 0,
+p50TtftSec: null,
+p90TtftSec: null,
+avgTtftSec: null,
+avgTps: null,
+rateLimitCount: 0,
+severeAnomalyCount: 0,
+anomalyRatePct: 0,
+congestionScore: null,
+};
+}
+
+function mergeModelCongestionForDisplay(rawModels =[],displaySettings ={}){
+if(!Array.isArray(rawModels)|| rawModels.length === 0)return[];
+const byDisplay = new Map();
+for(let i = 0;i < rawModels.length;i += 1){
+const m = rawModels[i];
+if(!m || typeof m !== 'object' || !(Number(m.calls)> 0))continue;
+const rawHourly = Array.isArray(m.hourly)? m.hourly :[];
+if(rawHourly.length === 0)continue;
+const disp = resolveModelDisplayInfo(m,displaySettings,{preferLabelInShort: true});
+const key = String(disp.text || m.label || m.shortName || '—').trim()|| '—';
+const calls = Math.max(0,Math.floor(Number(m.calls || 0)));
+const baselineSamples = Math.max(0,Math.floor(Number(m.baselineSamples || 0)));
+const baseWeight = baselineSamples > 0 ? baselineSamples : calls;
+const baseTtft = toFiniteNonNeg(m.baselineTtftSec);
+const baseP90 = toFiniteNonNeg(m.baselineP90TtftSec);
+const rateLimitCount = Math.max(0,Math.floor(Number(m.rateLimitCount || 0)));
+const severeAnomalyCount = Math.max(0,Math.floor(Number(m.severeAnomalyCount || 0)));
+let acc = byDisplay.get(key);
+if(!acc){
+acc ={
+baseItem: m,
+mergedCount: 1,
+displayText: key,
+firstTitle: disp.title || key,
+titleSet: new Set(disp.title ?[disp.title]:[]),
+sourceLabels: m.label ?[m.label]:[],
+calls,
+baselineSamples,
+baseWeightedSum: baseTtft !== null ? baseTtft * baseWeight : 0,
+baseWeight: baseTtft !== null ? baseWeight : 0,
+baseP90WeightedSum: baseP90 !== null ? baseP90 * baseWeight : 0,
+baseP90Weight: baseP90 !== null ? baseWeight : 0,
+rateLimitCount,
+severeAnomalyCount,
+hourlyMap: new Map(),
+};
+byDisplay.set(key,acc);
+} else{
+acc.mergedCount += 1;
+if(disp.title)acc.titleSet.add(disp.title);
+if(m.label && !acc.sourceLabels.includes(m.label))acc.sourceLabels.push(m.label);
+acc.calls += calls;
+acc.baselineSamples += baselineSamples;
+if(baseTtft !== null){
+acc.baseWeightedSum += baseTtft * baseWeight;
+acc.baseWeight += baseWeight;
+}
+if(baseP90 !== null){
+acc.baseP90WeightedSum += baseP90 * baseWeight;
+acc.baseP90Weight += baseWeight;
+}
+acc.rateLimitCount += rateLimitCount;
+acc.severeAnomalyCount += severeAnomalyCount;
+}
+for(let j = 0;j < rawHourly.length;j += 1){
+const hItem = rawHourly[j];
+const hr = Number(hItem?.hour);
+if(!Number.isInteger(hr)|| hr < 0 || hr > 23)continue;
+const hCalls = Math.max(0,Math.floor(Number(hItem.calls || 0)));
+if(hCalls <= 0)continue;
+const ttftSamples = Math.max(0,Math.floor(Number(hItem.ttftSamples || 0)));
+const tWeight = ttftSamples > 0 ? ttftSamples : hCalls;
+const p50 = toFiniteNonNeg(hItem.p50TtftSec);
+const p90 = toFiniteNonNeg(hItem.p90TtftSec);
+const avg = toFiniteNonNeg(hItem.avgTtftSec);
+const speedTokens = Math.max(0,Number(hItem.speedTokens || 0));
+const speedSeconds = Math.max(0,Number(hItem.speedSeconds || 0));
+const hasExactSpeed = speedSeconds > 0 && speedTokens >= 0;
+const avgTps =
+hItem.avgTps !== null && hItem.avgTps !== undefined && Number(hItem.avgTps)> 0
+? Number(hItem.avgTps)
+: null;
+const hRl = Math.max(0,Math.floor(Number(hItem.rateLimitCount || 0)));
+const hSevere = Math.max(0,Math.floor(Number(hItem.severeAnomalyCount || 0)));
+let hb = acc.hourlyMap.get(hr);
+if(!hb){
+hb ={
+hour: hr,
+mergedParts: 1,
+rawItem: hItem,
+calls: hCalls,
+ttftSamples,
+p50Sum: p50 !== null ? p50 * tWeight : 0,
+p50Weight: p50 !== null ? tWeight : 0,
+p90Sum: p90 !== null ? p90 * tWeight : 0,
+p90Weight: p90 !== null ? tWeight : 0,
+avgSum: avg !== null ? avg * tWeight : 0,
+avgWeight: avg !== null ? tWeight : 0,
+allSpeedExact: avgTps === null || hasExactSpeed,
+speedTokens: hasExactSpeed ? speedTokens : 0,
+speedSeconds: hasExactSpeed ? speedSeconds : 0,
+tpsSum: avgTps !== null ? avgTps * hCalls : 0,
+tpsWeight: avgTps !== null ? hCalls : 0,
+rateLimitCount: hRl,
+severeAnomalyCount: hSevere,
+};
+acc.hourlyMap.set(hr,hb);
+} else{
+hb.mergedParts += 1;
+hb.calls += hCalls;
+hb.ttftSamples += ttftSamples;
+if(p50 !== null){
+hb.p50Sum += p50 * tWeight;
+hb.p50Weight += tWeight;
+}
+if(p90 !== null){
+hb.p90Sum += p90 * tWeight;
+hb.p90Weight += tWeight;
+}
+if(avg !== null){
+hb.avgSum += avg * tWeight;
+hb.avgWeight += tWeight;
+}
+if(avgTps !== null && !hasExactSpeed)hb.allSpeedExact = false;
+if(hasExactSpeed){
+hb.speedTokens += speedTokens;
+hb.speedSeconds += speedSeconds;
+}
+if(avgTps !== null){
+hb.tpsSum += avgTps * hCalls;
+hb.tpsWeight += hCalls;
+}
+hb.rateLimitCount += hRl;
+hb.severeAnomalyCount += hSevere;
+}
+}
+}
+return Array.from(byDisplay.values())
+.sort((a,b)=> b.calls - a.calls || a.displayText.localeCompare(b.displayText))
+.map((acc)=>{
+const baselineTtftSec =
+acc.mergedCount === 1
+? toFiniteNonNeg(acc.baseItem.baselineTtftSec)
+: acc.baseWeight > 0
+? +(acc.baseWeightedSum / acc.baseWeight).toFixed(2)
+: null;
+const baselineP90TtftSec =
+acc.mergedCount === 1
+? toFiniteNonNeg(acc.baseItem.baselineP90TtftSec)
+: acc.baseP90Weight > 0
+? +(acc.baseP90WeightedSum / acc.baseP90Weight).toFixed(2)
+: null;
+const hourly24 = Array.from({length: 24},(_,hour)=>{
+const hb = acc.hourlyMap.get(hour);
+if(!hb)return createEmptyHourEntry(hour);
+if(acc.mergedCount === 1 && hb.mergedParts === 1 && hb.rawItem){
+const r = hb.rawItem;
+return{
+hour,
+calls: hb.calls,
+ttftSamples: hb.ttftSamples,
+p50TtftSec: toFiniteNonNeg(r.p50TtftSec),
+p90TtftSec: toFiniteNonNeg(r.p90TtftSec),
+avgTtftSec: toFiniteNonNeg(r.avgTtftSec),
+avgTps:
+r.avgTps !== null && r.avgTps !== undefined && Number.isFinite(Number(r.avgTps))
+? Number(r.avgTps)
+: null,
+rateLimitCount: hb.rateLimitCount,
+severeAnomalyCount: hb.severeAnomalyCount,
+anomalyRatePct:
+hb.calls > 0 ? +((hb.severeAnomalyCount / hb.calls)* 100).toFixed(1): 0,
+congestionScore:
+r.congestionScore !== null &&
+r.congestionScore !== undefined &&
+Number.isFinite(Number(r.congestionScore))
+? Number(r.congestionScore)
+: null,
+};
+}
+const p50TtftSec = hb.p50Weight > 0 ? +(hb.p50Sum / hb.p50Weight).toFixed(2): null;
+const p90TtftSec = hb.p90Weight > 0 ? +(hb.p90Sum / hb.p90Weight).toFixed(2): null;
+const avgTtftSec = hb.avgWeight > 0 ? +(hb.avgSum / hb.avgWeight).toFixed(2): null;
+const rawTps =
+hb.allSpeedExact && hb.speedSeconds > 0
+? hb.speedTokens / hb.speedSeconds
+: hb.tpsWeight > 0
+? hb.tpsSum / hb.tpsWeight
+: null;
+const avgTps = rawTps !== null ? +rawTps.toFixed(1): null;
+const anomalyRatePct =
+hb.calls > 0 ? +((hb.severeAnomalyCount / hb.calls)* 100).toFixed(1): 0;
+const congestionScore = computeModelHourlyCongestionScore({
+calls: hb.calls,
+ttftSamples: hb.ttftSamples,
+p50TtftSec,
+avgTtftSec,
+p90TtftSec,
+baselineTtftSec,
+baselineSamples: acc.baselineSamples,
+rateLimitCount: hb.rateLimitCount,
+severeAnomalyCount: hb.severeAnomalyCount,
+});
+return{
+hour,
+calls: hb.calls,
+ttftSamples: hb.ttftSamples,
+p50TtftSec,
+p90TtftSec,
+avgTtftSec,
+avgTps,
+rateLimitCount: hb.rateLimitCount,
+severeAnomalyCount: hb.severeAnomalyCount,
+anomalyRatePct,
+congestionScore,
+};
+});
+return{
+key: acc.displayText,
+displayText: acc.displayText,
+displayTitle:
+acc.mergedCount === 1
+? acc.firstTitle
+: Array.from(acc.titleSet).join(' / ')|| acc.displayText,
+calls: acc.calls,
+baselineTtftSec,
+baselineP90TtftSec,
+baselineSamples: acc.baselineSamples,
+rateLimitCount: acc.rateLimitCount,
+severeAnomalyCount: acc.severeAnomalyCount,
+hourly24,
+};
+});
+}
+function createModelRadarRow(){
+const nameEl = h('span',{className: 'mcr-model-name'});
+const identityEl = h('div',{className: 'mcr-model-id'},[nameEl]);
+const cells =[];
+for(let hour = 0;hour < 24;hour += 1){
+const cell = h('span',{
+className: 'mcr-cell is-lv-empty',
+role: 'button',
+tabindex: '0',
+'data-hour': String(hour),
+});
+cells.push(cell);
+}
+const stripEl = h('div',{className: 'mcr-strip'},cells);
+const baselineEl = h('span',{className: 'mcr-baseline text-mono'});
+const rowEl = h('div',{className: 'mcr-row'},[identityEl,stripEl,baselineEl]);
+return{
+el: rowEl,
+refs:{
+rowEl,
+nameEl,
+identityEl,
+stripEl,
+cells,
+baselineEl,
+},
+};
+}
+function updateModelRadarRow(refs,item){
+patchAttr(refs.rowEl,'data-model-key',item.key);
+patchText(refs.nameEl,item.displayText || '—');
+patchAttr(
+refs.identityEl,
+'title',
+`${item.displayTitle || item.displayText} · ${t('cons.callsCount',{calls: item.calls})}`
+);
+patchAttr(
+refs.stripEl,
+'aria-label',
+t('bench.rowStripAria',{model: item.displayText || '—'})
+);
+const hasBase = item.baselineTtftSec !== null && Number.isFinite(Number(item.baselineTtftSec));
+const hasBaseP90 =
+item.baselineP90TtftSec !== null && Number.isFinite(Number(item.baselineP90TtftSec));
+patchText(refs.baselineEl,hasBase ? formatCompactCapsuleTtft(item.baselineTtftSec): '—');
+patchAttr(
+refs.baselineEl,
+'title',
+hasBase && hasBaseP90
+? t('bench.rowBaselineTipP90',{
+p50: formatCompactCapsuleTtft(item.baselineTtftSec),
+p90: formatCompactCapsuleTtft(item.baselineP90TtftSec),
+calls: item.calls,
+})
+: hasBase
+? t('bench.rowBaselineTip',{
+p50: formatCompactCapsuleTtft(item.baselineTtftSec),
+calls: item.calls,
+})
+: t('cons.callsCount',{calls: item.calls})
+);
+for(let hour = 0;hour < 24;hour += 1){
+const hItem = item.hourly24[hour];
+const tier = resolveCongestionTier(hItem.congestionScore);
+const hasAnyCalls = hItem.calls > 0;
+const cell = refs.cells[hour];
+patchClasses(cell,{
+'is-lv-empty': tier === 'empty',
+'is-lv-low': tier === 'low',
+'is-lv-moderate': tier === 'moderate',
+'is-lv-warn': tier === 'warn',
+'is-lv-danger': tier === 'danger',
+'has-calls': hasAnyCalls,
+});
+patchAttr(cell,'data-tier',tier);
+patchAttr(cell,'data-calls',String(hItem.calls));
+}
+}
+function buildRowSignature(item,localeSig){
+let hourlySig = '';
+for(let i = 0;i < 24;i += 1){
+const hItem = item.hourly24[i];
+if(hItem.calls > 0){
+hourlySig += `${i}:${hItem.calls}:${hItem.congestionScore ?? ''}:${hItem.p50TtftSec ?? ''}:${hItem.p90TtftSec ?? ''}:${hItem.rateLimitCount}|`;
+}
+}
+return `${localeSig}|${item.key}|${item.displayTitle}|${item.calls}|${item.baselineTtftSec ?? ''}|${item.baselineP90TtftSec ?? ''}|${hourlySig}`;
+}
+const ModelCongestionCard = defineComponent({
+name: 'ModelCongestionCard',
+setup({props,onCleanup}){
+let showAll = false;
+let hoveredModelKey = '';
+let hoveredHour = -1;
+let hoveredCellEl = null;
+let hoveredRowEl = null;
+let latestState ={
+modelCongestion:[],
+displaySettings:{},
+rangeLabel: '',
+dateSpan: '',
+};
+const modelByKey = new Map();
+
+const titleEl = h('span',{text: t('bench.radarTitle')});
+const rangeBadgeEl = h('span',{className: 'cons-badge',hidden: true});
+const legEmptyEl = h('span',{text: t('bench.legendEmpty')});
+const legSmoothEl = h('span',{text: t('bench.legendSmooth')});
+const legWarnEl = h('span',{text: t('bench.legendWarn')});
+const legDangerEl = h('span',{text: t('bench.legendDanger')});
+const legendEl = h('div',{className: 'mcr-legend'},[
+h('span',{className: 'mcr-legend-item'},[
+h('span',{className: 'mcr-swatch is-lv-empty'}),
+legEmptyEl,
+]),
+h('span',{className: 'mcr-legend-item'},[
+h('span',{className: 'mcr-swatch is-lv-low'}),
+legSmoothEl,
+]),
+h('span',{className: 'mcr-legend-item'},[
+h('span',{className: 'mcr-swatch is-lv-warn'}),
+legWarnEl,
+]),
+h('span',{className: 'mcr-legend-item'},[
+h('span',{className: 'mcr-swatch is-lv-danger'}),
+legDangerEl,
+]),
+]);
+
+const colModelEl = h('span',{className: 'mcr-col-label',text: t('bench.colModel')});
+const axisTicksEl = h(
+'div',
+{className: 'mcr-axis-ticks text-mono'},
+RADAR_AXIS_HOURS.map((hr)=> h('span',{text: padHour2(hr)}))
+);
+const colBaseEl = h('span',{
+className: 'mcr-col-label mcr-col-base',
+text: t('bench.colBaseline'),
+title: t('bench.colBaselineTip'),
+});
+const axisRowEl = h('div',{className: 'mcr-axis-row'},[colModelEl,axisTicksEl,colBaseEl]);
+
+const listEl = h('div',{className: 'mcr-list'});
+const tipModelEl = h('span',{className: 'mcr-tip-model'});
+const tipTimeEl = h('span',{className: 'trend-tip-time text-mono'});
+const tipCallsEl = h('span',{className: 'trend-tip-calls text-mono'});
+const tipScoreEl = h('span',{className: 'mcr-tip-score text-mono'});
+const tipBaseEl = h('span',{className: 'mcr-tip-base text-mono',hidden: true});
+const tipMetaRowEl = h('div',{className: 'mcr-tip-meta'},[tipScoreEl,tipBaseEl]);
+const tipTtftLblEl = h('span',{
+className: 'trend-tip-stat-label',
+text: t('bench.tipTtftLabel'),
+});
+const tipTtftValEl = h('strong',{className: 'trend-tip-stat-val text-mono'});
+const tipSpeedLblEl = h('span',{
+className: 'trend-tip-stat-label',
+text: t('bench.tipSpeedLabel'),
+});
+const tipSpeedValEl = h('strong',{className: 'trend-tip-stat-val text-mono'});
+const tipAnomLblEl = h('span',{
+className: 'trend-tip-stat-label',
+text: t('bench.tipAnomalyLabel'),
+});
+const tipAnomValEl = h('strong',{className: 'trend-tip-stat-val text-mono'});
+const tipStatsGridEl = h('div',{className: 'trend-tip-sub is-grid'},[
+h('div',{className: 'trend-tip-stat'},[tipTtftLblEl,tipTtftValEl]),
+h('div',{className: 'trend-tip-stat'},[tipSpeedLblEl,tipSpeedValEl]),
+h('div',{className: 'trend-tip-stat'},[tipAnomLblEl,tipAnomValEl]),
+]);
+const tipEmptyMsgEl = h('div',{className: 'mcr-tip-empty',hidden: true});
+const tooltipEl = h('div',{className: 'mcr-tooltip',hidden: true},[
+h('div',{className: 'trend-tip-head'},[
+h('span',{className: 'mcr-tip-title'},[tipModelEl,tipTimeEl]),
+tipCallsEl,
+]),
+tipMetaRowEl,
+tipStatsGridEl,
+tipEmptyMsgEl,
+]);
+const stageEl = h('div',{className: 'mcr-stage'},[axisRowEl,listEl,tooltipEl]);
+const tooltipCtrl = createFloatingChartTooltipController({
+containerEl: stageEl,
+tooltipEl,
+defaultTipWidth: 256,
+defaultTipHeight: 92,
+defaultViewWidth: 480,
+defaultViewHeight: 160,
+});
+
+const moreLabelEl = h('span');
+const moreIconEl = createSvgIcon('chevron-down',{size: 12});
+const moreBtnEl = h(
+'button',
+{
+type: 'button',
+className: 'mcr-more-btn',
+hidden: true,
+'aria-expanded': 'false',
+onClick:()=>{
+showAll = !showAll;
+render();
+props?.onLayoutChange?.();
+},
+},
+[moreLabelEl,moreIconEl]
+);
+const rootEl = h('section',{className: 'panel model-congestion-panel',hidden: true},[
+h('div',{className: 'panel-header mcr-head'},[
+h('span',{className: 'panel-title mcr-title'},[titleEl,rangeBadgeEl]),
+legendEl,
+]),
+stageEl,
+moreBtnEl,
+]);
+function clearHoverHighlight(){
+if(hoveredCellEl){
+patchClasses(hoveredCellEl,{'is-hovered': false});
+hoveredCellEl = null;
+}
+if(hoveredRowEl){
+patchClasses(hoveredRowEl,{'is-hovered-row': false});
+hoveredRowEl = null;
+}
+}
+function hideTooltip(){
+clearHoverHighlight();
+hoveredModelKey = '';
+hoveredHour = -1;
+tooltipCtrl.hide();
+}
+function showCellTooltip(modelKey,hour,cellEl,ev = null){
+const model = modelByKey.get(modelKey);
+if(!model){
+hideTooltip();
+return;
+}
+const hIdx = Math.max(0,Math.min(23,Math.floor(Number(hour)|| 0)));
+const rowEl = cellEl?.closest?.('.mcr-row')|| null;
+if(hoveredCellEl && hoveredCellEl !== cellEl){
+patchClasses(hoveredCellEl,{'is-hovered': false});
+}
+if(hoveredRowEl && hoveredRowEl !== rowEl){
+patchClasses(hoveredRowEl,{'is-hovered-row': false});
+}
+hoveredModelKey = modelKey;
+hoveredHour = hIdx;
+hoveredCellEl = cellEl || null;
+hoveredRowEl = rowEl;
+if(hoveredCellEl)patchClasses(hoveredCellEl,{'is-hovered': true});
+if(hoveredRowEl)patchClasses(hoveredRowEl,{'is-hovered-row': true});
+const item = model.hourly24[hIdx]|| createEmptyHourEntry(hIdx);
+const calls = item.calls;
+patchText(tipModelEl,model.displayText || '—');
+patchText(tipTimeEl,formatHourRangeLabel(hIdx));
+patchText(tipCallsEl,t('cons.callsCount',{calls}));
+const hasScore =
+item.congestionScore !== null && Number.isFinite(Number(item.congestionScore));
+const tier = resolveCongestionTier(item.congestionScore);
+patchClasses(tipScoreEl,{
+'is-lv-empty': tier === 'empty',
+'is-lv-low': tier === 'low',
+'is-lv-moderate': tier === 'moderate',
+'is-lv-warn': tier === 'warn',
+'is-lv-danger': tier === 'danger',
+});
+if(calls === 0){
+patchAttr(tipMetaRowEl,'hidden',true);
+patchAttr(tipStatsGridEl,'hidden',true);
+patchAttr(tipEmptyMsgEl,'hidden',false);
+patchText(tipEmptyMsgEl,t('bench.tipNoCalls'));
+} else{
+patchAttr(tipMetaRowEl,'hidden',false);
+patchAttr(tipStatsGridEl,'hidden',false);
+patchAttr(tipEmptyMsgEl,'hidden',true);
+patchText(
+tipScoreEl,
+hasScore
+? t('bench.tipScore',{score: Math.round(Number(item.congestionScore))})
+: t('bench.tipInsufficient')
+);
+const hasBase =
+model.baselineTtftSec !== null && Number.isFinite(Number(model.baselineTtftSec));
+patchAttr(tipBaseEl,'hidden',!hasBase);
+if(hasBase){
+patchText(
+tipBaseEl,
+t('bench.tipBaseline',{ttft: formatCompactCapsuleTtft(model.baselineTtftSec)})
+);
+}
+patchText(tipTtftLblEl,t('bench.tipTtftLabel'));
+const mainTtft = item.p50TtftSec ?? item.avgTtftSec;
+const mainStr =
+mainTtft !== null && Number.isFinite(Number(mainTtft))
+? formatCompactCapsuleTtft(mainTtft)
+: '—';
+const p90Str =
+item.p90TtftSec !== null && Number.isFinite(Number(item.p90TtftSec))
+? formatCompactCapsuleTtft(item.p90TtftSec)
+: '—';
+patchText(tipTtftValEl,mainStr === '—' && p90Str === '—' ? '—' : `${mainStr} / ${p90Str}`);
+patchText(tipSpeedLblEl,t('bench.tipSpeedLabel'));
+patchText(
+tipSpeedValEl,
+item.avgTps !== null && Number.isFinite(Number(item.avgTps))
+? formatSpeedMetric(Number(item.avgTps),' t/s')
+: '—'
+);
+patchText(tipAnomLblEl,t('bench.tipAnomalyLabel'));
+const pctStr = formatPctNumber(item.anomalyRatePct || 0);
+const rl = Math.max(0,Math.floor(Number(item.rateLimitCount || 0)));
+patchText(
+tipAnomValEl,
+rl > 0 ? t('bench.tipAnomalyWith429',{pct: pctStr,rl}): `${pctStr}%`
+);
+}
+const stageRect = tooltipCtrl.getWrapRect();
+const cellRect = cellEl?.getBoundingClientRect?.()|| null;
+let fallbackX =((hIdx + 0.5)/ 24)* Number(stageRect?.width || stageEl.clientWidth || 480);
+let fallbackY = 36;
+if(stageRect && cellRect && cellRect.width > 0 && stageRect.width > 0){
+fallbackX = cellRect.left - stageRect.left + cellRect.width / 2;
+fallbackY = cellRect.top - stageRect.top + cellRect.height / 2;
+}
+tooltipCtrl.show({
+fallbackX,
+fallbackY,
+pointer: ev,
+sizeKey: calls === 0 ? 'empty' : hasScore ? 'scored' : 'insufficient',
+});
+}
+function resolveCellTarget(ev){
+const target = ev?.target;
+if(!target || typeof target.closest !== 'function')return null;
+const cellEl = target.closest('.mcr-cell');
+if(!cellEl)return null;
+const rowEl = cellEl.closest('.mcr-row');
+const modelKey = rowEl?.getAttribute?.('data-model-key')|| '';
+const hourRaw = cellEl.getAttribute?.('data-hour');
+if(!modelKey || hourRaw === null || hourRaw === undefined)return null;
+return{cellEl,modelKey,hour: Number(hourRaw)};
+}
+function isInterCellGapTarget(target){
+if(!target)return false;
+if(target === listEl)return true;
+if(target.classList?.contains?.('mcr-row'))return true;
+if(typeof target.closest === 'function' && target.closest('.mcr-strip'))return true;
+return false;
+}
+const onStageMouseOver =(ev)=>{
+const hit = resolveCellTarget(ev);
+if(!hit)return;
+showCellTooltip(hit.modelKey,hit.hour,hit.cellEl,ev);
+};
+const onStageMouseMove =(ev)=>{
+const hit = resolveCellTarget(ev);
+if(hit){
+showCellTooltip(hit.modelKey,hit.hour,hit.cellEl,ev);
+return;
+}
+if(!tooltipEl.hasAttribute('hidden')&& !isInterCellGapTarget(ev?.target)){
+hideTooltip();
+}
+};
+const onStageFocusIn =(ev)=>{
+const hit = resolveCellTarget(ev);
+if(!hit)return;
+showCellTooltip(hit.modelKey,hit.hour,hit.cellEl,null);
+};
+const onStageFocusOut =(ev)=>{
+const next = ev?.relatedTarget || null;
+if(next && typeof stageEl.contains === 'function' && stageEl.contains(next)){
+const nextHit = resolveCellTarget({target: next});
+if(nextHit)return;
+}
+hideTooltip();
+};
+const onStageMouseLeave =()=>{
+hideTooltip();
+};
+stageEl.addEventListener('mouseover',onStageMouseOver);
+stageEl.addEventListener('mousemove',onStageMouseMove);
+stageEl.addEventListener('focusin',onStageFocusIn);
+stageEl.addEventListener('focusout',onStageFocusOut);
+stageEl.addEventListener('mouseleave',onStageMouseLeave);
+function render(){
+const{modelCongestion,displaySettings,rangeLabel,dateSpan} = latestState;
+const mergedModels = mergeModelCongestionForDisplay(modelCongestion,displaySettings);
+modelByKey.clear();
+for(let i = 0;i < mergedModels.length;i += 1){
+modelByKey.set(mergedModels[i].key,mergedModels[i]);
+}
+const shouldShow = mergedModels.length > 0;
+patchAttr(rootEl,'hidden',!shouldShow);
+if(!shouldShow){
+hideTooltip();
+return;
+}
+if(mergedModels.length <= DEFAULT_VISIBLE_RADAR_MODELS){
+showAll = false;
+}
+const localeSig = getEffectiveLocale();
+patchText(titleEl,t('bench.radarTitle'));
+const badgeText = String(rangeLabel || '').trim();
+patchAttr(rangeBadgeEl,'hidden',!badgeText);
+patchText(rangeBadgeEl,badgeText);
+patchAttr(rangeBadgeEl,'title',badgeText && dateSpan ? dateSpan : null);
+patchText(legEmptyEl,t('bench.legendEmpty'));
+patchText(legSmoothEl,t('bench.legendSmooth'));
+patchText(legWarnEl,t('bench.legendWarn'));
+patchText(legDangerEl,t('bench.legendDanger'));
+patchText(colModelEl,t('bench.colModel'));
+patchText(colBaseEl,t('bench.colBaseline'));
+patchAttr(colBaseEl,'title',t('bench.colBaselineTip'));
+const visibleModels = showAll
+? mergedModels
+: mergedModels.slice(0,DEFAULT_VISIBLE_RADAR_MODELS);
+const hiddenCount = Math.max(0,mergedModels.length - visibleModels.length);
+const hasOverflow = mergedModels.length > DEFAULT_VISIBLE_RADAR_MODELS;
+patchAttr(moreBtnEl,'hidden',!hasOverflow);
+if(hasOverflow){
+patchAttr(moreBtnEl,'aria-expanded',showAll ? 'true' : 'false');
+patchText(
+moreLabelEl,
+showAll ? t('bench.showLessModels'): t('bench.showMoreModels',{count: hiddenCount})
+);
+patchSvgIcon(moreIconEl,showAll ? 'chevron-up' : 'chevron-down');
+}
+patchKeyedList(listEl,visibleModels,{
+keyFn:(m)=> m.key,
+sigFn:(m)=> buildRowSignature(m,localeSig),
+createRow: createModelRadarRow,
+updateRow: updateModelRadarRow,
+});
+if(hoveredModelKey && hoveredHour >= 0 && !tooltipEl.hasAttribute('hidden')){
+const stillVisible = visibleModels.some((m)=> m.key === hoveredModelKey);
+if(stillVisible){
+tooltipCtrl.invalidateRects();
+showCellTooltip(hoveredModelKey,hoveredHour,hoveredCellEl,null);
+} else{
+hideTooltip();
+}
+}
+}
+function update({
+modelCongestion =[],
+displaySettings ={},
+rangeLabel = '',
+dateSpan = '',
+} ={}){
+latestState ={
+modelCongestion: Array.isArray(modelCongestion)? modelCongestion :[],
+displaySettings: displaySettings ||{},
+rangeLabel: String(rangeLabel || ''),
+dateSpan: String(dateSpan || ''),
+};
+render();
+}
+function refreshLabels(){
+render();
+}
+onCleanup(()=>{
+stageEl.removeEventListener('mouseover',onStageMouseOver);
+stageEl.removeEventListener('mousemove',onStageMouseMove);
+stageEl.removeEventListener('focusin',onStageFocusIn);
+stageEl.removeEventListener('focusout',onStageFocusOut);
+stageEl.removeEventListener('mouseleave',onStageMouseLeave);
+tooltipCtrl.destroy();
+});
+return{
+el: rootEl,
+refs:{
+update,
+refreshLabels,
+hideTooltip,
+showCellTooltip,
+setShowAll:(next)=>{
+showAll = Boolean(next);
+render();
+},
+isShowAll:()=> showAll,
+stageEl,
+listEl,
+tooltipEl,
+moreBtnEl,
+rangeBadgeEl,
+},
+};
+},
+});
+return { DEFAULT_VISIBLE_RADAR_MODELS, formatHourRangeLabel, mergeModelCongestionForDisplay, ModelCongestionCard };
 })();
 
 // --- src/components/settings/structurePreviewMock.js ---
@@ -77939,12 +79074,14 @@ return { floorToStartOfMinuteMs, ceilToEndOfMinuteMs, buildCyclePoolSelectOption
 })();
 
 // --- src/features/consumption/ConsumptionRankingPanel.js ---
-const { createConsumptionRankingPanel } = (() => {
+const { DEFAULT_VISIBLE_RANKING_MODELS, createConsumptionRankingPanel } = (() => {
+const DEFAULT_VISIBLE_RANKING_MODELS = 5;
 function createConsumptionRankingPanel({onChange,onInitialDraw,conversationRows}){
 const{createTopConversationRow,updateTopConversationRow} = conversationRows;
 let activeRankingTab = 'models';
 let modelsSortBy = 'tokens';
 let topConvsSortBy = 'cost';
+let modelsShowAll = false;
 let lastModelsCount = 0;
 let lastWorkspacesCount = 0;
 let lastConvsCount = 0;
@@ -78071,6 +79208,22 @@ modelsSortSwitch.el,
 topConvsSortSwitch.el,
 ]);
 const modelsListEl = h('div',{className: 'cons-item-list'});
+const modelsMoreLabelEl = h('span');
+const modelsMoreIconEl = createSvgIcon('chevron-down',{size: 12});
+const modelsMoreBtnEl = h(
+'button',
+{
+type: 'button',
+className: 'cons-more-btn',
+hidden: true,
+'aria-expanded': 'false',
+onClick:()=>{
+modelsShowAll = !modelsShowAll;
+onChange();
+},
+},
+[modelsMoreLabelEl,modelsMoreIconEl]
+);
 const topConvsListEl = h('div',{className: 'cons-item-list',hidden: true});
 const workspacesListEl = h('div',{className: 'cons-item-list',hidden: true});
 const topConvsEmptyEl = h('div',{
@@ -78084,11 +79237,14 @@ rankingTabSwitch.el,
 rankingSortWrap,
 ]),
 modelsListEl,
+modelsMoreBtnEl,
 topConvsListEl,
 workspacesListEl,
 topConvsEmptyEl,
 ]);
-function getSelection(){return{activeRankingTab,modelsSortBy,topConvsSortBy};}
+function getSelection(){
+return{activeRankingTab,modelsSortBy,topConvsSortBy,modelsShowAll};
+}
 function render(model,{slice,activePoolFilter,totalTokens,costUsd}){
 const{models,modelsTotalTok,modelsTotalCost,modelsTotalCalls,modelsMaxAvgTps,modelsTotalsCtx,modelsCurrencySig,topConvsWithModels,topWorkspacesWithModels,localeSig,modelColorMap} = model;
 
@@ -78129,10 +79285,40 @@ showModelsTab ||
 (showWorkspacesTab && sortedTopWorkspaces.length === 0)
 );
 patchAttr(modelsListEl,'hidden',!showModelsTab);
+if(models.length <= DEFAULT_VISIBLE_RANKING_MODELS){
+modelsShowAll = false;
+}
+const visibleModels = modelsShowAll
+? models
+: models.slice(0,DEFAULT_VISIBLE_RANKING_MODELS);
+const hiddenModelsCount = Math.max(0,models.length - visibleModels.length);
+const hasModelsOverflow = showModelsTab && models.length > DEFAULT_VISIBLE_RANKING_MODELS;
+patchAttr(modelsMoreBtnEl,'hidden',!hasModelsOverflow);
+if(hasModelsOverflow){
+patchAttr(modelsMoreBtnEl,'aria-expanded',modelsShowAll ? 'true' : 'false');
+patchText(
+modelsMoreLabelEl,
+modelsShowAll
+? t('bench.showLessModels')
+: t('bench.showMoreModels',{count: hiddenModelsCount})
+);
+patchSvgIcon(modelsMoreIconEl,modelsShowAll ? 'chevron-up' : 'chevron-down');
+}
 patchAttr(topConvsListEl,'hidden',!showSessionsTab || sortedTopConvs.length === 0);
 patchAttr(workspacesListEl,'hidden',!showWorkspacesTab);
 patchAttr(topConvsEmptyEl,'hidden',!showSessionsTab || sortedTopConvs.length > 0);
 patchText(topConvsEmptyEl,t('cons.topConvsEmpty'));
+if(lastModelsCount > DEFAULT_VISIBLE_RANKING_MODELS){
+const hiddenCount = modelsShowAll
+? 0
+: Math.max(0,lastModelsCount - DEFAULT_VISIBLE_RANKING_MODELS);
+patchText(
+modelsMoreLabelEl,
+modelsShowAll
+? t('bench.showLessModels')
+: t('bench.showMoreModels',{count: hiddenCount})
+);
+}
 const nextRangeSig = `${slice.range || ''}:${activePoolFilter || 'all'}:${slice.customStartMs || 0}:${slice.customEndMs || 0}`;
 const nextRankingKey = showWorkspacesTab
 ? 'workspaces'
@@ -78155,7 +79341,7 @@ hasCompletedInitialDraw &&
 !rangeSwitched &&
 !tabSwitched &&
 nextSortSig !== lastAnimatedSortSig;
-patchKeyedList(modelsListEl,models,{
+patchKeyedList(modelsListEl,visibleModels,{
 keyFn:(m)=> m.displayText || m.label || m.shortName,
 sigFn:(m)=>
 `${localeSig}:${modelsCurrencySig}:${modelsSortBy}:${m.displayText}:${m.displayTitle}:${m.totalTokens}:${m.inputTokens}:${m.cacheReadTokens}:${m.responseTokens}:${m.thinkingTokens}:${m.costUsd}:${m.unpricedCalls}:${m.calls}:${m.avgTokPerSec ?? ''}:${m.avgTtftSec ?? ''}:${m.cacheHitPct ?? ''}:${m.isSafetyMonitor ? 1 : 0}:${m.safetyBlockedMs || 0}:${m.estInputTokensUpper || 0}:${m.estOutputTokensUpper || 0}:${modelsTotalTok}:${modelsTotalCost.toFixed(4)}:${modelsTotalCalls}:${modelsMaxAvgTps}`,
@@ -78243,6 +79429,17 @@ ariaLabel: t('cons.topConvsSortAria'),
 options: getTopConvsSortOptions(),
 });
 patchText(topConvsEmptyEl,t('cons.topConvsEmpty'));
+if(lastModelsCount > DEFAULT_VISIBLE_RANKING_MODELS){
+const hiddenCount = modelsShowAll
+? 0
+: Math.max(0,lastModelsCount - DEFAULT_VISIBLE_RANKING_MODELS);
+patchText(
+modelsMoreLabelEl,
+modelsShowAll
+? t('bench.showLessModels')
+: t('bench.showMoreModels',{count: hiddenCount})
+);
+}
 }
 function destroy(){
 clearConsAnimTimers();
@@ -78252,7 +79449,7 @@ topConvsSortSwitch.destroy();
 }
 return{el: rankingPanel,render,getSelection,refreshLocale,destroy};
 }
-return { createConsumptionRankingPanel };
+return { DEFAULT_VISIBLE_RANKING_MODELS, createConsumptionRankingPanel };
 })();
 
 // --- src/features/consumption/ConsumptionBreakdownPanel.js ---
@@ -79002,6 +80199,11 @@ conversationRows: breakdown.conversationRows,
 const rankingPanel = ranking.el;
 const consumptionViewModel = createConsumptionViewModel();
 const safetyMonitorCard = SafetyMonitorCard();
+const modelCongestionCard = ModelCongestionCard({
+onLayoutChange:()=>{
+viewScrollbar.refresh();
+},
+});
 const scrollInner = h(
 'div',
 {
@@ -79011,6 +80213,7 @@ className: 'cons-content-stack',
 overviewPanel,
 trendPanel,
 rankingPanel,
+modelCongestionCard.el,
 sourcesPanel,
 monthlyPanel,
 safetyMonitorCard.el,
@@ -79020,7 +80223,12 @@ const viewScrollbar = CustomScrollbar({
 contentEl: scrollInner,
 className: 'view-pane',
 });
-viewScrollbar.el.addEventListener?.('scroll',hideBreakdownPopover,{passive: true});
+const onViewScroll =()=>{
+hideBreakdownPopover();
+modelCongestionCard.refs.hideTooltip();
+};
+scrollInner.addEventListener?.('scroll',onViewScroll,{passive: true});
+viewScrollbar.el.addEventListener?.('scroll',onViewScroll,{passive: true});
 const rootEl = h('div',{className: 'cons-view-stage'},[
 viewScrollbar.el,
 breakdownPopoverEl,
@@ -79132,9 +80340,11 @@ cons.trendSeries,
 slice.modelBreakdown,
 selection.activeRankingTab,
 selection.modelsSortBy,
+selection.modelsShowAll,
 cons.topConversations,
 selection.topConvsSortBy,
 cons.sourcesBreakdown,
+cons.modelCongestion,
 monthlyYear,
 currentMonthIdx,
 cons.monthlySeries,
@@ -79285,6 +80495,12 @@ heatmapMode: heatmapViewMode,
 buildModelSegments: buildTrendModelSegments,
 });
 ranking.render(model,{slice,activePoolFilter,totalTokens,costUsd});
+modelCongestionCard.refs.update({
+modelCongestion: cons.modelCongestion ||[],
+displaySettings: model.displaySettings,
+rangeLabel: rangeBadgeText,
+dateSpan,
+});
 breakdown.render(model,{monthlyYear,currentMonthIdx});
 viewScrollbar.refresh();
 }
@@ -79307,11 +80523,13 @@ displayCurrency: normalizeDisplayCurrency(st.telemetry?.settings?.displayCurrenc
 fxStatus: st.telemetry?.fxStatus || null,
 isRemote: Boolean(st.telemetry?.endpoint?.isRemote),
 safetyMonitor: st.telemetry?.safetyMonitor || null,
+settings: st.telemetry?.settings || null,
 }),
 (slice)=>{
 latestSlice = slice;
 if(getVisibleMonitorView()!== 'consumption'){
 hideBreakdownPopover();
+modelCongestionCard.refs.hideTooltip();
 isDirty = true;
 return;
 }
@@ -79329,6 +80547,7 @@ getVisibleMonitorView,
 if(activeView !== 'consumption'){
 prefetchedOnCurrentVisit = false;
 hideBreakdownPopover();
+modelCongestionCard.refs.hideTooltip();
 return;
 }
 if(isDirty){
@@ -79369,6 +80588,7 @@ modelValue: heatmapViewMode,
 options: getHeatmapModeOptions(),
 });
 ranking.refreshLocale();
+modelCongestionCard.refs.refreshLabels();
 breakdown.refreshLocale();
 safetyMonitorCard.refs.refreshLabels();
 }
@@ -79403,6 +80623,9 @@ trendChart.destroy?.();
 timeFilterSwitch.destroy();
 startPicker.destroy();
 endPicker.destroy();
+scrollInner.removeEventListener?.('scroll',onViewScroll);
+viewScrollbar.el.removeEventListener?.('scroll',onViewScroll);
+modelCongestionCard.destroy();
 safetyMonitorCard.destroy();
 viewScrollbar.destroy();
 });
@@ -79418,6 +80641,7 @@ endPicker,
 viewScrollbar,
 breakdownPopoverEl,
 consExportMenu,
+modelCongestionCard,
 safetyMonitorCard,
 },
 };

@@ -419,7 +419,14 @@ test('ConsumptionView: Top Models color dot + % bar, clutter-free Client Sources
   const allRows = view.el.querySelectorAll('.cons-item-row');
   const modelRows = allRows.filter((r) => !r.classList.contains('cons-source-row'));
   const sourceRows = view.el.querySelectorAll('.cons-source-row');
-  assert.equal(modelRows.length, 6);
+  assert.equal(modelRows.length, 5, 'Top models should show 5 rows by default when >5 exist');
+  const moreBtn = view.el.querySelector('.cons-more-btn');
+  assert.ok(moreBtn && !moreBtn.hasAttribute('hidden'), 'Overflow toggle should appear for >5 models');
+  moreBtn.dispatchEvent({ type: 'click' });
+  const expandedModelRows = view.el
+    .querySelectorAll('.cons-item-row')
+    .filter((r) => !r.classList.contains('cons-source-row'));
+  assert.equal(expandedModelRows.length, 6, 'Clicking overflow toggle should reveal all 6 models');
   assert.equal(sourceRows.length, 2);
 
   // 1. Top Models: no color dot next to model name & 4-segment bar scales to 50% (not 100%)

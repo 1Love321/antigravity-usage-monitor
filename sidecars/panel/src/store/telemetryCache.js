@@ -152,6 +152,7 @@ export function recordConsumptionSliceToCache(
     sourcesBreakdown: Array.isArray(cons.sourcesBreakdown) ? cons.sourcesBreakdown : [],
     topConversations: Array.isArray(cons.topConversations) ? cons.topConversations : [],
     topWorkspaces: Array.isArray(cons.topWorkspaces) ? cons.topWorkspaces : [],
+    modelCongestion: Array.isArray(cons.modelCongestion) ? cons.modelCongestion : [],
     safetyRange: cons.safetyRange ?? null,
     modelBreakdown: Array.isArray(modelBreakdown) ? modelBreakdown : [],
   });

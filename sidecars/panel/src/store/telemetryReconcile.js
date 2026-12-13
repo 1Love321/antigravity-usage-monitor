@@ -987,6 +987,50 @@ export function isEquivalentTelemetry(prev, next) {
     }
   }
 
+  const pCong = prev.consumption?.modelCongestion || [];
+  const nCong = next.consumption?.modelCongestion || [];
+  if (pCong.length !== nCong.length) return false;
+  for (let i = 0; pCong !== nCong && i < pCong.length; i++) {
+    const a = pCong[i];
+    const b = nCong[i];
+    if (
+      a?.label !== b?.label ||
+      a?.baseLabel !== b?.baseLabel ||
+      a?.shortName !== b?.shortName ||
+      a?.upstreamName !== b?.upstreamName ||
+      a?.modelKey !== b?.modelKey ||
+      a?.calls !== b?.calls ||
+      (a?.baselineTtftSec ?? null) !== (b?.baselineTtftSec ?? null) ||
+      (a?.baselineP90TtftSec ?? null) !== (b?.baselineP90TtftSec ?? null) ||
+      Number(a?.baselineSamples || 0) !== Number(b?.baselineSamples || 0) ||
+      Number(a?.rateLimitCount || 0) !== Number(b?.rateLimitCount || 0) ||
+      Number(a?.severeAnomalyCount || 0) !== Number(b?.severeAnomalyCount || 0)
+    ) {
+      return false;
+    }
+    const ah = Array.isArray(a?.hourly) ? a.hourly : [];
+    const bh = Array.isArray(b?.hourly) ? b.hourly : [];
+    if (ah.length !== bh.length) return false;
+    for (let j = 0; ah !== bh && j < ah.length; j++) {
+      const ha = ah[j];
+      const hb = bh[j];
+      if (
+        ha?.hour !== hb?.hour ||
+        ha?.calls !== hb?.calls ||
+        Number(ha?.ttftSamples || 0) !== Number(hb?.ttftSamples || 0) ||
+        (ha?.p50TtftSec ?? null) !== (hb?.p50TtftSec ?? null) ||
+        (ha?.p90TtftSec ?? null) !== (hb?.p90TtftSec ?? null) ||
+        (ha?.avgTtftSec ?? null) !== (hb?.avgTtftSec ?? null) ||
+        (ha?.avgTps ?? null) !== (hb?.avgTps ?? null) ||
+        Number(ha?.rateLimitCount || 0) !== Number(hb?.rateLimitCount || 0) ||
+        Number(ha?.severeAnomalyCount || 0) !== Number(hb?.severeAnomalyCount || 0) ||
+        (ha?.congestionScore ?? null) !== (hb?.congestionScore ?? null)
+      ) {
+        return false;
+      }
+    }
+  }
+
   // 8. 比对账号订阅档位与动态多配额池
   if (
     prev.account?.email !== next.account?.email ||
@@ -1213,6 +1257,9 @@ export function applyCachedConsumptionSlice(baseTelemetry, cachedEntry, targetRe
         ? cachedEntry.topConversations
         : [],
       topWorkspaces: Array.isArray(cachedEntry.topWorkspaces) ? cachedEntry.topWorkspaces : [],
+      modelCongestion: Array.isArray(cachedEntry.modelCongestion)
+        ? cachedEntry.modelCongestion
+        : [],
       ...(cachedEntry.safetyRange !== undefined
         ? { safetyRange: cachedEntry.safetyRange }
         : prevCons.safetyRange !== undefined

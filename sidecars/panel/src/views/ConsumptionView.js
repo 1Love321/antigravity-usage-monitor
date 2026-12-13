@@ -48,6 +48,7 @@ import { createFourSegmentBar } from '../components/ui/FourSegmentBar.js';
 
 import { SegmentedControl } from '../components/ui/SegmentedControl.js';
 import { partitionModelSegments } from '../components/widgets/ConsumptionBreakdownRows.js';
+import { ModelCongestionCard } from '../components/widgets/ModelCongestionCard.js';
 import { SafetyMonitorCard } from '../components/widgets/SafetyMonitorCard.js';
 
 /** 消耗统计顶栏支持的时间范围预设项 */
@@ -430,6 +431,11 @@ export const ConsumptionView = defineComponent({
     const consumptionViewModel = createConsumptionViewModel();
 
     const safetyMonitorCard = SafetyMonitorCard();
+    const modelCongestionCard = ModelCongestionCard({
+      onLayoutChange: () => {
+        viewScrollbar.refresh();
+      },
+    });
 
     const scrollInner = h(
       'div',
@@ -440,6 +446,7 @@ export const ConsumptionView = defineComponent({
         overviewPanel,
         trendPanel,
         rankingPanel,
+        modelCongestionCard.el,
         sourcesPanel,
         monthlyPanel,
         safetyMonitorCard.el,
@@ -450,7 +457,12 @@ export const ConsumptionView = defineComponent({
       contentEl: scrollInner,
       className: 'view-pane',
     });
-    viewScrollbar.el.addEventListener?.('scroll', hideBreakdownPopover, { passive: true });
+    const onViewScroll = () => {
+      hideBreakdownPopover();
+      modelCongestionCard.refs.hideTooltip();
+    };
+    scrollInner.addEventListener?.('scroll', onViewScroll, { passive: true });
+    viewScrollbar.el.addEventListener?.('scroll', onViewScroll, { passive: true });
 
     const rootEl = h('div', { className: 'cons-view-stage' }, [
       viewScrollbar.el,
@@ -573,9 +585,11 @@ export const ConsumptionView = defineComponent({
         slice.modelBreakdown,
         selection.activeRankingTab,
         selection.modelsSortBy,
+        selection.modelsShowAll,
         cons.topConversations,
         selection.topConvsSortBy,
         cons.sourcesBreakdown,
+        cons.modelCongestion,
         monthlyYear,
         currentMonthIdx,
         cons.monthlySeries,
@@ -738,6 +752,13 @@ export const ConsumptionView = defineComponent({
 
       ranking.render(model, { slice, activePoolFilter, totalTokens, costUsd });
 
+      modelCongestionCard.refs.update({
+        modelCongestion: cons.modelCongestion || [],
+        displaySettings: model.displaySettings,
+        rangeLabel: rangeBadgeText,
+        dateSpan,
+      });
+
       breakdown.render(model, { monthlyYear, currentMonthIdx });
 
       viewScrollbar.refresh();
@@ -762,11 +783,13 @@ export const ConsumptionView = defineComponent({
         fxStatus: st.telemetry?.fxStatus || null,
         isRemote: Boolean(st.telemetry?.endpoint?.isRemote),
         safetyMonitor: st.telemetry?.safetyMonitor || null,
+        settings: st.telemetry?.settings || null,
       }),
       (slice) => {
         latestSlice = slice;
         if (getVisibleMonitorView() !== 'consumption') {
           hideBreakdownPopover();
+          modelCongestionCard.refs.hideTooltip();
           isDirty = true;
           return;
         }
@@ -785,6 +808,7 @@ export const ConsumptionView = defineComponent({
         if (activeView !== 'consumption') {
           prefetchedOnCurrentVisit = false;
           hideBreakdownPopover();
+          modelCongestionCard.refs.hideTooltip();
           return;
         }
         if (isDirty) {
@@ -826,6 +850,7 @@ export const ConsumptionView = defineComponent({
         options: getHeatmapModeOptions(),
       });
       ranking.refreshLocale();
+      modelCongestionCard.refs.refreshLabels();
       breakdown.refreshLocale();
       safetyMonitorCard.refs.refreshLabels();
     }
@@ -862,6 +887,9 @@ export const ConsumptionView = defineComponent({
       timeFilterSwitch.destroy();
       startPicker.destroy();
       endPicker.destroy();
+      scrollInner.removeEventListener?.('scroll', onViewScroll);
+      viewScrollbar.el.removeEventListener?.('scroll', onViewScroll);
+      modelCongestionCard.destroy();
       safetyMonitorCard.destroy();
       viewScrollbar.destroy();
     });
@@ -878,6 +906,7 @@ export const ConsumptionView = defineComponent({
         viewScrollbar,
         breakdownPopoverEl,
         consExportMenu,
+        modelCongestionCard,
         safetyMonitorCard,
       },
     };

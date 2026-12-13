@@ -733,6 +733,7 @@ export const jsOrder = [
   'src/components/widgets/StepTableWidget.js',
   'src/components/widgets/ConsumptionBreakdownRows.js',
   'src/components/widgets/SafetyMonitorCard.js',
+  'src/components/widgets/ModelCongestionCard.js',
   'src/components/settings/structurePreviewMock.js',
   'src/components/settings/CollapsibleSection.js',
   'src/components/settings/CanvasSlotMenu.js',
