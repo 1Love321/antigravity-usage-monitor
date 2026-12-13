@@ -292,6 +292,18 @@ export function createTrajectorySqliteLedger({
       tslEnsureSchema(db);
       db.exec('BEGIN IMMEDIATE');
       try {
+        let stagedTruncateMode = null;
+        const stagedDeletedLowers = new Set();
+        const stagedPersistedByLower = new Map();
+        const readCurrentPersisted = (lower) => {
+          if (stagedPersistedByLower.has(lower)) return stagedPersistedByLower.get(lower);
+          if (stagedDeletedLowers.has(lower)) return null;
+          if (stagedTruncateMode === 'all') return null;
+          const cur = persistedByLower.get(lower) || null;
+          if (stagedTruncateMode === 'unarchived' && cur && !cur.archivedInt) return null;
+          return cur;
+        };
+
         let seq = tslReadMetaInt(db, 'last_write_seq', localWriteSeq);
         let epoch = tslReadMetaInt(db, 'ledger_epoch', localEpoch);
         const nowMs = Date.now();
@@ -309,7 +321,9 @@ export function createTrajectorySqliteLedger({
           );
           if (!hasArchivedInDb) {
             db.exec('DELETE FROM steps; DELETE FROM conversations;');
-            persistedByLower.clear();
+            stagedTruncateMode = 'all';
+            stagedDeletedLowers.clear();
+            stagedPersistedByLower.clear();
           } else {
             db.exec(`
               DELETE FROM steps WHERE cascade_id NOT IN (
@@ -317,10 +331,9 @@ export function createTrajectorySqliteLedger({
               );
               DELETE FROM conversations WHERE is_archived = 0;
             `);
-            for (const [k, digest] of persistedByLower.entries()) {
-              if (!digest?.archivedInt) {
-                persistedByLower.delete(k);
-              }
+            stagedTruncateMode = 'unarchived';
+            for (const [k, digest] of stagedPersistedByLower.entries()) {
+              if (!digest?.archivedInt) stagedPersistedByLower.delete(k);
             }
           }
         } else if (removals.length > 0) {
@@ -332,11 +345,12 @@ export function createTrajectorySqliteLedger({
             const lower = rawStr.toLowerCase();
             lowerSet.add(lower);
             stepCidSet.add(rawStr);
-            const knownDigest = persistedByLower.get(lower);
+            const knownDigest = readCurrentPersisted(lower);
             if (knownDigest?.cascadeId) {
               stepCidSet.add(knownDigest.cascadeId);
             }
-            persistedByLower.delete(lower);
+            stagedDeletedLowers.add(lower);
+            stagedPersistedByLower.delete(lower);
           }
           const lowerList = Array.from(lowerSet);
           for (let off = 0; off < lowerList.length; off += SQLITE_IN_CHUNK_SIZE) {
@@ -396,7 +410,7 @@ export function createTrajectorySqliteLedger({
               rekeyStepsCid.run(cascadeId, prevDbRow.cascade_id);
             }
 
-            const prevDigest = persistedByLower.get(lower) || null;
+            const prevDigest = readCurrentPersisted(lower);
             const header = tslSerializeEntryHeader(entry);
             const metaJson = JSON.stringify(header);
             const archivedInt = entry.archived ? 1 : 0;
@@ -420,7 +434,8 @@ export function createTrajectorySqliteLedger({
                 }
                 seq += 1;
                 upConv.run(cascadeId, lower, archivedInt, preservedStepCount, seq, nowMs, metaJson);
-                persistedByLower.set(lower, {
+                stagedDeletedLowers.delete(lower);
+                stagedPersistedByLower.set(lower, {
                   cascadeId,
                   metaJson,
                   archivedInt,
@@ -438,7 +453,8 @@ export function createTrajectorySqliteLedger({
               }
               seq += 1;
               upConv.run(cascadeId, lower, archivedInt, steps.length, seq, nowMs, metaJson);
-              persistedByLower.set(lower, {
+              stagedDeletedLowers.delete(lower);
+              stagedPersistedByLower.set(lower, {
                 cascadeId,
                 metaJson,
                 archivedInt,
@@ -492,7 +508,8 @@ export function createTrajectorySqliteLedger({
               upConv.run(cascadeId, lower, archivedInt, steps.length, seq, nowMs, metaJson);
             }
 
-            persistedByLower.set(lower, {
+            stagedDeletedLowers.delete(lower);
+            stagedPersistedByLower.set(lower, {
               cascadeId,
               metaJson,
               archivedInt,
@@ -505,6 +522,19 @@ export function createTrajectorySqliteLedger({
           "INSERT OR REPLACE INTO ledger_meta (key, value) VALUES ('last_write_seq', ?)"
         ).run(String(seq));
         db.exec('COMMIT');
+        if (stagedTruncateMode === 'all') {
+          persistedByLower.clear();
+        } else if (stagedTruncateMode === 'unarchived') {
+          for (const [k, digest] of persistedByLower.entries()) {
+            if (!digest?.archivedInt) persistedByLower.delete(k);
+          }
+        }
+        for (const lower of stagedDeletedLowers) {
+          persistedByLower.delete(lower);
+        }
+        for (const [lower, digest] of stagedPersistedByLower.entries()) {
+          persistedByLower.set(lower, digest);
+        }
         localEpoch = epoch;
         localWriteSeq = seq;
       } catch (err) {
@@ -598,6 +628,7 @@ export function createTrajectorySqliteLedger({
       db.exec('PRAGMA secure_delete = ON;');
       db.exec('BEGIN IMMEDIATE');
       try {
+        const stagedRedactedByLower = new Map();
         let seq = tslReadMetaInt(db, 'last_write_seq', localWriteSeq);
         let epoch = tslReadMetaInt(db, 'ledger_epoch', localEpoch);
         const nowMs = Date.now();
@@ -651,7 +682,7 @@ export function createTrajectorySqliteLedger({
             seq += 1;
             const nextMetaJson = JSON.stringify(nextMeta);
             updConv.run(seq, nowMs, nextMetaJson, lower);
-            persistedByLower.set(lower, {
+            stagedRedactedByLower.set(lower, {
               cascadeId: convRow.cascade_id,
               metaJson: nextMetaJson,
               archivedInt: 1,
@@ -674,6 +705,9 @@ export function createTrajectorySqliteLedger({
         }
 
         db.exec('COMMIT');
+        for (const [lower, digest] of stagedRedactedByLower.entries()) {
+          persistedByLower.set(lower, digest);
+        }
         localEpoch = epoch;
         localWriteSeq = seq;
       } catch (err) {
@@ -732,6 +766,8 @@ export function createTrajectorySqliteLedger({
       tslEnsureSchema(db);
       db.exec('BEGIN IMMEDIATE');
       try {
+        const stagedRekeyDeleted = new Set();
+        const stagedRekeyUpserts = new Map();
         let seq = tslReadMetaInt(db, 'last_write_seq', localWriteSeq);
         let epoch = tslReadMetaInt(db, 'ledger_epoch', localEpoch);
         const nowMs = Date.now();
@@ -753,12 +789,17 @@ export function createTrajectorySqliteLedger({
           if (!srcRow) continue;
 
           const dstRow = selConv.get(toLower);
-          const prevFromDigest = persistedByLower.get(fromLower) || null;
+          const prevFromDigest = stagedRekeyUpserts.has(fromLower)
+            ? stagedRekeyUpserts.get(fromLower)
+            : stagedRekeyDeleted.has(fromLower)
+              ? null
+              : persistedByLower.get(fromLower) || null;
 
           if (dstRow && Number(dstRow.step_count || 0) >= Number(srcRow.step_count || 0)) {
             delSteps.run(srcRow.cascade_id);
             delConv.run(fromLower);
-            persistedByLower.delete(fromLower);
+            stagedRekeyDeleted.add(fromLower);
+            stagedRekeyUpserts.delete(fromLower);
             pairs.push({ fromCascadeId: srcRow.cascade_id, toCascadeId: dstRow.cascade_id });
             continue;
           }
@@ -766,7 +807,8 @@ export function createTrajectorySqliteLedger({
           if (dstRow) {
             delSteps.run(dstRow.cascade_id);
             delConv.run(toLower);
-            persistedByLower.delete(toLower);
+            stagedRekeyDeleted.add(toLower);
+            stagedRekeyUpserts.delete(toLower);
           }
 
           let parsedMeta = {};
@@ -801,8 +843,10 @@ export function createTrajectorySqliteLedger({
             nextMetaJson
           );
 
-          persistedByLower.delete(fromLower);
-          persistedByLower.set(toLower, {
+          stagedRekeyDeleted.add(fromLower);
+          stagedRekeyUpserts.delete(fromLower);
+          stagedRekeyDeleted.delete(toLower);
+          stagedRekeyUpserts.set(toLower, {
             cascadeId: toCid,
             metaJson: nextMetaJson,
             archivedInt,
@@ -822,6 +866,12 @@ export function createTrajectorySqliteLedger({
         }
 
         db.exec('COMMIT');
+        for (const lower of stagedRekeyDeleted) {
+          persistedByLower.delete(lower);
+        }
+        for (const [lower, digest] of stagedRekeyUpserts.entries()) {
+          persistedByLower.set(lower, digest);
+        }
         localEpoch = epoch;
         localWriteSeq = seq;
       } catch (err) {
