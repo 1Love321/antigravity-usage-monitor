@@ -25652,7 +25652,26 @@ return stg.tier === 'danger';
 return classifyTtftTier(st.ttftSec)=== 'danger';
 }
 
+const chipCountsMemo = new WeakMap();
+let lastFilterMemo = null;
+function buildInspectorSettingsSig(displaySettings){
+if(!displaySettings || typeof displaySettings !== 'object')return '';
+const rules = displaySettings.metricStageRules;
+const rulesSig = rules ? JSON.stringify(rules): '';
+return[
+displaySettings.modelDisplayMode || '',
+displaySettings.showUpstreamModel ? 1 : 0,
+rulesSig,
+].join('|');
+}
 function computeStepQuickChipCounts(steps,displaySettings = null){
+const settingsSig = buildInspectorSettingsSig(displaySettings);
+if(Array.isArray(steps)){
+const prev = chipCountsMemo.get(steps);
+if(prev && prev.len === steps.length && prev.settingsSig === settingsSig){
+return prev.counts;
+}
+}
 let anomaly = 0;
 let compaction = 0;
 let lowCache = 0;
@@ -25667,12 +25686,16 @@ if(isLowCacheStep(st,displaySettings))lowCache += 1;
 if(isSlowTtftStep(st,displaySettings))slowTtft += 1;
 }
 }
-return{
+const counts ={
 anomaly,
 compaction,
 low_cache: lowCache,
 slow_ttft: slowTtft,
 };
+if(Array.isArray(steps)){
+chipCountsMemo.set(steps,{len: steps.length,settingsSig,counts});
+}
+return counts;
 }
 
 function filterStepsBySearchAndChip(
@@ -25689,6 +25712,19 @@ const chip = String(quickChip || '').trim();
 const kind = String(anomalyKindFilter || '').trim();
 if(!chip && !kind && rawTerms.length === 0){
 return steps;
+}
+const normalizedQuery = rawTerms.join(' ');
+const settingsSig = buildInspectorSettingsSig(displaySettings);
+if(
+lastFilterMemo &&
+lastFilterMemo.steps === steps &&
+lastFilterMemo.len === steps.length &&
+lastFilterMemo.query === normalizedQuery &&
+lastFilterMemo.chip === chip &&
+lastFilterMemo.kind === kind &&
+lastFilterMemo.settingsSig === settingsSig
+){
+return lastFilterMemo.out;
 }
 const out =[];
 for(let i = 0;i < steps.length;i += 1){
@@ -25753,6 +25789,15 @@ if(!matchedAll)continue;
 }
 out.push(st);
 }
+lastFilterMemo ={
+steps,
+len: steps.length,
+query: normalizedQuery,
+chip,
+kind,
+settingsSig,
+out,
+};
 return out;
 }
 
@@ -31206,6 +31251,7 @@ return null;
 }
 
 const scopedStepProjectionMemo = new WeakMap();
+let lastMergedMultiAgentSteps = null;
 function resolveScopedConversation(
 telemetry,
 selectedAgentScope = 'all',
@@ -31237,10 +31283,23 @@ const hasAnyRecentSteps =
 Array.isArray(active.recentSteps)||
 nextAgents.some((ag)=> Array.isArray(ag?.recentSteps));
 if(hasAnyRecentSteps){
-const combined =[];
+const stepRefs =[];
 for(const ag of nextAgents){
-const steps = ag.isMain ? ag.recentSteps || active.recentSteps ||[]: ag.recentSteps ||[];
-for(const step of steps)combined.push(step);
+stepRefs.push(ag.isMain ? ag.recentSteps || active.recentSteps || null : ag.recentSteps || null);
+}
+let combined = null;
+if(
+lastMergedMultiAgentSteps &&
+lastMergedMultiAgentSteps.refs.length === stepRefs.length &&
+lastMergedMultiAgentSteps.refs.every((r,i)=> r === stepRefs[i]&&(r ? r.length : 0)=== lastMergedMultiAgentSteps.lens[i])
+){
+combined = lastMergedMultiAgentSteps.combined;
+} else{
+combined =[];
+for(let i = 0;i < stepRefs.length;i += 1){
+const steps = stepRefs[i];
+if(!steps)continue;
+for(let j = 0;j < steps.length;j += 1)combined.push(steps[j]);
 }
 combined.sort(
 (a,b)=>
@@ -31248,6 +31307,12 @@ combined.sort(
 (b.agentIndex || 0)-(a.agentIndex || 0)||
 (b.stepIndex || 0)-(a.stepIndex || 0)
 );
+lastMergedMultiAgentSteps ={
+refs: stepRefs,
+lens: stepRefs.map((r)=>(r ? r.length : 0)),
+combined,
+};
+}
 nextAgg ={...aggregated,recentSteps: combined};
 } else if(Array.isArray(active.sparklineSteps)&& !Array.isArray(aggregated.sparklineSteps)){
 nextAgg ={...aggregated,sparklineSteps: active.sparklineSteps};
@@ -81042,7 +81107,6 @@ if(stepQuickChip && stepQuickChip !== 'anomaly'){
 stepQuickChip = '';
 }
 }
-const chipCounts = computeStepQuickChipCounts(modelFilteredSteps,displaySettings);
 const effectiveQuickChip = onlyAnomalies
 ? 'anomaly'
 : filterToolbarEnabled
@@ -81053,6 +81117,7 @@ patchAttr(stepsFilterToolbarEl,'hidden',!showFilterToolbar);
 stepsExportMenu.refs.setHidden(showModels || steps.length === 0);
 syncHeaderRightVisibility();
 if(showFilterToolbar){
+const chipCounts = computeStepQuickChipCounts(modelFilteredSteps,displaySettings);
 const activeFilterOpts =[];
 for(const def of QUICK_CHIP_DEFS){
 const cnt = chipCounts[def.key]|| 0;

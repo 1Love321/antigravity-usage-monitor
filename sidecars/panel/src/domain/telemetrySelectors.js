@@ -81,6 +81,7 @@ export function resolveHostRouteMatch(telemetry, rawRouteId) {
  * @param {boolean} [includeSteps=false] 是否组装调用明细所需的步骤列表
  */
 const scopedStepProjectionMemo = new WeakMap();
+let lastMergedMultiAgentSteps = null;
 
 export function resolveScopedConversation(
   telemetry,
@@ -114,17 +115,36 @@ export function resolveScopedConversation(
           Array.isArray(active.recentSteps) ||
           nextAgents.some((ag) => Array.isArray(ag?.recentSteps));
         if (hasAnyRecentSteps) {
-          const combined = [];
+          const stepRefs = [];
           for (const ag of nextAgents) {
-            const steps = ag.isMain ? ag.recentSteps || active.recentSteps || [] : ag.recentSteps || [];
-            for (const step of steps) combined.push(step);
+            stepRefs.push(ag.isMain ? ag.recentSteps || active.recentSteps || null : ag.recentSteps || null);
           }
-          combined.sort(
-            (a, b) =>
-              (b.createdAtMs || 0) - (a.createdAtMs || 0) ||
-              (b.agentIndex || 0) - (a.agentIndex || 0) ||
-              (b.stepIndex || 0) - (a.stepIndex || 0)
-          );
+          let combined = null;
+          if (
+            lastMergedMultiAgentSteps &&
+            lastMergedMultiAgentSteps.refs.length === stepRefs.length &&
+            lastMergedMultiAgentSteps.refs.every((r, i) => r === stepRefs[i] && (r ? r.length : 0) === lastMergedMultiAgentSteps.lens[i])
+          ) {
+            combined = lastMergedMultiAgentSteps.combined;
+          } else {
+            combined = [];
+            for (let i = 0; i < stepRefs.length; i += 1) {
+              const steps = stepRefs[i];
+              if (!steps) continue;
+              for (let j = 0; j < steps.length; j += 1) combined.push(steps[j]);
+            }
+            combined.sort(
+              (a, b) =>
+                (b.createdAtMs || 0) - (a.createdAtMs || 0) ||
+                (b.agentIndex || 0) - (a.agentIndex || 0) ||
+                (b.stepIndex || 0) - (a.stepIndex || 0)
+            );
+            lastMergedMultiAgentSteps = {
+              refs: stepRefs,
+              lens: stepRefs.map((r) => (r ? r.length : 0)),
+              combined,
+            };
+          }
           nextAgg = { ...aggregated, recentSteps: combined };
         } else if (Array.isArray(active.sparklineSteps) && !Array.isArray(aggregated.sparklineSteps)) {
           nextAgg = { ...aggregated, sparklineSteps: active.sparklineSteps };

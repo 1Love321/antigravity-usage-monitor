@@ -62,7 +62,28 @@ export function isSlowTtftStep(st, settings = null) {
  * @param {object|null} [displaySettings]
  * @returns {{ anomaly: number, compaction: number, low_cache: number, slow_ttft: number }}
  */
+const chipCountsMemo = new WeakMap();
+let lastFilterMemo = null;
+
+function buildInspectorSettingsSig(displaySettings) {
+  if (!displaySettings || typeof displaySettings !== 'object') return '';
+  const rules = displaySettings.metricStageRules;
+  const rulesSig = rules ? JSON.stringify(rules) : '';
+  return [
+    displaySettings.modelDisplayMode || '',
+    displaySettings.showUpstreamModel ? 1 : 0,
+    rulesSig,
+  ].join('|');
+}
+
 export function computeStepQuickChipCounts(steps, displaySettings = null) {
+  const settingsSig = buildInspectorSettingsSig(displaySettings);
+  if (Array.isArray(steps)) {
+    const prev = chipCountsMemo.get(steps);
+    if (prev && prev.len === steps.length && prev.settingsSig === settingsSig) {
+      return prev.counts;
+    }
+  }
   let anomaly = 0;
   let compaction = 0;
   let lowCache = 0;
@@ -77,12 +98,16 @@ export function computeStepQuickChipCounts(steps, displaySettings = null) {
       if (isSlowTtftStep(st, displaySettings)) slowTtft += 1;
     }
   }
-  return {
+  const counts = {
     anomaly,
     compaction,
     low_cache: lowCache,
     slow_ttft: slowTtft,
   };
+  if (Array.isArray(steps)) {
+    chipCountsMemo.set(steps, { len: steps.length, settingsSig, counts });
+  }
+  return counts;
 }
 
 /**
@@ -107,6 +132,20 @@ export function filterStepsBySearchAndChip(
 
   if (!chip && !kind && rawTerms.length === 0) {
     return steps;
+  }
+
+  const normalizedQuery = rawTerms.join(' ');
+  const settingsSig = buildInspectorSettingsSig(displaySettings);
+  if (
+    lastFilterMemo &&
+    lastFilterMemo.steps === steps &&
+    lastFilterMemo.len === steps.length &&
+    lastFilterMemo.query === normalizedQuery &&
+    lastFilterMemo.chip === chip &&
+    lastFilterMemo.kind === kind &&
+    lastFilterMemo.settingsSig === settingsSig
+  ) {
+    return lastFilterMemo.out;
   }
 
   const out = [];
@@ -176,6 +215,15 @@ export function filterStepsBySearchAndChip(
 
     out.push(st);
   }
+  lastFilterMemo = {
+    steps,
+    len: steps.length,
+    query: normalizedQuery,
+    chip,
+    kind,
+    settingsSig,
+    out,
+  };
   return out;
 }
 

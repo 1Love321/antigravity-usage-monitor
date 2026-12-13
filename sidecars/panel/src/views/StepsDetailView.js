@@ -599,7 +599,6 @@ export const StepsDetailView = defineComponent({
           stepQuickChip = '';
         }
       }
-      const chipCounts = computeStepQuickChipCounts(modelFilteredSteps, displaySettings);
       const effectiveQuickChip = onlyAnomalies
         ? 'anomaly'
         : filterToolbarEnabled
@@ -610,6 +609,7 @@ export const StepsDetailView = defineComponent({
       stepsExportMenu.refs.setHidden(showModels || steps.length === 0);
       syncHeaderRightVisibility();
       if (showFilterToolbar) {
+        const chipCounts = computeStepQuickChipCounts(modelFilteredSteps, displaySettings);
         const activeFilterOpts = [];
         for (const def of QUICK_CHIP_DEFS) {
           const cnt = chipCounts[def.key] || 0;
