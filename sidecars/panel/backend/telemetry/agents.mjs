@@ -2,6 +2,7 @@
 
 import { LOCAL_ENDPOINT_ID } from '../../shared/window-bridge-protocol.mjs';
 import { derivePromptCacheModelGroupId } from '../../shared/settings-normalization.mjs';
+import { sameStableDynamicModelMap } from '../pricing/model-pricing.mjs';
 import { buildScopedModelBreakdown } from '../usage/calculation.mjs';
 import {
   enrichActiveConversationSteps,
@@ -136,7 +137,7 @@ function prepareAgentSteps(
       isDeepStrictEqual(previous.agentFields, agentFields) &&
       previous.catalogRevision === reuseInputs.catalogRevision &&
       previous.phaseEpoch === reuseInputs.phaseEpoch &&
-      isDeepStrictEqual(previous.dynamicModelMap, reuseInputs.dynamicModelMap) &&
+      sameStableDynamicModelMap(previous.dynamicModelMap, reuseInputs.dynamicModelMap) &&
       isDeepStrictEqual(previous.fallbackStaticContext || null, fallbackStaticContext || null) &&
       sameFallbackUpstreams(previous.fallbackUpstreams, facts.fallbackModelKeys, upstream)
     ) {
@@ -490,7 +491,7 @@ export function buildActiveConversationAssembly({
     cachedAssembly.subRawStepsList.every((s, idx) => s === subRawStepsList[idx]) &&
     cachedAssembly.catalogRevision === modelInputs.catalogRevision &&
     cachedAssembly.phaseEpoch === modelInputs.phaseEpoch &&
-    isDeepStrictEqual(cachedAssembly.dynamicModelMap, modelInputs.dynamicModelMap) &&
+    sameStableDynamicModelMap(cachedAssembly.dynamicModelMap, modelInputs.dynamicModelMap) &&
     sameFallbackUpstreams(
       cachedAssembly.fallbackUpstreams,
       combinedFallbackKeys,

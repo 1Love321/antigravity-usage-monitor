@@ -7,6 +7,7 @@
  */
 
 
+import { sameStableDynamicModelMap } from '../pricing/model-pricing.mjs';
 import {
   MAX_TREND_TIMESTAMP_MS,
   accumulateStepIntoBucket,
@@ -182,13 +183,14 @@ export function aggregateMultiWindowUsage({
     Boolean(isCustomWeeklyMode) === Boolean(snapshot.isCustomWeeklyMode) &&
     normalizedQuotaAccount === snapshot.normalizedQuotaAccount &&
     modelInputs.catalogRevision === snapshot.modelInputs.catalogRevision &&
+    Number(modelInputs.phaseEpoch || 0) === Number(snapshot.modelInputs.phaseEpoch || 0) &&
     (modelInputs.runtimeBillingMode || '') === (snapshot.modelInputs.runtimeBillingMode || '') &&
     (modelInputs.cliBillingMode || '') === (snapshot.modelInputs.cliBillingMode || '') &&
     (modelInputs.externalChannelBindingsSig || '') ===
       (snapshot.modelInputs.externalChannelBindingsSig || '') &&
     Boolean(modelInputs.hasOfficialSubscriptionBuckets !== false) ===
       Boolean(snapshot.modelInputs.hasOfficialSubscriptionBuckets !== false) &&
-    isDeepStrictEqual(modelInputs.dynamicModelMap, snapshot.modelInputs.dynamicModelMap) &&
+    sameStableDynamicModelMap(modelInputs.dynamicModelMap, snapshot.modelInputs.dynamicModelMap) &&
     sameUsageEntries(snapshot.entries, allEntriesToAggregate);
   const previous = sameSnapshot ? snapshot.ranges.get(selectedRangeCacheKey) : null;
   if (previous) {
