@@ -773,6 +773,9 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     showStepFilterToolbar: false,
     modelDisplayMode: 'short',
     showUpstreamModel: false,
+    modelHideVendorPrefix: false,
+    modelPlaceholderCodeMode: 'off',
+    modelHideEffortSuffix: false,
     weeklyLimitMode: 'official',
     weeklyTokenBudget: 150000000,
     weeklyCostBudget: 100,
@@ -2598,20 +2601,37 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.ok(otherSelects[1].classList.contains('proxy-protocol-select'));
     assert.equal(otherPane.querySelector('.settings-proxy-panel').hasAttribute('hidden'), false);
 
-    // Toggle stepModelSelect: short -> upstream -> upstream_compact
-    assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('精简代号'));
+    // Toggle stepModelSelect: label -> upstream -> label, plus orthogonal model display switches
+    assert.equal(otherPane.querySelector('.model-display-preview'), null, 'ModelDisplayCard omits redundant preview strip');
+    assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('官方名称'));
     modelFormatSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.equal(modelFormatSelectEl.querySelectorAll('.select-option').length, 2, 'ModelDisplayCard offers 2 orthogonal base styles (label / upstream)');
     modelFormatSelectEl.querySelectorAll('.select-option')[1].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(mockSettings.modelDisplayMode, 'upstream');
     assert.equal(mockSettings.showUpstreamModel, true);
     assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('原始模型 ID'));
     modelFormatSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    modelFormatSelectEl.querySelectorAll('.select-option')[2].dispatchEvent({ type: 'click', stopPropagation() {} });
+    modelFormatSelectEl.querySelectorAll('.select-option')[0].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
-    assert.equal(mockSettings.modelDisplayMode, 'upstream_compact');
-    assert.equal(mockSettings.showUpstreamModel, true);
-    assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('去前缀原始 ID'));
+    assert.equal(mockSettings.modelDisplayMode, 'label');
+    assert.equal(mockSettings.showUpstreamModel, false);
+    assert.ok(modelFormatSelectEl.querySelector('.select-label').textContent.includes('官方名称'));
+
+    const modelOptionRows = otherPane.querySelectorAll('.model-display-option-row');
+    assert.equal(modelOptionRows.length, 3, 'ModelDisplayCard renders code / prefix / effort controls');
+    const codeAppendBtn = modelOptionRows[0].querySelectorAll('.seg-btn')[1];
+    const hidePrefixOnBtn = modelOptionRows[1].querySelectorAll('.seg-btn')[0];
+    const hideEffortOnBtn = modelOptionRows[2].querySelectorAll('.seg-btn')[0];
+    codeAppendBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(mockSettings.modelPlaceholderCodeMode, 'append');
+    hidePrefixOnBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(mockSettings.modelHideVendorPrefix, true);
+    hideEffortOnBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(mockSettings.modelHideEffortSuffix, true);
 
     const [contextModel, contextWindow] = otherSelects.slice(6);
     const selectOption = (select, index) => {
@@ -2703,10 +2723,13 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     // Two-step confirm for Reset All Settings: 1st click arms confirm, 2nd click resets all settings
     resetAllBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
     assert.equal(resetAllBtn.classList.contains('btn-danger-confirm'), true, '1st click arms confirmation state');
-    assert.equal(mockSettings.modelDisplayMode, 'upstream_compact', 'Not yet reset on 1st click');
+    assert.equal(mockSettings.modelDisplayMode, 'label', 'Not yet reset on 1st click');
     resetAllBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 260));
     assert.equal(mockSettings.modelDisplayMode, 'short', '2nd click resets modelDisplayMode to default');
+    assert.equal(mockSettings.modelHideVendorPrefix, false, 'Reset restores modelHideVendorPrefix to false');
+    assert.equal(mockSettings.modelPlaceholderCodeMode, 'off', 'Reset restores modelPlaceholderCodeMode to off');
+    assert.equal(mockSettings.modelHideEffortSuffix, false, 'Reset restores modelHideEffortSuffix to false');
     assert.equal(mockSettings.developerModeEnabled, false, 'Reset restores developerModeEnabled to false');
     assert.equal(mockSettings.riskyFeaturesEnabled, false, 'Reset restores riskyFeaturesEnabled to false');
     assert.equal(mockSettings.contextWindowRiskAccepted, false, 'Reset restores contextWindowRiskAccepted to false');
@@ -2964,13 +2987,13 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     lineSegBtns[4].dispatchEvent({ type: 'click', stopPropagation() {} }); // 费用
     assert.match(lineCard.querySelector('.cons-badge').textContent, /^累计 \$0\.046$/);
 
-    // Verify ModelFitChart defaults to current calling model ('gemini-4-hydrogen') on view entry
+    // Verify ModelFitChart defaults to current calling model ('Gemini 4 Hydrogen') on view entry
     const fitModelSelectEl = fitCard.querySelector('.sstep-fit-model-select');
     assert.equal(fitModelSelectEl.hasAttribute('hidden'), false, 'Fit model dropdown visible when >1 model');
     assert.equal(fitModelSelectEl.classList.contains('is-multi'), true);
     assert.equal(
       fitModelSelectEl.querySelector('.select-label').textContent,
-      'gemini-4-hydrogen',
+      'Gemini 4 Hydrogen',
       'Fit chart defaults to active calling model upon entering 总汇总'
     );
     const fitSegBtns = fitCard.querySelectorAll('.seg-btn');
@@ -2983,7 +3006,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     let smodelCards = modelsAnalyticsPane.querySelectorAll('.smodel-card');
     assert.equal(smodelCards.length, 2, 'Two minimalist model summary cards rendered');
     assert.equal(smodelCards[0].classList.contains('is-fit-active'), true);
-    assert.equal(smodelCards[0].querySelector('.smodel-name').textContent, 'gemini-4-hydrogen');
+    assert.equal(smodelCards[0].querySelector('.smodel-name').textContent, 'Gemini 4 Hydrogen');
     assert.match(smodelCards[0].querySelector('.cons-share-pill').textContent, /%/);
     assert.match(smodelCards[0].querySelector('.smodel-perf').textContent, /均速 92\.3 tok\/s · 首字 5\.6s · 缓存 93\.3%/);
     assert.match(
@@ -3002,7 +3025,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(smodelCards.length, 3, 'Subagent model card added in aggregated scope');
     assert.equal(
       fitModelSelectEl.querySelector('.select-label').textContent,
-      'gemini-4-hydrogen',
+      'Gemini 4 Hydrogen',
       'Fit chart model remains pinned and does NOT jump when activeModelShort switches to subagent model during polling'
     );
 
@@ -3038,9 +3061,9 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     lineModelSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
     assert.equal(lineModelSelectEl.querySelector('.select-label').textContent, '全部模型');
 
-    // Clicking another model card ('claude-opus-4.6') updates fit target; multi-checking a second model draws 2 independent colored fit curves!
+    // Clicking another model card ('Claude Opus 4.6') updates fit target; multi-checking a second model draws 2 independent colored fit curves!
     smodelCards[1].onclick();
-    assert.equal(fitModelSelectEl.querySelector('.select-label').textContent, 'claude-opus-4.6');
+    assert.equal(fitModelSelectEl.querySelector('.select-label').textContent, 'Claude Opus 4.6');
     assert.equal(smodelCards[1].classList.contains('is-fit-active'), true);
 
     fitModelSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
@@ -3137,7 +3160,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     await new Promise((r) => setTimeout(r, 20));
     smodelCards = modelsAnalyticsPane.querySelectorAll('.smodel-card');
     assert.equal(smodelCards.length, 1, 'Scoped to subagent #1 model only');
-    assert.equal(smodelCards[0].querySelector('.smodel-name').textContent, 'gemini-3-flash');
+    assert.equal(smodelCards[0].querySelector('.smodel-name').textContent, 'Gemini 3 Flash');
     assert.match(fitCard.querySelector('.cons-badge').textContent, /^1步 · 均 145 tok\/s$/);
     assert.equal(
       lineModelSelectEl.hasAttribute('hidden'),

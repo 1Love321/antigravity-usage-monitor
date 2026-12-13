@@ -9,7 +9,19 @@ import {
 } from '../backend/metrics/measurement.mjs';
 import { formatLiveActivityLabel } from '../src/domain/agentPresentation.js';
 import { formatUsd } from '../src/core/formatters.js';
-import { mergeModelsByDisplayName, resolveModelDisplayInfo } from '../src/domain/modelPresentation.js';
+import {
+  getCanonicalModelColorSeed,
+  mergeModelsByDisplayName,
+  resolveModelDisplayInfo,
+} from '../src/domain/modelPresentation.js';
+import {
+  buildExportableSettingsJson,
+  parseImportedSettingsJson,
+} from '../src/core/settingsBackup.js';
+import {
+  buildModelDisplaySettingsSig,
+  resolveEffectiveModelDisplaySettings,
+} from '../shared/settings-normalization.mjs';
 import { buildStepsMarkdownReport } from '../src/reports/stepsReport.js';
 import { i18nStore, setI18nLanguage } from '../src/i18n/index.js';
 import { backendHarness } from './backend-harness.mjs';
@@ -427,11 +439,12 @@ test('future uncatalogued Orchestrator variants never fall back to Carbon identi
   assert.notEqual(s1.modelShort, 'orch-carbon');
   assert.notEqual(s2.modelShort, 'orch-carbon');
 
-  // Frontend dynamically renders orchestrator-<variant> without silently falling back to orchestrator-carbon
-  assert.equal(resolveModelDisplayInfo(s1, { modelDisplayMode: 'short' }).text, 'orchestrator-xenon');
+  // Frontend dynamically renders official label or compact/full upstream without falling back to Carbon
+  assert.equal(resolveModelDisplayInfo(s1, { modelDisplayMode: 'label' }).text, 'Orchestrator (Xenon)');
   assert.equal(resolveModelDisplayInfo(s1, { modelDisplayMode: 'upstream_compact' }).text, 'orchestrator-xenon');
   assert.equal(resolveModelDisplayInfo(s1, { modelDisplayMode: 'upstream' }).text, 'gemini-pro-orchestrator-xenon');
-  assert.equal(resolveModelDisplayInfo(s2, { modelDisplayMode: 'short' }).text, 'orchestrator-helium');
+  assert.equal(resolveModelDisplayInfo(s2, { modelDisplayMode: 'label' }).text, 'Orchestrator (Helium)');
+  assert.equal(resolveModelDisplayInfo(s2, { modelDisplayMode: 'upstream', modelHideVendorPrefix: true }).text, 'orchestrator-helium');
   assert.equal(resolveModelDisplayInfo(s2, { modelDisplayMode: 'upstream' }).text, 'gemini-pro-orchestrator (helium)');
 
   // Direct non-Orchestrator Carbon/Argon/Neon models remain unaffected
@@ -440,14 +453,14 @@ test('future uncatalogued Orchestrator variants never fall back to Carbon identi
       { modelKey: 'MODEL_PLACEHOLDER_M429', modelShort: 'carbon-4-high', modelLabel: 'Gemini 4 Carbon (High)', modelUpstream: 'gemini-4-carbon-high' },
       { showUpstreamModel: false }
     ).text,
-    'carbon-4-high'
+    'Gemini 4 Carbon (High)'
   );
   assert.equal(
     resolveModelDisplayInfo(
       { modelKey: 'MODEL_PLACEHOLDER_M535', modelShort: 'neon-4-xhigh', modelLabel: 'Gemini 4 Neon (XHigh)', modelUpstream: 'gemini-4-neon-xhigh' },
       { showUpstreamModel: false }
     ).text,
-    'neon-4-xhigh'
+    'Gemini 4 Neon (XHigh)'
   );
 });
 
@@ -546,11 +559,12 @@ test('Orchestrator (Opus 5.5) resolves Claude family, Opus 5.5 pricing, distinct
   assert.equal(quotaPoolsMap.get('Gemini').models.includes('Orchestrator (Opus 5.5)'), false);
 
   // Frontend Orchestrator display follows modelDisplayMode cleanly and stays separate from standalone Opus 5.5
-  assert.equal(resolveModelDisplayInfo(s1, { modelDisplayMode: 'short' }).text, 'orchestrator-opus-5.5');
+  assert.equal(resolveModelDisplayInfo(s1, { modelDisplayMode: 'label' }).text, 'Orchestrator (Opus 5.5)');
+  assert.equal(resolveModelDisplayInfo(s1, { modelDisplayMode: 'upstream', modelHideVendorPrefix: true }).text, 'orchestrator-opus-5.5');
   assert.equal(resolveModelDisplayInfo(s1, { modelDisplayMode: 'upstream' }).text, 'claude-opus-5-5');
-  assert.equal(resolveModelDisplayInfo(s2, { modelDisplayMode: 'short' }).text, 'orchestrator-opus-5.5');
+  assert.equal(resolveModelDisplayInfo(s2, { modelDisplayMode: 'upstream', modelHideVendorPrefix: true }).text, 'orchestrator-opus-5.5');
   assert.equal(resolveModelDisplayInfo(s2, { modelDisplayMode: 'upstream' }).text, 'claude-opus-5-5-orchestrator (opus-5.5)');
-  assert.equal(resolveModelDisplayInfo(s3, { modelDisplayMode: 'short' }).text, 'orchestrator-opus-5.5');
+  assert.equal(resolveModelDisplayInfo(s3, { modelDisplayMode: 'upstream', modelHideVendorPrefix: true }).text, 'orchestrator-opus-5.5');
   assert.equal(resolveModelDisplayInfo(s3, { modelDisplayMode: 'upstream' }).text, 'claude-orchestrator (opus-5.5)');
   assert.equal(
     resolveModelDisplayInfo(
@@ -562,11 +576,13 @@ test('Orchestrator (Opus 5.5) resolves Claude family, Opus 5.5 pricing, distinct
   );
   const mergedCompact = mergeModelsByDisplayName(
     p.modelBreakdown,
-    { modelDisplayMode: 'short' },
-    { preferLabelInShort: true }
+    { modelDisplayMode: 'upstream', modelHideVendorPrefix: true }
   );
   assert.ok(mergedCompact.some((m) => m.displayText === 'orchestrator-opus-5.5'));
-  assert.ok(mergedCompact.some((m) => m.displayText === 'Claude Opus 5.5'));
+  assert.ok(mergedCompact.some((m) => m.displayText === 'opus-5-5'));
+  const mergedLabel = mergeModelsByDisplayName(p.modelBreakdown, { modelDisplayMode: 'label' });
+  assert.ok(mergedLabel.some((m) => m.displayText === 'Orchestrator (Opus 5.5)'));
+  assert.ok(mergedLabel.some((m) => m.displayText === 'Claude Opus 5.5'));
 });
 
 test('Orchestrator executionModel supports Neon and Claude workers without hijacking them into Hydrogen', async () => {
@@ -662,7 +678,8 @@ test('Orchestrator executionModel supports Neon and Claude workers without hijac
   assert.equal(s2.modelUpstream, 'gemini-neon-worker-agy (neon-4)');
   assert.equal(s2.family, 'Gemini');
   assert.equal(s2.costUsd, 0.0193);
-  assert.equal(resolveModelDisplayInfo(s2, { modelDisplayMode: 'short' }).text, 'worker-agy-neon');
+  assert.equal(resolveModelDisplayInfo(s2, { modelDisplayMode: 'label' }).text, 'Orchestrator Worker (Neon)');
+  assert.equal(resolveModelDisplayInfo(s2, { modelDisplayMode: 'upstream', modelHideVendorPrefix: true }).text, 'worker-agy-neon');
   assert.equal(resolveModelDisplayInfo(s2, { modelDisplayMode: 'upstream' }).text, 'gemini-neon-worker-agy (neon-4)');
 
   // Direct M535 Neon execution step with leaked planner name clears leaked label and resolves as Gemini 4 Neon (XHigh)
@@ -675,13 +692,15 @@ test('Orchestrator executionModel supports Neon and Claude workers without hijac
   assert.equal(s4.modelLabel, 'Orchestrator Worker (Sonnet 5.5)');
   assert.equal(s4.family, 'Claude');
   assert.equal(s4.costUsd, 0.0129);
-  assert.equal(resolveModelDisplayInfo(s4, { modelDisplayMode: 'short' }).text, 'worker-agy-sonnet-5.5');
+  assert.equal(resolveModelDisplayInfo(s4, { modelDisplayMode: 'label' }).text, 'Orchestrator Worker (Sonnet 5.5)');
+  assert.equal(resolveModelDisplayInfo(s4, { modelDisplayMode: 'upstream', modelHideVendorPrefix: true }).text, 'worker-agy-sonnet-5.5');
   assert.equal(resolveModelDisplayInfo(s4, { modelDisplayMode: 'upstream' }).text, 'claude-sonnet-5-5');
 
   // Unknown future worker remains unpriced and renders worker-agy-krypton instead of worker-agy-hydrogen
   assert.equal(s5.modelLabel, 'Orchestrator Worker (Krypton)');
   assert.equal(s5.costUsd, null);
-  assert.equal(resolveModelDisplayInfo(s5, { modelDisplayMode: 'short' }).text, 'worker-agy-krypton');
+  assert.equal(resolveModelDisplayInfo(s5, { modelDisplayMode: 'label' }).text, 'Orchestrator Worker (Krypton)');
+  assert.equal(resolveModelDisplayInfo(s5, { modelDisplayMode: 'upstream', modelHideVendorPrefix: true }).text, 'worker-agy-krypton');
   assert.equal(resolveModelDisplayInfo(s5, { modelDisplayMode: 'upstream' }).text, 'mystery-worker-agy (krypton)');
 });
 
@@ -858,32 +877,39 @@ test('Orchestrator series display follows modelDisplayMode cleanly and legacy or
   const prevLang = i18nStore.getState().language;
   setI18nLanguage('zh-CN');
   try {
-    for (const compactMode of ['short', 'upstream_compact']) {
+    for (const compactSettings of [
+      { modelDisplayMode: 'upstream_compact' },
+      { modelDisplayMode: 'upstream', modelHideVendorPrefix: true },
+    ]) {
       assert.equal(
-        resolveModelDisplayInfo(orchCarbon, { modelDisplayMode: compactMode }).text,
+        resolveModelDisplayInfo(orchCarbon, compactSettings).text,
         'orchestrator-carbon'
       );
       assert.equal(
-        resolveModelDisplayInfo(orchArgon, { modelDisplayMode: compactMode }).text,
+        resolveModelDisplayInfo(orchArgon, compactSettings).text,
         'orchestrator-argon'
       );
       assert.equal(
-        resolveModelDisplayInfo(orchNeon, { modelDisplayMode: compactMode }).text,
+        resolveModelDisplayInfo(orchNeon, compactSettings).text,
         'orchestrator-neon'
       );
       assert.equal(
-        resolveModelDisplayInfo(orchNeonCompaction, { modelDisplayMode: compactMode }).text,
+        resolveModelDisplayInfo(orchNeonCompaction, compactSettings).text,
         'orchestrator-neon·压缩'
       );
       assert.equal(
-        resolveModelDisplayInfo(orchWorkerCompaction, { modelDisplayMode: compactMode }).text,
+        resolveModelDisplayInfo(orchWorkerCompaction, compactSettings).text,
         'worker-agy-hydrogen·压缩'
       );
       assert.equal(
-        resolveModelDisplayInfo(orchCarbon, { modelDisplayMode: compactMode }).title,
+        resolveModelDisplayInfo(orchCarbon, compactSettings).title,
         'gemini-pro-orchestrator (carbon-4)'
       );
     }
+
+    assert.equal(resolveModelDisplayInfo(orchCarbon, { modelDisplayMode: 'label' }).text, 'Orchestrator (Carbon)');
+    assert.equal(resolveModelDisplayInfo(orchNeonCompaction, { modelDisplayMode: 'label' }).text, 'Orchestrator (Neon)·压缩');
+    assert.equal(resolveModelDisplayInfo(orchWorkerCompaction, { modelDisplayMode: 'label' }).text, 'Orchestrator Worker (Hydrogen)·压缩');
 
     for (const fullSettings of [{ modelDisplayMode: 'upstream' }, { showUpstreamModel: true }, true]) {
       assert.equal(
@@ -913,8 +939,8 @@ test('Orchestrator series display follows modelDisplayMode cleanly and legacy or
 
   // Non-Orchestrator direct Hydrogen continues to follow modelDisplayMode cleanly
   assert.equal(
-    resolveModelDisplayInfo(directHydrogen, { modelDisplayMode: 'short' }).text,
-    'hydrogen-4-xhigh'
+    resolveModelDisplayInfo(directHydrogen, { modelDisplayMode: 'label' }).text,
+    'Gemini 4 Hydrogen (XHigh)'
   );
   assert.equal(
     resolveModelDisplayInfo(directHydrogen, { modelDisplayMode: 'upstream_compact' }).text,
@@ -925,8 +951,9 @@ test('Orchestrator series display follows modelDisplayMode cleanly and legacy or
     'gemini-4-hydrogen-xhigh'
   );
   assert.equal(
-    resolveModelDisplayInfo(directHydrogen, { modelDisplayMode: 'short' }, { preferLabelInShort: true }).text,
-    'Gemini 4 Hydrogen (XHigh)'
+    resolveModelDisplayInfo(directHydrogen, { modelDisplayMode: 'short' }).text,
+    'Gemini 4 Hydrogen (XHigh)',
+    'Legacy short mode cleanly maps to official label'
   );
 });
 
@@ -1652,4 +1679,307 @@ test('image-generator subagent surfaces generate_image step, isolates text TPS/T
   assert.equal(imgBreakdown.calls, 1);
   assert.equal(imgBreakdown.outputTokens, 1120);
   assert.equal(imgBreakdown.unpricedCalls, 0);
+});
+
+test('orthogonal model display options (short/label/upstream + hideVendorPrefix + placeholderCodeMode + hideEffortSuffix) preserve merge stability, color seeds, backup round-trip, and backend modelKeys', async () => {
+  const prevLang = i18nStore.getState().language;
+  setI18nLanguage('zh-CN');
+  try {
+    // 1. Effective normalization & legacy upstream_compact compatibility
+    const legacyEff = resolveEffectiveModelDisplaySettings({ modelDisplayMode: 'upstream_compact' });
+    assert.equal(legacyEff.baseMode, 'upstream');
+    assert.equal(legacyEff.modelHideVendorPrefix, true);
+    assert.equal(legacyEff.modelPlaceholderCodeMode, 'off');
+    assert.equal(legacyEff.modelHideEffortSuffix, false);
+    assert.equal(
+      buildModelDisplaySettingsSig({ modelDisplayMode: 'upstream_compact' }),
+      buildModelDisplaySettingsSig({ modelDisplayMode: 'upstream', modelHideVendorPrefix: true })
+    );
+
+    const carbonHigh = {
+      modelKey: 'MODEL_PLACEHOLDER_M429',
+      modelShort: 'carbon-4-high',
+      modelLabel: 'Gemini 4 Carbon (High)',
+      modelUpstream: 'gemini-4-carbon-high',
+    };
+    const carbonCompaction = { ...carbonHigh, isCompactionStep: true };
+    const orchCarbon = {
+      modelKey: 'MODEL_PLACEHOLDER_M667',
+      modelShort: 'orchestrator-carbon',
+      modelLabel: 'Orchestrator (Carbon)',
+      modelUpstream: 'gemini-pro-orchestrator',
+    };
+    const directGpt = {
+      modelKey: 'gpt-6.3-astra',
+      modelShort: 'gpt-6.3-astra',
+      modelLabel: 'GPT-6.3 Astra',
+      modelUpstream: 'gpt-6.3-astra',
+    };
+    const unknownPh = {
+      modelKey: 'MODEL_PLACEHOLDER_M999',
+      modelShort: 'MODEL_PLACEHOLDER_M999',
+      modelLabel: 'MODEL_PLACEHOLDER_M999',
+      modelUpstream: 'MODEL_PLACEHOLDER_M999',
+    };
+
+    // 2. Main style modes + vendor prefix + effort stripping
+    assert.equal(resolveModelDisplayInfo(carbonHigh, { modelDisplayMode: 'label' }).text, 'Gemini 4 Carbon (High)');
+    assert.equal(
+      resolveModelDisplayInfo(carbonHigh, { modelDisplayMode: 'label', modelHideVendorPrefix: true }).text,
+      '4 Carbon (High)'
+    );
+    assert.equal(
+      resolveModelDisplayInfo(carbonHigh, {
+        modelDisplayMode: 'label',
+        modelHideVendorPrefix: true,
+        modelHideEffortSuffix: true,
+      }).text,
+      '4 Carbon'
+    );
+    assert.equal(
+      resolveModelDisplayInfo(carbonHigh, {
+        modelDisplayMode: 'short',
+        modelHideEffortSuffix: true,
+      }).text,
+      'Gemini 4 Carbon'
+    );
+    assert.equal(
+      resolveModelDisplayInfo(carbonHigh, {
+        modelDisplayMode: 'upstream',
+        modelHideVendorPrefix: true,
+        modelHideEffortSuffix: true,
+      }).text,
+      '4-carbon'
+    );
+    assert.equal(
+      resolveModelDisplayInfo(directGpt, { modelDisplayMode: 'label', modelHideVendorPrefix: true }).text,
+      '6.3 Astra'
+    );
+    assert.equal(
+      resolveModelDisplayInfo(orchCarbon, { modelDisplayMode: 'label', modelHideEffortSuffix: true }).text,
+      'Orchestrator (Carbon)',
+      'Effort stripping must not touch Orchestrator underlying model parentheses'
+    );
+
+    // Tiered routing / gray-test variant suffixes must be preserved while stripping trailing effort tiers
+    assert.equal(
+      resolveModelDisplayInfo(
+        {
+          modelKey: 'MODEL_PLACEHOLDER_M525',
+          modelShort: 'hydrogen-4-high',
+          modelLabel: 'Gemini 4 Hydrogen (High)',
+          modelUpstream: 'gemini-4-hydrogen-tiered-high',
+        },
+        {
+          modelDisplayMode: 'upstream',
+          modelHideVendorPrefix: true,
+          modelHideEffortSuffix: true,
+        }
+      ).text,
+      '4-hydrogen-tiered',
+      'Effort stripping strips -high while preserving -tiered routing variant'
+    );
+    assert.equal(
+      resolveModelDisplayInfo(
+        {
+          modelKey: 'MODEL_PLACEHOLDER_M322',
+          modelShort: 'flash-3.8',
+          modelLabel: 'Gemini 3.8 Flash (Tiered)',
+          modelUpstream: 'gemini-3.8-flash-tiered',
+        },
+        {
+          modelDisplayMode: 'label',
+          modelHideEffortSuffix: true,
+        }
+      ).text,
+      'Gemini 3.8 Flash (Tiered)',
+      'Effort stripping preserves (Tiered) variant marker'
+    );
+    assert.equal(
+      resolveModelDisplayInfo(
+        {
+          modelKey: 'MODEL_PLACEHOLDER_M406',
+          modelShort: 'opus-5.5-max',
+          modelLabel: 'Claude Opus 5.5 (Max)',
+          modelUpstream: 'claude-opus-5-5-max',
+        },
+        {
+          modelDisplayMode: 'upstream',
+          modelHideVendorPrefix: true,
+          modelHideEffortSuffix: true,
+        }
+      ).text,
+      'opus-5-5',
+      'Effort stripping strips trailing -max slug tier'
+    );
+
+    // 3. Placeholder code modes (off / append / only) + compaction suffix + hover title enrichment
+    const appendedCarbon = resolveModelDisplayInfo(carbonHigh, {
+      modelDisplayMode: 'label',
+      modelPlaceholderCodeMode: 'append',
+    });
+    assert.equal(appendedCarbon.text, 'Gemini 4 Carbon (High) [M429]');
+    assert.equal(appendedCarbon.coreText, 'Gemini 4 Carbon (High)');
+    assert.equal(appendedCarbon.title, 'Gemini 4 Carbon (High) · MODEL_PLACEHOLDER_M429');
+
+    const onlyCarbon = resolveModelDisplayInfo(carbonCompaction, {
+      modelDisplayMode: 'label',
+      modelPlaceholderCodeMode: 'only',
+    });
+    assert.equal(onlyCarbon.baseText, 'M429');
+    assert.equal(onlyCarbon.text, 'M429·压缩');
+    assert.ok(onlyCarbon.title.includes('MODEL_PLACEHOLDER_M429'));
+
+    const appendedOrch = resolveModelDisplayInfo(orchCarbon, {
+      modelDisplayMode: 'upstream',
+      modelHideVendorPrefix: true,
+      modelPlaceholderCodeMode: 'append',
+    });
+    assert.equal(appendedOrch.text, 'orchestrator-carbon [M667]');
+    assert.equal(appendedOrch.title, 'gemini-pro-orchestrator (carbon-4) · MODEL_PLACEHOLDER_M667');
+
+    // Non-placeholder model never appends empty brackets and falls back cleanly in 'only' mode
+    assert.equal(
+      resolveModelDisplayInfo(directGpt, { modelDisplayMode: 'upstream', modelPlaceholderCodeMode: 'append' }).text,
+      'gpt-6.3-astra'
+    );
+    assert.equal(
+      resolveModelDisplayInfo(directGpt, { modelDisplayMode: 'upstream', modelPlaceholderCodeMode: 'only' }).text,
+      'gpt-6.3-astra'
+    );
+
+    // Unknown placeholder never duplicates [M999] in append mode, but shortens to M999 in only mode
+    assert.equal(
+      resolveModelDisplayInfo(unknownPh, { modelDisplayMode: 'label', modelPlaceholderCodeMode: 'append' }).text,
+      'MODEL_PLACEHOLDER_M999'
+    );
+    assert.equal(
+      resolveModelDisplayInfo(unknownPh, { modelDisplayMode: 'label', modelPlaceholderCodeMode: 'only' }).text,
+      'M999'
+    );
+
+    // 4. Aggregated merge stability & color seed invariance when placeholder codes are enabled
+    const breakdownBuckets = [
+      {
+        label: 'Gemini 4 Carbon',
+        shortName: 'carbon-4-high',
+        upstreamName: 'gemini-4-carbon-high',
+        modelKey: 'MODEL_PLACEHOLDER_M429',
+        modelKeys: ['MODEL_PLACEHOLDER_M429'],
+        calls: 4,
+        inputTokens: 4000,
+        cacheReadTokens: 16000,
+        outputTokens: 1000,
+        totalTokens: 21000,
+        costUsd: 0.08,
+      },
+      {
+        label: 'Gemini 4 Carbon',
+        shortName: 'carbon-4-low',
+        upstreamName: 'gemini-4-carbon-low',
+        modelKey: 'MODEL_PLACEHOLDER_M438',
+        modelKeys: ['MODEL_PLACEHOLDER_M438'],
+        calls: 2,
+        inputTokens: 2000,
+        cacheReadTokens: 8000,
+        outputTokens: 500,
+        totalTokens: 10500,
+        costUsd: 0.04,
+      },
+    ];
+    const mergedOff = mergeModelsByDisplayName(
+      breakdownBuckets,
+      { modelDisplayMode: 'upstream', modelHideVendorPrefix: true, modelHideEffortSuffix: true, modelPlaceholderCodeMode: 'off' }
+    );
+    const mergedAppend = mergeModelsByDisplayName(
+      breakdownBuckets,
+      { modelDisplayMode: 'upstream', modelHideVendorPrefix: true, modelHideEffortSuffix: true, modelPlaceholderCodeMode: 'append' }
+    );
+    const mergedOnly = mergeModelsByDisplayName(
+      breakdownBuckets,
+      { modelDisplayMode: 'upstream', modelHideVendorPrefix: true, modelHideEffortSuffix: true, modelPlaceholderCodeMode: 'only' }
+    );
+    assert.equal(mergedOff.length, 1);
+    assert.equal(mergedAppend.length, 1, 'Enabling placeholder codes must not split merged model rows');
+    assert.equal(mergedOnly.length, 1, 'Code-only mode preserves core model grouping');
+    assert.equal(mergedAppend[0].displayText, '4-carbon [M429 +1]');
+    assert.equal(mergedOnly[0].displayText, 'M429 +1');
+    assert.ok(mergedAppend[0].displayTitle.includes('MODEL_PLACEHOLDER_M429'));
+    assert.ok(mergedAppend[0].displayTitle.includes('MODEL_PLACEHOLDER_M438'));
+    assert.equal(
+      getCanonicalModelColorSeed(mergedAppend[0]),
+      getCanonicalModelColorSeed(mergedOff[0]),
+      'Color seed stays invariant across placeholder code display modes'
+    );
+    assert.equal(
+      getCanonicalModelColorSeed(mergedOnly[0]),
+      getCanonicalModelColorSeed(mergedOff[0]),
+      'Color seed stays invariant in code-only mode'
+    );
+
+    // 5. Backend payload emits modelKey / modelKeys on modelBreakdown & activeModelKey on activeConversation
+    const p = await payload([
+      step(1, 'MODEL_PLACEHOLDER_M429'),
+      step(2, 'MODEL_PLACEHOLDER_M438'),
+    ]);
+    assert.equal(p.activeConversation.activeModelKey, 'MODEL_PLACEHOLDER_M438');
+    const carbonRow = p.modelBreakdown.find((m) => m.label === 'Gemini 4 Carbon');
+    assert.ok(carbonRow, 'Backend groups Carbon effort tiers under Gemini 4 Carbon');
+    assert.deepEqual(new Set(carbonRow.modelKeys), new Set(['MODEL_PLACEHOLDER_M429', 'MODEL_PLACEHOLDER_M438']));
+
+    // 6. Settings API & backup export/import round-trip + telemetryReconcile change detection
+    const h = backendHarness();
+    const res = h.executeSettingsAction({
+      modelDisplayMode: 'label',
+      modelHideVendorPrefix: true,
+      modelPlaceholderCodeMode: 'append',
+      modelHideEffortSuffix: true,
+    });
+    assert.equal(res.updated.modelDisplayMode, 'label');
+    assert.equal(res.updated.showUpstreamModel, false);
+    assert.equal(res.updated.modelHideVendorPrefix, true);
+    assert.equal(res.updated.modelPlaceholderCodeMode, 'append');
+    assert.equal(res.updated.modelHideEffortSuffix, true);
+
+    // Turning off hideVendorPrefix while on legacy upstream_compact cleanly normalizes to upstream
+    h.executeSettingsAction({ modelDisplayMode: 'upstream_compact' });
+    const uncompact = h.executeSettingsAction({ modelHideVendorPrefix: false });
+    assert.equal(uncompact.updated.modelDisplayMode, 'upstream');
+    assert.equal(uncompact.updated.modelHideVendorPrefix, false);
+
+    const exported = buildExportableSettingsJson(res.updated);
+    const reimported = parseImportedSettingsJson(exported);
+    assert.equal(reimported.ok, true);
+    assert.equal(reimported.patch.modelDisplayMode, 'label');
+    assert.equal(reimported.patch.modelHideVendorPrefix, true);
+    assert.equal(reimported.patch.modelPlaceholderCodeMode, 'append');
+    assert.equal(reimported.patch.modelHideEffortSuffix, true);
+
+    assert.equal(
+      isEquivalentTelemetry(
+        { settings: { modelDisplayMode: 'label', modelPlaceholderCodeMode: 'off' } },
+        { settings: { modelDisplayMode: 'label', modelPlaceholderCodeMode: 'append' } }
+      ),
+      false,
+      'telemetryReconcile detects modelPlaceholderCodeMode changes'
+    );
+    assert.equal(
+      isEquivalentTelemetry(
+        { activeConversation: { activeModelKey: 'MODEL_PLACEHOLDER_M429' } },
+        { activeConversation: { activeModelKey: 'MODEL_PLACEHOLDER_M427' } }
+      ),
+      false,
+      'telemetryReconcile detects activeModelKey changes'
+    );
+    assert.equal(
+      isEquivalentTelemetry(
+        { modelBreakdown: [{ label: 'Gemini 4 Carbon', modelKey: 'MODEL_PLACEHOLDER_M429', modelKeys: ['MODEL_PLACEHOLDER_M429'] }] },
+        { modelBreakdown: [{ label: 'Gemini 4 Carbon', modelKey: 'MODEL_PLACEHOLDER_M429', modelKeys: ['MODEL_PLACEHOLDER_M429', 'MODEL_PLACEHOLDER_M438'] }] }
+      ),
+      false,
+      'telemetryReconcile detects modelKeys changes in modelBreakdown'
+    );
+  } finally {
+    setI18nLanguage(prevLang);
+  }
 });

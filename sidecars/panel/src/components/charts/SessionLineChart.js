@@ -6,6 +6,7 @@ import { h, patchAttr, patchClasses, patchStyleVar, patchText } from '../../core
 import { formatMetric, formatSpeedMetric, formatTokens, formatUsd } from '../../core/formatters.js';
 import { formatStepAnomalyInlineSummary, speedReasonText } from '../../domain/stepDiagnostics.js';
 import { resolveModelDisplayInfo } from '../../domain/modelPresentation.js';
+import { buildModelDisplaySettingsSig } from '../../../shared/settings-normalization.mjs';
 import { SVG_NS } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
 import { MODEL_COLOR_VARS, buildSplinePath, computeStepTickIndices, downsampleStepPointsForPlot, evalStepSplineYAtX, formatChartMetricCompact, formatChartMetricValue, formatStepAxisTag, getStepModelGroupKey } from './stepChartMath.js';
@@ -461,7 +462,7 @@ export function createSessionLineChart() {
       const s = matchedSteps[i];
       preStepParts += `${s.stepIndex ?? i},${s.agentIndex ?? 0},${s.modelKey || s.modelShort || ''},${s.inputTokens || 0},${s.cacheReadTokens || 0},${s.outputTokens || 0},${s.contextTokens || 0},${s.tokPerSec ?? ''},${s.ttftSec ?? ''},${s.costUsd ?? ''},${s.anomalySig || ''};`;
     }
-    const preSig = `${locale}|${viewW}|${metric}|${showAgentPrefix}|${displaySettings?.modelDisplayMode || ''}|${Boolean(displaySettings?.showUpstreamModel)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
+    const preSig = `${locale}|${viewW}|${metric}|${showAgentPrefix}|${buildModelDisplaySettingsSig(displaySettings)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
     if (preSig === lastPreSig && lastSummaryBadge) {
       return { summaryBadge: lastSummaryBadge };
     }

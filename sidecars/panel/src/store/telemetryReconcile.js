@@ -15,6 +15,7 @@ import {
   normalizeEnableRemoteSshTelemetry,
   normalizeExperimentalQuotaReservation,
   normalizeHoverInteractive,
+  buildModelDisplaySettingsSig,
   normalizeHoverMetricRows,
   normalizeHoverMetricStyle,
   normalizeHoverMetricTextMode,
@@ -180,7 +181,8 @@ export function isEquivalentTelemetry(prev, next) {
   }
   if (
     normalizeModelDisplayMode(pSet?.modelDisplayMode, pSet?.showUpstreamModel) !==
-    normalizeModelDisplayMode(nSet?.modelDisplayMode, nSet?.showUpstreamModel)
+    normalizeModelDisplayMode(nSet?.modelDisplayMode, nSet?.showUpstreamModel) ||
+    buildModelDisplaySettingsSig(pSet) !== buildModelDisplaySettingsSig(nSet)
   ) {
     return false;
   }
@@ -609,6 +611,7 @@ export function isEquivalentTelemetry(prev, next) {
   if (pAct?.aggregated?.sessionCostUsd !== nAct?.aggregated?.sessionCostUsd) return false;
   if (pAct?.aggregated?.sessionUnpricedCalls !== nAct?.aggregated?.sessionUnpricedCalls) return false;
   if (pAct?.aggregated?.sessionCacheHitPct !== nAct?.aggregated?.sessionCacheHitPct) return false;
+  if (pAct?.aggregated?.activeModelKey !== nAct?.aggregated?.activeModelKey) return false;
   if (pAct?.aggregated?.activeModelShort !== nAct?.aggregated?.activeModelShort) return false;
   if (pAct?.aggregated?.activeModelUpstream !== nAct?.aggregated?.activeModelUpstream) return false;
   if (pAct?.aggregated?.latestCacheHitPct !== nAct?.aggregated?.latestCacheHitPct) return false;
@@ -629,6 +632,7 @@ export function isEquivalentTelemetry(prev, next) {
   if (pAct?.ttftSummary?.avgSec !== nAct?.ttftSummary?.avgSec) return false;
   if (pAct?.speedSummary?.sampleCount !== nAct?.speedSummary?.sampleCount) return false;
   if (
+    pAct?.activeModelKey !== nAct?.activeModelKey ||
     pAct?.activeModelShort !== nAct?.activeModelShort ||
     pAct?.activeModelLabel !== nAct?.activeModelLabel ||
     pAct?.activeModelUpstream !== nAct?.activeModelUpstream
@@ -676,6 +680,7 @@ export function isEquivalentTelemetry(prev, next) {
       pa?.latestStepCostUsd !== na?.latestStepCostUsd ||
       pa?.sessionCostUsd !== na?.sessionCostUsd ||
       pa?.sessionUnpricedCalls !== na?.sessionUnpricedCalls ||
+      pa?.activeModelKey !== na?.activeModelKey ||
       pa?.activeModelShort !== na?.activeModelShort ||
       pa?.activeModelUpstream !== na?.activeModelUpstream ||
       pa?.context?.totalTokens !== na?.context?.totalTokens ||
@@ -866,10 +871,14 @@ export function isEquivalentTelemetry(prev, next) {
     const b = nList || [];
     if (a.length !== b.length) return false;
     for (let k = 0; k < a.length; k++) {
+      const pKeys = Array.isArray(a[k]?.modelKeys) ? a[k].modelKeys.join(',') : '';
+      const nKeys = Array.isArray(b[k]?.modelKeys) ? b[k].modelKeys.join(',') : '';
       if (
         a[k]?.label !== b[k]?.label ||
         a[k]?.shortName !== b[k]?.shortName ||
         a[k]?.upstreamName !== b[k]?.upstreamName ||
+        (a[k]?.modelKey || '') !== (b[k]?.modelKey || '') ||
+        pKeys !== nKeys ||
         a[k]?.costUsd !== b[k]?.costUsd ||
         a[k]?.unpricedCalls !== b[k]?.unpricedCalls ||
         a[k]?.totalTokens !== b[k]?.totalTokens ||

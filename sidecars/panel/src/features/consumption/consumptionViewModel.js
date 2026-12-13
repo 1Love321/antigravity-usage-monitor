@@ -4,7 +4,13 @@
 
 import { buildDeterministicModelColorMap, mergeModelsByDisplayName } from '../../domain/modelPresentation.js';
 import { formatPctNumber, formatUsd } from '../../core/formatters.js';
-import { normalizeModelDisplayMode } from '../../../shared/settings-normalization.mjs';
+import {
+  buildModelDisplaySettingsSig,
+  normalizeModelDisplayMode,
+  normalizeModelHideEffortSuffix,
+  normalizeModelHideVendorPrefix,
+  normalizeModelPlaceholderCodeMode,
+} from '../../../shared/settings-normalization.mjs';
 import { normalizeDisplayCurrency } from '../../../shared/currency-catalog.mjs';
 import { t } from '../../i18n/index.js';
 
@@ -118,6 +124,12 @@ export function createConsumptionViewModel() {
         slice.showUpstreamModel
       ),
       showUpstreamModel: Boolean(slice.showUpstreamModel),
+      modelHideVendorPrefix: normalizeModelHideVendorPrefix(
+        slice.modelHideVendorPrefix,
+        slice.modelDisplayMode
+      ),
+      modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(slice.modelPlaceholderCodeMode),
+      modelHideEffortSuffix: normalizeModelHideEffortSuffix(slice.modelHideEffortSuffix),
     };
     const mergeAndSortBucketModels = (rawList) =>
       mergeModelsByDisplayName(rawList || [], displaySettings, {
@@ -195,7 +207,7 @@ export function createConsumptionViewModel() {
     });
 
     const monthlySeries = cons.monthlySeries || [];
-    const monthlyDisplayKey = `${displaySettings.modelDisplayMode}|${displaySettings.showUpstreamModel ? 1 : 0}`;
+    const monthlyDisplayKey = buildModelDisplaySettingsSig(displaySettings);
     let monthsMergedModels;
     let allMonthMergedModels;
     if (

@@ -31,6 +31,9 @@ import {
   normalizeFullSettings,
   normalizeMetricCardStyle,
   normalizeModelDisplayMode,
+  normalizeModelHideEffortSuffix,
+  normalizeModelHideVendorPrefix,
+  normalizeModelPlaceholderCodeMode,
   normalizeModernUi,
   normalizePluginUpdateMode,
   normalizeTopbarMultiSessionMode,
@@ -93,14 +96,40 @@ export function executeSettingsAction(data) {
     payload.vsCodeMountMode !== undefined
       ? normalizeVsCodeMountMode(payload.vsCodeMountMode)
       : normalizeVsCodeMountMode(current.vsCodeMountMode);
-  const nextModelDisplayMode =
+  let nextModelDisplayMode =
     payload.modelDisplayMode !== undefined
       ? normalizeModelDisplayMode(payload.modelDisplayMode)
       : typeof payload.showUpstreamModel === 'boolean'
         ? payload.showUpstreamModel
           ? 'upstream'
-          : 'short'
+          : 'label'
         : normalizeModelDisplayMode(current.modelDisplayMode, current.showUpstreamModel);
+  let nextModelHideVendorPrefix =
+    payload.modelHideVendorPrefix !== undefined
+      ? normalizeModelHideVendorPrefix(payload.modelHideVendorPrefix)
+      : payload.modelDisplayMode !== undefined
+        ? nextModelDisplayMode === 'upstream_compact'
+          ? true
+          : current.modelDisplayMode === 'upstream_compact' && nextModelDisplayMode === 'upstream'
+            ? false
+            : normalizeModelHideVendorPrefix(current.modelHideVendorPrefix, current.modelDisplayMode)
+        : normalizeModelHideVendorPrefix(current.modelHideVendorPrefix, current.modelDisplayMode);
+  if (
+    payload.modelHideVendorPrefix !== undefined &&
+    payload.modelDisplayMode === undefined &&
+    nextModelDisplayMode === 'upstream_compact' &&
+    !nextModelHideVendorPrefix
+  ) {
+    nextModelDisplayMode = 'upstream';
+  }
+  const nextModelPlaceholderCodeMode =
+    payload.modelPlaceholderCodeMode !== undefined
+      ? normalizeModelPlaceholderCodeMode(payload.modelPlaceholderCodeMode)
+      : normalizeModelPlaceholderCodeMode(current.modelPlaceholderCodeMode);
+  const nextModelHideEffortSuffix =
+    payload.modelHideEffortSuffix !== undefined
+      ? normalizeModelHideEffortSuffix(payload.modelHideEffortSuffix)
+      : normalizeModelHideEffortSuffix(current.modelHideEffortSuffix);
   const nextModernUi = normalizeModernUi(
     payload.modernUi ?? payload.experimentalModernUi ?? current.modernUi
   );
@@ -152,6 +181,9 @@ export function executeSettingsAction(data) {
       current.weeklyCostBudget
     ),
     modelDisplayMode: nextModelDisplayMode,
+    modelHideVendorPrefix: nextModelHideVendorPrefix,
+    modelPlaceholderCodeMode: nextModelPlaceholderCodeMode,
+    modelHideEffortSuffix: nextModelHideEffortSuffix,
     pluginUpdateMode: nextPluginUpdateMode,
     windowMountMode: nextWindowMountMode,
     vsCodeMountMode: nextVsCodeMountMode,

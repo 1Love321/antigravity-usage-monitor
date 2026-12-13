@@ -470,6 +470,7 @@ export function aggregateSelectedWindowUsage({
             costUsd: resolvedCost,
             unpricedCalls: unpriced,
             mInfo,
+            modelKey: st.modelKey || '',
             responseModel: st.responseModel || '',
           });
         }

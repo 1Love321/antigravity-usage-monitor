@@ -14,7 +14,11 @@ import { formatAnomalyKindLabel } from '../domain/stepDiagnostics.js';
 
 import { resolveModelDisplayInfo } from '../domain/modelPresentation.js';
 import {
+  buildModelDisplaySettingsSig,
   normalizeModelDisplayMode,
+  normalizeModelHideEffortSuffix,
+  normalizeModelHideVendorPrefix,
+  normalizeModelPlaceholderCodeMode,
   normalizeStepTableColumns as normalizeClientStepColumns,
   normalizeStepTokenComboFormat as normalizeClientStepTokenComboFormat,
 } from '../../shared/settings-normalization.mjs';
@@ -488,6 +492,12 @@ export const StepsDetailView = defineComponent({
           slice.showUpstreamModel
         ),
         showUpstreamModel: Boolean(slice.showUpstreamModel),
+        modelHideVendorPrefix: normalizeModelHideVendorPrefix(
+          slice.modelHideVendorPrefix,
+          slice.modelDisplayMode
+        ),
+        modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(slice.modelPlaceholderCodeMode),
+        modelHideEffortSuffix: normalizeModelHideEffortSuffix(slice.modelHideEffortSuffix),
         metricStageRules: slice.metricStageRules,
         stepColumnConfigs: slice.stepColumnConfigs,
       };
@@ -641,7 +651,7 @@ export const StepsDetailView = defineComponent({
       });
 
       const normTokenFmt = normalizeClientStepTokenComboFormat(slice.stepTokenComboFormat);
-      const sortSig = `${sortKey}:${sortDir}:${normTokenFmt}:${displaySettings.modelDisplayMode}:${displaySettings.showUpstreamModel ? 1 : 0}`;
+      const sortSig = `${sortKey}:${sortDir}:${normTokenFmt}:${buildModelDisplaySettingsSig(displaySettings)}`;
       let tableSteps = filteredTableSteps;
       if (sortKey && sortDir) {
         if (cachedSortSrc === filteredTableSteps && cachedSortSig === sortSig) {
@@ -763,6 +773,16 @@ export const StepsDetailView = defineComponent({
           st.telemetry?.settings?.showUpstreamModel
         ),
         showUpstreamModel: Boolean(st.telemetry?.settings?.showUpstreamModel),
+        modelHideVendorPrefix: normalizeModelHideVendorPrefix(
+          st.telemetry?.settings?.modelHideVendorPrefix,
+          st.telemetry?.settings?.modelDisplayMode
+        ),
+        modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(
+          st.telemetry?.settings?.modelPlaceholderCodeMode
+        ),
+        modelHideEffortSuffix: normalizeModelHideEffortSuffix(
+          st.telemetry?.settings?.modelHideEffortSuffix
+        ),
         showStepTurnRail: st.telemetry?.settings?.showStepTurnRail === true,
         showStepAgentBadge: st.telemetry?.settings?.showStepAgentBadge !== false,
         showStepSpeedColor: st.telemetry?.settings?.showStepSpeedColor === true,

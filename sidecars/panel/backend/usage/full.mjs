@@ -724,6 +724,7 @@ export function aggregateMultiWindowUsage({
               costUsd: resolvedCost,
               unpricedCalls: unpriced,
               mInfo,
+              modelKey: st.modelKey || '',
               responseModel: st.responseModel || '',
             });
           }

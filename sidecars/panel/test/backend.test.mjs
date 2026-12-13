@@ -3226,10 +3226,11 @@ test('v1.5 feedback settings schema: custom token combo DSL, 3-way model display
   assert.equal(h.normalizeStepTokenComboFormat('上下文:输入:正文:思考:总计'), 'context:in:reply:think');
   assert.equal(h.normalizeStepTokenComboFormat('invalid:foo'), 'context:in:cache');
 
-  // 2. 3-way model display mode & legacy showUpstreamModel round-trip
+  // 2. Model display mode & legacy showUpstreamModel round-trip
   assert.equal(h.normalizeModelDisplayMode('upstream_compact', false), 'upstream_compact');
+  assert.equal(h.normalizeModelDisplayMode('short', false), 'label');
   assert.equal(h.normalizeModelDisplayMode(undefined, true), 'upstream');
-  assert.equal(h.normalizeModelDisplayMode(undefined, false), 'short');
+  assert.equal(h.normalizeModelDisplayMode(undefined, false), 'label');
 
   assert.equal(h.loadSettings().developerModeEnabled, false);
   assert.equal(h.loadSettings().riskyFeaturesEnabled, false);
@@ -3282,9 +3283,9 @@ test('v1.5 feedback settings schema: custom token combo DSL, 3-way model display
   assert.equal(relockRes.updated.accountSwitchRiskAccepted, false);
   assert.equal(relockRes.updated.contextWindowSwarmEnabled, false);
 
-  // Legacy caller passing { showUpstreamModel: false } cleanly resets modelDisplayMode -> 'short'
+  // Legacy caller passing { showUpstreamModel: false } cleanly resets modelDisplayMode -> 'label'
   const legacyReset = h.executeSettingsAction({ showUpstreamModel: false, popoverWidth: 320 });
-  assert.equal(legacyReset.updated.modelDisplayMode, 'short');
+  assert.equal(legacyReset.updated.modelDisplayMode, 'label');
   assert.equal(legacyReset.updated.showUpstreamModel, false);
   assert.equal(legacyReset.updated.popoverWidth, 440, 'Clamped to MIN_POPOVER_WIDTH 440');
 

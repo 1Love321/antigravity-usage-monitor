@@ -16,7 +16,13 @@ import { defineComponent } from '../core/component.js';
 import { h, patchAttr, patchText } from '../core/domPatch.js';
 
 import { formatDateSpanBadge, formatFxRateCaption, formatPctNumber, formatQuotaPoolLabel, formatSecondaryCostApprox, formatTokensPrecise, formatUsd } from '../core/formatters.js';
-import { normalizeModelDisplayMode } from '../../shared/settings-normalization.mjs';
+import {
+  buildModelDisplaySettingsSig,
+  normalizeModelDisplayMode,
+  normalizeModelHideEffortSuffix,
+  normalizeModelHideVendorPrefix,
+  normalizeModelPlaceholderCodeMode,
+} from '../../shared/settings-normalization.mjs';
 import { normalizeDisplayCurrency } from '../../shared/currency-catalog.mjs';
 import { scaleBucketsExact } from '../../shared/telemetry-display-rules.mjs';
 import { buildConsumptionExportBaseName, buildConsumptionMarkdownReport, buildConsumptionXlsx } from '../reports/consumptionReport.js';
@@ -242,6 +248,9 @@ export const ConsumptionView = defineComponent({
             const displaySettings = {
               modelDisplayMode: latestSlice?.modelDisplayMode,
               showUpstreamModel: latestSlice?.showUpstreamModel,
+              modelHideVendorPrefix: latestSlice?.modelHideVendorPrefix,
+              modelPlaceholderCodeMode: latestSlice?.modelPlaceholderCodeMode,
+              modelHideEffortSuffix: latestSlice?.modelHideEffortSuffix,
             };
             const bytes = buildConsumptionXlsx(cons, latestSlice?.modelBreakdown || [], {
               displaySettings,
@@ -267,6 +276,9 @@ export const ConsumptionView = defineComponent({
             const displaySettings = {
               modelDisplayMode: latestSlice?.modelDisplayMode,
               showUpstreamModel: latestSlice?.showUpstreamModel,
+              modelHideVendorPrefix: latestSlice?.modelHideVendorPrefix,
+              modelPlaceholderCodeMode: latestSlice?.modelPlaceholderCodeMode,
+              modelHideEffortSuffix: latestSlice?.modelHideEffortSuffix,
             };
             const md = buildConsumptionMarkdownReport(cons, latestSlice?.modelBreakdown || [], {
               displaySettings,
@@ -564,8 +576,7 @@ export const ConsumptionView = defineComponent({
         Boolean(rangeInfo.isFallbackWeek),
         slice.customStartMs,
         slice.customEndMs,
-        slice.modelDisplayMode,
-        slice.showUpstreamModel,
+        buildModelDisplaySettingsSig(slice),
         dateSpan,
         preset?.label || rangeInfo.label,
         acct,
@@ -758,6 +769,16 @@ export const ConsumptionView = defineComponent({
           st.telemetry?.settings?.showUpstreamModel
         ),
         showUpstreamModel: Boolean(st.telemetry?.settings?.showUpstreamModel),
+        modelHideVendorPrefix: normalizeModelHideVendorPrefix(
+          st.telemetry?.settings?.modelHideVendorPrefix,
+          st.telemetry?.settings?.modelDisplayMode
+        ),
+        modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(
+          st.telemetry?.settings?.modelPlaceholderCodeMode
+        ),
+        modelHideEffortSuffix: normalizeModelHideEffortSuffix(
+          st.telemetry?.settings?.modelHideEffortSuffix
+        ),
         displayCurrency: normalizeDisplayCurrency(st.telemetry?.settings?.displayCurrency),
         fxStatus: st.telemetry?.fxStatus || null,
         isRemote: Boolean(st.telemetry?.endpoint?.isRemote),

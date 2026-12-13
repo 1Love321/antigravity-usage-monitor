@@ -28,6 +28,7 @@ import { createSvgIcon, patchSvgIcon } from '../../icons/SvgIcon.js';
 import { DEFAULT_STEP_COLUMN_KEYS, STEP_COLUMN_REGISTRY } from '../../registries/stepColumnRegistry.js';
 
 import {
+  buildModelDisplaySettingsSig,
   normalizeStepTokenComboFormat as normalizeClientStepTokenComboFormat,
 } from '../../../shared/settings-normalization.mjs';
 
@@ -766,7 +767,8 @@ export const StepTableWidget = defineComponent({
       const renderOptions = JSON.stringify([
         cascadeId, locale, colOrderSig, effectiveScopes, hasSubagents, isMergedMultiAgents,
         effectiveTurnRail, showStepAgentBadge, showStepSpeedColor, showStepSafetyReview, normTokenFmt,
-        displaySettings.modelDisplayMode, displaySettings.showUpstreamModel,
+        buildModelDisplaySettingsSig(displaySettings),
+        displaySettings.stepColumnConfigs || null, displaySettings.metricStageRules || null,
         normFontScale, normSortKey, normSortDir,
       ]);
       if (

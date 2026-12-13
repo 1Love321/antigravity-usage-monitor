@@ -1848,38 +1848,38 @@ const { buildStepsCsv, buildStepsMarkdownReport, buildStepsXlsx } = await import
       },
     ];
     const stepsCsvEn = buildStepsCsv(backendLikeSteps, { locale: 'en-US', includeBom: false });
-    assert.match(stepsCsvEn, /,Main,carbon-4-high·compact,/);
-    assert.match(stepsCsvEn, /,Subagent #1,flash-3\.8,/);
+    assert.match(stepsCsvEn, /,Main,Gemini 4 Carbon \(High\)·compact,/);
+    assert.match(stepsCsvEn, /,Subagent #1,Gemini 3\.8 Flash,/);
     assert.doesNotMatch(stepsCsvEn, /[\u4e00-\u9fff]/);
 
     const stepsMdEn = buildStepsMarkdownReport(backendLikeSteps, {
       title: 'Session Audit',
       locale: 'en-US',
     });
-    assert.match(stepsMdEn, /carbon-4-high·compact/);
+    assert.match(stepsMdEn, /Gemini 4 Carbon \(High\)·compact/);
     assert.doesNotMatch(stepsMdEn, /[\u4e00-\u9fff]/);
 
     const stepsXlsxEnBytes = buildStepsXlsx(backendLikeSteps, { locale: 'en-US' });
     const stepsXlsxEnRaw = Buffer.from(stepsXlsxEnBytes).toString('utf8');
-    assert.match(stepsXlsxEnRaw, /carbon-4-high·compact/);
+    assert.match(stepsXlsxEnRaw, /Gemini 4 Carbon \(High\)·compact/);
     assert.match(stepsXlsxEnRaw, />Main</);
     assert.match(stepsXlsxEnRaw, />Subagent #1</);
     assert.doesNotMatch(stepsXlsxEnRaw, /[\u4e00-\u9fff]/);
 
     // Non-binary locales (ja-JP / ko-KR / de-DE / fr-FR / zh-TW) export cleanly with localized labels
     const stepsCsvJa = buildStepsCsv(backendLikeSteps, { locale: 'ja-JP', includeBom: false });
-    assert.match(stepsCsvJa, /carbon-4-high·圧縮/);
+    assert.match(stepsCsvJa, /Gemini 4 Carbon \(High\)·圧縮/);
     const stepsCsvDe = buildStepsCsv(backendLikeSteps, { locale: 'de-DE', includeBom: false });
-    assert.match(stepsCsvDe, /carbon-4-high·komp\./);
+    assert.match(stepsCsvDe, /Gemini 4 Carbon \(High\)·komp\./);
     assert.doesNotMatch(stepsCsvDe, /[\u4e00-\u9fff]/);
     const stepsCsvFr = buildStepsCsv(backendLikeSteps, { locale: 'fr-FR', includeBom: false });
-    assert.match(stepsCsvFr, /carbon-4-high·comp\./);
+    assert.match(stepsCsvFr, /Gemini 4 Carbon \(High\)·comp\./);
     assert.doesNotMatch(stepsCsvFr, /[\u4e00-\u9fff]/);
     const stepsCsvKo = buildStepsCsv(backendLikeSteps, { locale: 'ko-KR', includeBom: false });
-    assert.match(stepsCsvKo, /carbon-4-high·압축/);
+    assert.match(stepsCsvKo, /Gemini 4 Carbon \(High\)·압축/);
     assert.doesNotMatch(stepsCsvKo, /[\u4e00-\u9fff]/);
     const stepsCsvTw = buildStepsCsv(backendLikeSteps, { locale: 'zh-TW', includeBom: false });
-    assert.match(stepsCsvTw, /carbon-4-high·壓縮/);
+    assert.match(stepsCsvTw, /Gemini 4 Carbon \(High\)·壓縮/);
 
     // Every registered locale exports cleanly without leaking raw Chinese in non-CJK locales
     for (const loc of SUPPORTED_LOCALES) {
