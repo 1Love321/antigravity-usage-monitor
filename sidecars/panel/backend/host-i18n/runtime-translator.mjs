@@ -480,6 +480,7 @@ export function applyHostI18nInPage(
       textRecords: new WeakMap(),
       attrRecords: new WeakMap(),
       pendingNodes: new Set(),
+      pendingRuns: new Set(),
       fullRescanPending: false,
       frameHandle: null,
       watchdogTimer: null,
@@ -627,8 +628,8 @@ export function applyHostI18nInPage(
           if (budgetRef.remaining <= 0) {
             for (let s = stack.length - 1; s >= 0; s -= 1) {
               const pending = stack[s];
-              if (pending?.run?.[0]?.parentNode) {
-                state.pendingNodes.add(pending.run[0].parentNode);
+              if (pending?.run?.[0]) {
+                state.pendingRuns.add(pending.run[0]);
               } else if (pending?.node) {
                 state.pendingNodes.add(pending.node);
               }
@@ -686,11 +687,36 @@ export function applyHostI18nInPage(
         }
         return true;
       },
+      walkPendingRun(startNode, budgetRef) {
+        if (!startNode || startNode.nodeType !== 3 || budgetRef.remaining <= 0) return true;
+        const parent = startNode.parentElement || startNode.parentNode;
+        if (!parent) return true;
+        if (parent.nodeType === 1 && isSkippedElement(parent)) return true;
+        let runStart = startNode;
+        while (runStart.previousSibling && runStart.previousSibling.nodeType === 3) {
+          runStart = runStart.previousSibling;
+        }
+        const liveRun = [];
+        let cur = runStart;
+        while (cur && cur.nodeType === 3) {
+          liveRun.push(cur);
+          cur = cur.nextSibling;
+        }
+        if (liveRun.length >= 2) {
+          budgetRef.remaining -= liveRun.length;
+          state.applyTextNodeRun(liveRun, true);
+        } else if (liveRun.length === 1) {
+          budgetRef.remaining -= 1;
+          state.applyTextNode(liveRun[0], true);
+        }
+        return true;
+      },
       flushPending() {
         state.frameHandle = null;
         if (state.fullRescanPending) {
           state.fullRescanPending = false;
           state.pendingNodes.clear();
+          state.pendingRuns.clear();
           const scanRoot = document.body || document.documentElement;
           if (scanRoot) state.pendingNodes.add(scanRoot);
         }
@@ -706,7 +732,20 @@ export function applyHostI18nInPage(
           }
           state.walkSubtree(batch[i], budgetRef, false);
         }
-        if (state.pendingNodes.size > 0 || state.fullRescanPending) {
+        if (budgetRef.remaining > 0 && state.pendingRuns.size > 0) {
+          const runBatch = Array.from(state.pendingRuns);
+          state.pendingRuns.clear();
+          for (let i = 0; i < runBatch.length; i += 1) {
+            if (budgetRef.remaining <= 0) {
+              for (let j = i; j < runBatch.length; j += 1) {
+                state.pendingRuns.add(runBatch[j]);
+              }
+              break;
+            }
+            state.walkPendingRun(runBatch[i], budgetRef);
+          }
+        }
+        if (state.pendingNodes.size > 0 || state.pendingRuns.size > 0 || state.fullRescanPending) {
           state.scheduleFlush();
         }
       },
@@ -728,12 +767,13 @@ export function applyHostI18nInPage(
         cancelFrame(state.frameHandle);
         state.frameHandle = null;
         state.pendingNodes.clear();
+        state.pendingRuns.clear();
         state.fullRescanPending = false;
         const scanRoot = document.body || document.documentElement;
         if (!scanRoot) return;
         const budgetRef = { remaining: INITIAL_SCAN_BUDGET };
         state.walkSubtree(scanRoot, budgetRef, true);
-        if (state.pendingNodes.size > 0) {
+        if (state.pendingNodes.size > 0 || state.pendingRuns.size > 0) {
           state.scheduleFlush();
         }
       },
@@ -755,6 +795,7 @@ export function applyHostI18nInPage(
         }
         state.observer = null;
         state.pendingNodes.clear();
+        state.pendingRuns.clear();
         state.fullRescanPending = false;
         restoreAllTracked(state);
         state.matchers.exactMap.clear();
