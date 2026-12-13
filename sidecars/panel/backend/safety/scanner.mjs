@@ -258,7 +258,7 @@ export function createSafetyMonitorScanner({
     }
   }
 
-  function pruneOldData(nowMs) {
+  function pruneOldData(nowMs, activeSourceKeys = null) {
     const minMinuteKey = Math.floor((nowMs - SM_RETENTION_MS) / 60_000);
     for (const k of Object.keys(minuteBuckets)) {
       if (Number(k) < minMinuteKey) {
@@ -266,6 +266,15 @@ export function createSafetyMonitorScanner({
       }
     }
     const minEventMs = nowMs - SM_RETENTION_MS;
+    if (activeSourceKeys instanceof Set && fileStates.size > activeSourceKeys.size) {
+      for (const [k, fState] of fileStates.entries()) {
+        if (activeSourceKeys.has(k)) continue;
+        const mtimeMs = Number(fState?.mtimeMs) || 0;
+        if (mtimeMs > 0 && mtimeMs < minEventMs) {
+          fileStates.delete(k);
+        }
+      }
+    }
     if (recentHeavyEvents.length > 0) {
       let dropIdx = 0;
       while (dropIdx < recentHeavyEvents.length && recentHeavyEvents[dropIdx].tsMs < minEventMs) {
@@ -606,12 +615,14 @@ export function createSafetyMonitorScanner({
       }
       stats.mutated = true;
     }
+    const activeSourceKeys = new Set();
     for (let i = 0; i < sources.length; i += 1) {
+      if (sources[i]?.key) activeSourceKeys.add(sources[i].key);
       if (scanSingleFile(sources[i], nowMs, stats, { activeAccount })) {
         activeSources += 1;
       }
     }
-    pruneOldData(nowMs);
+    pruneOldData(nowMs, activeSourceKeys);
     if (stats.mutated) {
       persistIfNeeded(stats.urgent, nowMs);
     }
@@ -670,7 +681,7 @@ const defaultSafetyMonitorScanner = createSafetyMonitorScanner({
   },
   saveState: (payload) => {
     if (smIsTestRuntime()) return;
-    saveJson(SAFETY_MONITOR_STATE_FILE, payload);
+    saveJson(SAFETY_MONITOR_STATE_FILE, payload, { indent: 0 });
   },
   discoverSources: (opts) => {
     if (smIsTestRuntime()) return [];

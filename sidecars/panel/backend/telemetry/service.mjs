@@ -1053,7 +1053,7 @@ export function persistCliStatusSnapshot(finalPayload, updatedAtMs = Date.now())
   ) {
     return;
   }
-  saveJson(CLI_STATUS_SNAPSHOT_FILE, snapshot);
+  saveJson(CLI_STATUS_SNAPSHOT_FILE, snapshot, { indent: 0 });
 }
 
 export function buildCliStatusSnapshot(finalPayload, updatedAtMs = Date.now()) {

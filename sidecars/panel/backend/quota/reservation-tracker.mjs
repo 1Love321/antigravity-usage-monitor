@@ -627,7 +627,7 @@ function qrIsTestRuntime() {
 const defaultQuotaReservationTracker = createQuotaReservationTracker({
   loadState: () => (qrIsTestRuntime() ? null : loadJson(QUOTA_RESERVATION_STATE_FILE, null)),
   saveState: (payload) => {
-    if (!qrIsTestRuntime()) saveJson(QUOTA_RESERVATION_STATE_FILE, payload);
+    if (!qrIsTestRuntime()) saveJson(QUOTA_RESERVATION_STATE_FILE, payload, { indent: 0 });
   },
 });
 

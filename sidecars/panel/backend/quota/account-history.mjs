@@ -660,7 +660,7 @@ function aqhIsTestRuntime() {
 const defaultAccountQuotaHistoryTracker = createAccountQuotaHistoryTracker({
   loadState: () => (aqhIsTestRuntime() ? null : loadJson(ACCOUNT_QUOTA_HISTORY_FILE, null)),
   saveState: (payload) => {
-    if (!aqhIsTestRuntime()) saveJson(ACCOUNT_QUOTA_HISTORY_FILE, payload);
+    if (!aqhIsTestRuntime()) saveJson(ACCOUNT_QUOTA_HISTORY_FILE, payload, { indent: 0 });
   },
   loadSeedEvents: () => (aqhIsTestRuntime() ? null : loadJson(QUOTA_RESERVATION_STATE_FILE, null)),
 });

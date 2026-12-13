@@ -194,19 +194,20 @@ export function loadJson(filePath, fallback) {
 }
 
 /**
- * 将数据序列化为格式化 JSON 并写入 `DATA_DIR` 下的指定文件。
+ * 将数据序列化为 JSON 并原子写入 `DATA_DIR` 下的指定文件（默认 `indent = 2`，高频状态文件可传 `{ indent: 0 }`）。
  *
  * @param {string} filePath 目标文件绝对路径
  * @param {*} data 待写入的数据对象
+ * @param {Parameters<typeof writeJsonAtomicSync>[2]} [options] 可选序列化/写入参数
  * @returns {boolean} 是否写入成功
  */
-export function saveJson(filePath, data) {
+export function saveJson(filePath, data, options = undefined) {
   try {
     mkdirSync(dirname(filePath), { recursive: true });
     if (filePath === CACHE_FILE) {
       writeTrajectoryCacheFile(filePath, data);
     } else {
-      writeJsonAtomicSync(filePath, data);
+      writeJsonAtomicSync(filePath, data, options);
     }
     return true;
   } catch (err) {
