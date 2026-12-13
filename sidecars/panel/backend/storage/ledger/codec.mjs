@@ -458,8 +458,8 @@ export function tslSerializeEntryHeader(entry) {
     if (v !== undefined) meta[k] = v;
   }
   if (!meta._stepFlags) {
-    if (entry?._coldSteps) {
-      if (entry._stepFlags) meta._stepFlags = entry._stepFlags;
+    if (entry?._stepFlags) {
+      meta._stepFlags = entry._stepFlags;
     } else if (Array.isArray(entry?.steps)) {
       meta._stepFlags = computePrecomputedStepFlags(entry.steps);
     }

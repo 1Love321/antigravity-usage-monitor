@@ -382,7 +382,7 @@ export function createTrajectorySqliteLedger({
 
         if (upserts.length > 0) {
           const selExisting = db.prepare(
-            'SELECT cascade_id, step_count FROM conversations WHERE lower_id = ?'
+            'SELECT cascade_id, step_count, write_seq FROM conversations WHERE lower_id = ?'
           );
           const upConv = db.prepare(`
             INSERT OR REPLACE INTO conversations (
@@ -467,11 +467,31 @@ export function createTrajectorySqliteLedger({
               prevDigest?.cascadeId === cascadeId && prevDigest.stepSigs instanceof Uint32Array
                 ? prevDigest.stepSigs
                 : null;
+            const prevStepRefs = Array.isArray(prevDigest?.stepRefs) ? prevDigest.stepRefs : null;
+            const canSkipIdenticalStepRefs = Boolean(
+              prevStepSigs &&
+                prevStepRefs &&
+                prevDigest.committedEpoch === epoch &&
+                prevDbRow &&
+                Number(prevDbRow.step_count || 0) === prevDigest.stepCount &&
+                Number(prevDbRow.write_seq || 0) === prevDigest.committedWriteSeq
+            );
             const nextStepSigs = new Uint32Array(steps.length * TSL_SIG_WORDS);
+            if (canSkipIdenticalStepRefs) {
+              const copyWords = Math.min(prevStepSigs.length, nextStepSigs.length);
+              if (copyWords > 0) nextStepSigs.set(prevStepSigs.subarray(0, copyWords));
+            }
             let anyStepWritten = false;
 
             for (let pos = 0; pos < steps.length; pos += 1) {
               const rawStep = steps[pos];
+              if (
+                canSkipIdenticalStepRefs &&
+                pos < prevStepRefs.length &&
+                rawStep === prevStepRefs[pos]
+              ) {
+                continue;
+              }
               const { accountingTuple, detailObj } = splitStepForStorage(rawStep);
               const accJson = JSON.stringify(accountingTuple);
               const detJson = detailObj ? JSON.stringify(detailObj) : null;
@@ -496,6 +516,7 @@ export function createTrajectorySqliteLedger({
               anyStepWritten = true;
             }
 
+            let nextCommittedWriteSeq = prevDbRow ? Number(prevDbRow.write_seq || 0) : 0;
             if (
               anyStepWritten ||
               !prevDigest ||
@@ -505,6 +526,7 @@ export function createTrajectorySqliteLedger({
               prevCount !== steps.length
             ) {
               seq += 1;
+              nextCommittedWriteSeq = seq;
               upConv.run(cascadeId, lower, archivedInt, steps.length, seq, nowMs, metaJson);
             }
 
@@ -514,6 +536,10 @@ export function createTrajectorySqliteLedger({
               metaJson,
               archivedInt,
               stepSigs: nextStepSigs,
+              stepRefs: steps.slice(),
+              stepCount: steps.length,
+              committedEpoch: epoch,
+              committedWriteSeq: nextCommittedWriteSeq,
             });
           }
         }
@@ -894,8 +920,9 @@ export function createTrajectorySqliteLedger({
     const key = String(lowerId || '').trim().toLowerCase();
     if (!key) return;
     const prev = persistedByLower.get(key);
-    if (prev && prev.stepSigs) {
-      prev.stepSigs = null;
+    if (prev) {
+      if (prev.stepSigs) prev.stepSigs = null;
+      if (prev.stepRefs) prev.stepRefs = null;
     }
   }
 
