@@ -6,6 +6,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
 } from 'node:fs';
 import { computePrecomputedStepFlags, redactLedgerMetaObject, redactLedgerStepDetailObject } from '../ledger/codec.mjs';
 import { isPlainObject } from '../../core/http-helpers.mjs';
@@ -213,6 +214,80 @@ export function saveJson(filePath, data) {
     console.error(`Failed writing ${filePath}: ${err.message}`);
     return false;
   }
+}
+
+const snapshotHeartbeatCache = new Map();
+const MAX_SNAPSHOT_HEARTBEAT_CACHE_ENTRIES = 16;
+
+function readFileStatSig(filePath) {
+  try {
+    const st = statSync(filePath, { bigint: true });
+    return `${st.size}:${st.mtimeNs}:${st.ctimeNs}:${st.ino}`;
+  } catch {
+    return '';
+  }
+}
+
+function setSnapshotHeartbeatCache(filePath, entry) {
+  if (snapshotHeartbeatCache.has(filePath)) {
+    snapshotHeartbeatCache.delete(filePath);
+  } else if (snapshotHeartbeatCache.size >= MAX_SNAPSHOT_HEARTBEAT_CACHE_ENTRIES) {
+    const oldestKey = snapshotHeartbeatCache.keys().next().value;
+    if (oldestKey !== undefined) snapshotHeartbeatCache.delete(oldestKey);
+  }
+  snapshotHeartbeatCache.set(filePath, entry);
+}
+
+/**
+ * 仅在快照内容变化、磁盘文件被外部修改/删除、或心跳超期时落盘；稳态轮询通过 stat 签名跳过磁盘读取与 JSON 解析。
+ *
+ * @param {string} filePath
+ * @param {object} snapshot
+ * @param {number} updatedAtMs
+ * @param {number} heartbeatMs
+ * @returns {boolean} 是否执行了写入
+ */
+export function saveSnapshotJsonWithHeartbeat(filePath, snapshot, updatedAtMs, heartbeatMs) {
+  const nextBodyJson = JSON.stringify({ ...snapshot, updatedAtMs: 0 });
+  const statSig = readFileStatSig(filePath);
+  if (statSig) {
+    const cached = snapshotHeartbeatCache.get(filePath);
+    if (cached && cached.statSig === statSig) {
+      const ageMs = updatedAtMs - cached.updatedAtMs;
+      if (ageMs >= 0 && ageMs < heartbeatMs && cached.bodyJson === nextBodyJson) {
+        return false;
+      }
+    } else {
+      const previous = loadJson(filePath, null);
+      if (previous && typeof previous === 'object') {
+        const prevUpdatedAtMs = Number(previous.updatedAtMs);
+        const ageMs = updatedAtMs - prevUpdatedAtMs;
+        const prevBodyJson = JSON.stringify({ ...previous, updatedAtMs: 0 });
+        if (ageMs >= 0 && ageMs < heartbeatMs && prevBodyJson === nextBodyJson) {
+          setSnapshotHeartbeatCache(filePath, {
+            statSig,
+            updatedAtMs: prevUpdatedAtMs,
+            bodyJson: prevBodyJson,
+          });
+          return false;
+        }
+      }
+    }
+  }
+  const ok = saveJson(filePath, snapshot);
+  if (ok) {
+    const writtenStatSig = readFileStatSig(filePath);
+    if (writtenStatSig) {
+      setSnapshotHeartbeatCache(filePath, {
+        statSig: writtenStatSig,
+        updatedAtMs,
+        bodyJson: nextBodyJson,
+      });
+    } else {
+      snapshotHeartbeatCache.delete(filePath);
+    }
+  }
+  return ok;
 }
 
 // ---------------------------------------------------------------------------

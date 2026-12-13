@@ -99,7 +99,7 @@ import {
   getLocalRebuildGeneration,
   setLocalBackgroundRebuildHook,
 } from '../scanner/background-drain.mjs';
-import { loadJson, saveJson } from '../storage/cache/json-files.mjs';
+import { saveSnapshotJsonWithHeartbeat } from '../storage/cache/json-files.mjs';
 import { loadSettings } from '../settings/store.mjs';
 import { localSummaryMemo, readLocalSummarySnapshot } from '../storage/sqlite/native-summary.mjs';
 import { parseIsoMs } from '../metrics/measurement.mjs';
@@ -1043,17 +1043,12 @@ export async function buildTelemetryPayloadInternal(
 
 export function persistCliStatusSnapshot(finalPayload, updatedAtMs = Date.now()) {
   const snapshot = buildCliStatusSnapshot(finalPayload, updatedAtMs);
-  const previous = loadJson(CLI_STATUS_SNAPSHOT_FILE, null);
-  const ageMs = updatedAtMs - previous?.updatedAtMs;
-  // 与磁盘上的快照比较，兼容同一数据目录下的其他写入者，并给 CLI 的 20 秒有效期留出轮询余量。
-  if (
-    ageMs >= 0 &&
-    ageMs < CLI_STATUS_SNAPSHOT_HEARTBEAT_MS &&
-    JSON.stringify({ ...previous, updatedAtMs }) === JSON.stringify(snapshot)
-  ) {
-    return;
-  }
-  saveJson(CLI_STATUS_SNAPSHOT_FILE, snapshot);
+  saveSnapshotJsonWithHeartbeat(
+    CLI_STATUS_SNAPSHOT_FILE,
+    snapshot,
+    updatedAtMs,
+    CLI_STATUS_SNAPSHOT_HEARTBEAT_MS
+  );
 }
 
 export function buildCliStatusSnapshot(finalPayload, updatedAtMs = Date.now()) {
