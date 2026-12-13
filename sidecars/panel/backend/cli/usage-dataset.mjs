@@ -172,6 +172,10 @@ function cliUsageMergeConversationEntry(map, cidLower, nextEntry) {
   }
 }
 
+const CLI_LEDGER_MEMO_MAX = 6;
+const cliLedgerSqliteMemo = new Map();
+const CLI_LEDGER_STEP_CHUNK = 1024;
+
 function cliUsageReadLedgerEntries(candidateDirs, entriesMap) {
   const canSqlite = hasBuiltinNodeSqlite();
   let ledgerFilesRead = 0;
@@ -182,77 +186,117 @@ function cliUsageReadLedgerEntries(candidateDirs, entriesMap) {
 
     if (canSqlite && existsSync(sqlitePath) && isSqliteDbReadyForRead(sqlitePath)) {
       try {
-        withReadOnlySqliteDb(sqlitePath, (db) => {
-          const convRows = db
-            .prepare(
-              'SELECT cascade_id, lower_id, is_archived, step_count, updated_at_ms, meta_json FROM conversations'
-            )
-            .all();
-          const stepRows = db
-            .prepare(
-              'SELECT cascade_id, pos, accounting_json FROM steps ORDER BY cascade_id, pos ASC'
-            )
-            .all();
+        const fileSig = computeSqliteWalSig(sqlitePath)?.sig || '';
+        const memo = fileSig ? cliLedgerSqliteMemo.get(sqlitePath) : null;
+        let cachedItems = memo && memo.fileSig === fileSig ? memo.items : null;
+        if (!cachedItems) {
+          cachedItems = [];
+          withReadOnlySqliteDb(sqlitePath, (db) => {
+            const convRows = db
+              .prepare(
+                'SELECT cascade_id, lower_id, is_archived, step_count, updated_at_ms, meta_json FROM conversations'
+              )
+              .all();
 
-          const byRawId = new Map();
-          for (const row of convRows || []) {
-            const rawId = String(row?.cascade_id || '').trim();
-            const lower = String(row?.lower_id || rawId).trim().toLowerCase();
-            if (!lower) continue;
-            let meta = {};
-            try {
-              meta = JSON.parse(row.meta_json) || {};
-            } catch {
-              meta = {};
+            const byRawId = new Map();
+            for (const row of convRows || []) {
+              const rawId = String(row?.cascade_id || '').trim();
+              const lower = String(row?.lower_id || rawId).trim().toLowerCase();
+              if (!lower) continue;
+              let meta = {};
+              try {
+                meta = JSON.parse(row.meta_json) || {};
+              } catch {
+                meta = {};
+              }
+              const metaModMs = Math.max(
+                parseIsoMs(meta.lastModifiedTime),
+                Number(meta.lastModifiedMs || 0)
+              );
+              const item = {
+                cascadeId: lower,
+                dbCascadeId: rawId || lower,
+                ledgerDbPath: sqlitePath,
+                title: String(meta.title || meta.swarmMeta?.title || '').trim(),
+                appSource: normalizeCliUsageAppSourceKey(meta.appSource),
+                accountName: String(meta.accountName || '').trim(),
+                workspaceUri: String(meta.workspaceUri || '').trim(),
+                parentConversationId: String(meta.parentConversationId || '').trim().toLowerCase(),
+                rootConversationId: String(meta.rootConversationId || '').trim().toLowerCase(),
+                hasSubagentSpec: Boolean(meta.subagentSpec),
+                archived: Boolean(row.is_archived || meta.archived),
+                lastModifiedMs: metaModMs,
+                _rowUpdatedAtMs: Number(row.updated_at_ms || 0),
+                _fromColdLedger: true,
+                steps: [],
+              };
+              byRawId.set(rawId, item);
             }
-            const metaModMs = Math.max(
-              parseIsoMs(meta.lastModifiedTime),
-              Number(meta.lastModifiedMs || 0)
+
+            const firstStepStmt = db.prepare(
+              'SELECT cascade_id, pos, accounting_json FROM steps ORDER BY cascade_id ASC, pos ASC LIMIT ?'
             );
-            const item = {
-              cascadeId: lower,
-              dbCascadeId: rawId || lower,
-              ledgerDbPath: sqlitePath,
-              title: String(meta.title || meta.swarmMeta?.title || '').trim(),
-              appSource: normalizeCliUsageAppSourceKey(meta.appSource),
-              accountName: String(meta.accountName || '').trim(),
-              workspaceUri: String(meta.workspaceUri || '').trim(),
-              parentConversationId: String(meta.parentConversationId || '').trim().toLowerCase(),
-              rootConversationId: String(meta.rootConversationId || '').trim().toLowerCase(),
-              hasSubagentSpec: Boolean(meta.subagentSpec),
-              archived: Boolean(row.is_archived || meta.archived),
-              lastModifiedMs: metaModMs,
-              _rowUpdatedAtMs: Number(row.updated_at_ms || 0),
-              _fromColdLedger: true,
-              steps: [],
-            };
-            byRawId.set(rawId, item);
-          }
+            const nextStepStmt = db.prepare(
+              'SELECT cascade_id, pos, accounting_json FROM steps WHERE (cascade_id, pos) > (?, ?) ORDER BY cascade_id ASC, pos ASC LIMIT ?'
+            );
+            const arrayRows = typeof firstStepStmt.setReturnArrays === 'function';
+            if (arrayRows) {
+              firstStepStmt.setReturnArrays(true);
+              nextStepStmt.setReturnArrays(true);
+            }
+            let lastCid = null;
+            let lastTarget = null;
+            let chunk = firstStepStmt.all(CLI_LEDGER_STEP_CHUNK);
+            while (chunk.length > 0) {
+              for (let i = 0; i < chunk.length; i += 1) {
+                const sRow = chunk[i];
+                const rawCid = arrayRows ? sRow[0] : sRow.cascade_id;
+                if (rawCid !== lastCid) {
+                  lastCid = rawCid;
+                  lastTarget = byRawId.get(rawCid) || null;
+                }
+                if (!lastTarget) continue;
+                try {
+                  const acc = JSON.parse(arrayRows ? sRow[2] : sRow.accounting_json);
+                  lastTarget.steps.push(buildSlimStepFromAccounting(acc));
+                } catch {
+                  // 忽略损坏单步
+                }
+              }
+              if (chunk.length < CLI_LEDGER_STEP_CHUNK) break;
+              const tail = chunk[chunk.length - 1];
+              chunk = nextStepStmt.all(
+                arrayRows ? tail[0] : tail.cascade_id,
+                arrayRows ? tail[1] : tail.pos,
+                CLI_LEDGER_STEP_CHUNK
+              );
+            }
 
-          for (const sRow of stepRows || []) {
-            const target = byRawId.get(sRow.cascade_id);
-            if (!target) continue;
-            try {
-              const acc = JSON.parse(sRow.accounting_json);
-              target.steps.push(buildSlimStepFromAccounting(acc));
-            } catch {
-              // 忽略损坏单步
+            for (const item of byRawId.values()) {
+              const stepMaxMs = cliUsageLatestStepMs(item.steps);
+              if (stepMaxMs > item.lastModifiedMs) {
+                item.lastModifiedMs = stepMaxMs;
+              }
+              if (!(item.lastModifiedMs > 0) && item._rowUpdatedAtMs > 0) {
+                item.lastModifiedMs = item._rowUpdatedAtMs;
+              }
+              item._ledgerSyncedMs = item.lastModifiedMs;
+              delete item._rowUpdatedAtMs;
+              cachedItems.push(item);
             }
+          });
+          if (fileSig) {
+            cliLedgerSqliteMemo.delete(sqlitePath);
+            if (cliLedgerSqliteMemo.size >= CLI_LEDGER_MEMO_MAX) {
+              cliLedgerSqliteMemo.delete(cliLedgerSqliteMemo.keys().next().value);
+            }
+            cliLedgerSqliteMemo.set(sqlitePath, { fileSig, items: cachedItems });
           }
-
-          for (const item of byRawId.values()) {
-            const stepMaxMs = cliUsageLatestStepMs(item.steps);
-            if (stepMaxMs > item.lastModifiedMs) {
-              item.lastModifiedMs = stepMaxMs;
-            }
-            if (!(item.lastModifiedMs > 0) && item._rowUpdatedAtMs > 0) {
-              item.lastModifiedMs = item._rowUpdatedAtMs;
-            }
-            item._ledgerSyncedMs = item.lastModifiedMs;
-            delete item._rowUpdatedAtMs;
-            cliUsageMergeConversationEntry(entriesMap, item.cascadeId, item);
-          }
-        });
+        }
+        for (let i = 0; i < cachedItems.length; i += 1) {
+          const item = cachedItems[i];
+          cliUsageMergeConversationEntry(entriesMap, item.cascadeId, { ...item });
+        }
         readFromSqlite = true;
         ledgerFilesRead += 1;
       } catch {
