@@ -936,6 +936,7 @@ export function createTrajectorySqliteLedger({
     redactConversations,
     rekeyConversations,
     releasePersistedStepSigs,
+    getLocalVersion: () => ({ epoch: localEpoch, writeSeq: localWriteSeq }),
     dehydrateStep: (step) => dehydrateStepForColdMemory(step, internString),
   };
 }

@@ -19,6 +19,7 @@ import {
 } from './json-files.mjs';
 import { hasBuiltinNodeSqlite } from '../sqlite/client.mjs';
 import { createTrajectorySqliteLedger } from '../ledger/store.mjs';
+import { tslReadLedgerVersionMeta } from '../ledger/read.mjs';
 import { DEFAULT_REDACTED_SESSION_TITLE, computePrecomputedStepFlags, redactLedgerMetaObject, redactLedgerStepDetailObject } from '../ledger/codec.mjs';
 import { isPlainObject } from '../../core/http-helpers.mjs';
 
@@ -505,6 +506,8 @@ export function createTrajectoryCacheStore({
     cacheFilePath,
     sqliteFilePath: useSqlite ? sqliteFilePath : '',
     isSqliteBacked: useSqlite,
+    isLoaded: () => loadedOnce,
+    getSqliteFilePath: () => (useSqlite ? sqliteFilePath : ''),
     cacheState: state,
     cancelFlushTimer,
     syncExternalChangesNow,
@@ -514,6 +517,17 @@ export function createTrajectoryCacheStore({
     getSessionScanOverlay() {
       if (!loadedOnce) return null;
       if (!useSqlite) return { replace: true, entries: Object.entries(cacheObj) };
+      const localVer = sqliteLedger?.getLocalVersion?.();
+      const diskVer = localVer ? tslReadLedgerVersionMeta(sqliteFilePath) : null;
+      const diskSynced = Boolean(
+        diskVer &&
+          localVer &&
+          diskVer.epoch === localVer.epoch &&
+          diskVer.writeSeq === localVer.writeSeq
+      );
+      if (diskSynced && !pendingEpochBump) {
+        return { replace: true, entries: Object.entries(cacheObj) };
+      }
       const entries = [];
       for (const id of dirtyUpserts) entries.push([id, cacheObj[byLower.get(id)]]);
       for (const id of dirtyRemovals) entries.push([id, null]);

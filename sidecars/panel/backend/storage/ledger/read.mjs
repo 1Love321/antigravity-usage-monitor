@@ -1,15 +1,16 @@
 /** @fileoverview Ledger short connections and paged row readers. */
 
 import { getNodeSqliteDatabaseSync, isSqliteBusyError } from '../sqlite/client.mjs';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { TSL_SIG_WORDS, buildSlimStepFromAccounting, mergeStepFromStorage, tslStoreStepSignature } from './codec.mjs';
+import { TSL_SIG_WORDS, buildSlimStepFromAccounting, mergeStepFromStorage, tslCreateInternPool, tslStoreStepSignature } from './codec.mjs';
 
 const TSL_BUSY_TIMEOUT_WRITE_MS = 3000;
 
 const TSL_BUSY_TIMEOUT_READ_MS = 1500;
 
 const TSL_MAX_BUSY_ATTEMPTS = 3;
+const HYDRATE_STEP_CHUNK_SIZE = 1024;
 
 export function tslWithSqliteConnection(dbPath, { readOnly = false }, fn) {
   const DatabaseSync = getNodeSqliteDatabaseSync();
@@ -87,7 +88,6 @@ export function tslReadAllSlimRows(db, cacheObj, persistedByLower, internString)
     }
   }
 
-  const HYDRATE_STEP_CHUNK_SIZE = 1024;
   const firstChunkStmt = db.prepare(
     `SELECT cascade_id, pos, accounting_json
      FROM steps
@@ -252,4 +252,179 @@ export function tslReadChangedEntries(db, localWriteSeq, persistedByLower, inter
       entry,
     });
   }
+}
+
+/**
+ * 轻量读取 SQLite 账本当前的 `(epoch, writeSeq)` 版本号（单次 2 行查询），供主线程判断热缓存是否与磁盘同步。
+ *
+ * @param {string} sqliteFilePath
+ * @returns {{ epoch: number, writeSeq: number } | null}
+ */
+export function tslReadLedgerVersionMeta(sqliteFilePath) {
+  if (!sqliteFilePath || !existsSync(sqliteFilePath)) return null;
+  try {
+    return tslWithSqliteConnection(sqliteFilePath, { readOnly: true }, (db) => {
+      const hasMeta = db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ledger_meta'")
+        .get();
+      if (!hasMeta) return null;
+      const rows = db
+        .prepare("SELECT key, value FROM ledger_meta WHERE key IN ('ledger_epoch', 'last_write_seq')")
+        .all();
+      let epoch = 1;
+      let writeSeq = 0;
+      for (const r of rows || []) {
+        if (r?.key === 'ledger_epoch') epoch = Number(r.value) || 1;
+        else if (r?.key === 'last_write_seq') writeSeq = Number(r.value) || 0;
+      }
+      return { epoch, writeSeq };
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 在单一一致只读快照内按键集分块流式聚合 SQLite 账本中每个会话的 Token / 费用 / 步数摘要，
+ * 每条步骤统计后立即释放，不在 Worker 进程中常驻完整瘦步骤副本。
+ *
+ * @param {string} sqliteFilePath
+ * @param {{ resolveStepModel?: Function | null, computeStepCost: Function, normalizeSessionUuid: Function }} helpers
+ * @returns {Map<string, object> | null}
+ */
+export function tslStreamSessionAccountingSummaries(
+  sqliteFilePath,
+  { resolveStepModel = null, computeStepCost, normalizeSessionUuid } = {}
+) {
+  if (!sqliteFilePath || !existsSync(sqliteFilePath)) return null;
+  return tslWithSqliteConnection(sqliteFilePath, { readOnly: true }, (db) => {
+    const tables = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('conversations', 'steps')")
+      .all();
+    if (!Array.isArray(tables) || tables.length < 2) return null;
+
+    const internString = tslCreateInternPool();
+    const totalsByCid = new Map();
+    const metaByRawCid = new Map();
+    const seenCids = new Set();
+
+    db.exec('BEGIN');
+    try {
+      const convRows = db.prepare('SELECT cascade_id, is_archived FROM conversations').all();
+      for (const row of convRows || []) {
+        if (!row?.cascade_id) continue;
+        metaByRawCid.set(row.cascade_id, Boolean(row.is_archived));
+      }
+
+      const firstChunkStmt = db.prepare(
+        `SELECT cascade_id, pos, accounting_json
+         FROM steps
+         ORDER BY cascade_id ASC, pos ASC
+         LIMIT ?`
+      );
+      const nextChunkStmt = db.prepare(
+        `SELECT cascade_id, pos, accounting_json
+         FROM steps
+         WHERE (cascade_id, pos) > (?, ?)
+         ORDER BY cascade_id ASC, pos ASC
+         LIMIT ?`
+      );
+      const arrayRows = typeof firstChunkStmt.setReturnArrays === 'function';
+      if (arrayRows) {
+        firstChunkStmt.setReturnArrays(true);
+        nextChunkStmt.setReturnArrays(true);
+      }
+
+      let curRawCid = null;
+      let curStepCount = 0;
+      let curTotalTokens = 0;
+      let curCostUsd = 0;
+
+      const commitCurrent = () => {
+        if (!curRawCid || !metaByRawCid.has(curRawCid)) return;
+        seenCids.add(curRawCid);
+        const cid = normalizeSessionUuid(curRawCid);
+        if (!cid) return;
+        const summary = {
+          recorded: true,
+          stepCount: curStepCount,
+          totalTokens: curTotalTokens,
+          costUsd: +curCostUsd.toFixed(4),
+          archived: Boolean(metaByRawCid.get(curRawCid)),
+          hasUsage: curStepCount > 0 || curTotalTokens > 0,
+        };
+        const prev = totalsByCid.get(cid);
+        if (!prev || summary.stepCount > prev.stepCount) {
+          totalsByCid.set(cid, summary);
+        }
+      };
+
+      let chunk = firstChunkStmt.all(HYDRATE_STEP_CHUNK_SIZE);
+      while (chunk.length > 0) {
+        for (let i = 0; i < chunk.length; i += 1) {
+          const sRow = chunk[i];
+          const rawCid = arrayRows ? sRow[0] : sRow.cascade_id;
+          if (rawCid !== curRawCid) {
+            commitCurrent();
+            curRawCid = rawCid;
+            curStepCount = 0;
+            curTotalTokens = 0;
+            curCostUsd = 0;
+          }
+          if (!metaByRawCid.has(rawCid)) continue;
+          let parsedAcc = null;
+          try {
+            parsedAcc = JSON.parse(arrayRows ? sRow[2] : sRow.accounting_json);
+          } catch {
+            continue;
+          }
+          const st = buildSlimStepFromAccounting(parsedAcc, internString);
+          if (!st || typeof st !== 'object') continue;
+          curStepCount += 1;
+          const inTok = Math.max(0, Number(st.inputTokens || 0));
+          const cacheTok = Math.max(0, Number(st.cacheReadTokens || 0));
+          const outTok = Math.max(0, Number(st.outputTokens || 0));
+          curTotalTokens += inTok + cacheTok + outTok;
+          if (resolveStepModel) {
+            try {
+              const mInfo = resolveStepModel(st);
+              const c = computeStepCost(st, mInfo?.pricing);
+              if (Number.isFinite(c) && c > 0) curCostUsd += c;
+            } catch {
+              // ignore pricing failure on single step
+            }
+          }
+        }
+        if (chunk.length < HYDRATE_STEP_CHUNK_SIZE) break;
+        const lastRow = chunk[chunk.length - 1];
+        chunk = nextChunkStmt.all(
+          arrayRows ? lastRow[0] : lastRow.cascade_id,
+          arrayRows ? lastRow[1] : lastRow.pos,
+          HYDRATE_STEP_CHUNK_SIZE
+        );
+      }
+      commitCurrent();
+
+      for (const [rawCid, archived] of metaByRawCid.entries()) {
+        if (seenCids.has(rawCid)) continue;
+        const cid = normalizeSessionUuid(rawCid);
+        if (!cid || totalsByCid.has(cid)) continue;
+        totalsByCid.set(cid, {
+          recorded: true,
+          stepCount: 0,
+          totalTokens: 0,
+          costUsd: 0,
+          archived,
+          hasUsage: false,
+        });
+      }
+    } finally {
+      try {
+        db.exec('COMMIT');
+      } catch {
+        // ignore read transaction close error
+      }
+    }
+    return totalsByCid;
+  });
 }

@@ -44,6 +44,7 @@ import {
 } from './readers.mjs';
 import { findProtectedMigrationArchives } from './storage/artifacts.mjs';
 import { getLocalTrajectoryCacheStore } from '../storage/cache/local-store.mjs';
+import { tslStreamSessionAccountingSummaries } from '../storage/ledger/read.mjs';
 import { getPricingPhaseEpoch, pricingCatalogRevision } from '../pricing/catalog.mjs';
 import {
   hasBuiltinNodeSqlite,
@@ -184,10 +185,49 @@ export async function prepareSessionScanOverlay(options = {}) {
   return { replace: overlay.replace, totals };
 }
 
+function sameLedgerTelemetrySummary(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.recorded === b.recorded &&
+    a.stepCount === b.stepCount &&
+    a.totalTokens === b.totalTokens &&
+    a.costUsd === b.costUsd &&
+    a.archived === b.archived &&
+    a.hasUsage === b.hasUsage
+  );
+}
+
 function buildLedgerTelemetryLookup(cacheStore, warnings = null) {
   const empty = { get: () => null };
   if (!cacheStore || typeof cacheStore.listCachedTrajectoryEntries !== 'function') {
     return empty;
+  }
+  const sqlitePath =
+    cacheStore.isSqliteBacked && !cacheStore.isLoaded?.()
+      ? cacheStore.getSqliteFilePath?.() || ''
+      : '';
+  if (sqlitePath) {
+    try {
+      let resolver = null;
+      try {
+        resolver = createStepModelResolver();
+      } catch {
+        resolver = null;
+      }
+      const streamed = tslStreamSessionAccountingSummaries(sqlitePath, {
+        resolveStepModel: resolver,
+        computeStepCost,
+        normalizeSessionUuid,
+      });
+      if (streamed) {
+        return { get: (cid) => streamed.get(cid) || null };
+      }
+    } catch (err) {
+      if (Array.isArray(warnings)) {
+        warnings.push(`ledger_telemetry_stream_fallback: ${err?.message || 'stream_failed'}`);
+      }
+    }
   }
   let entries = [];
   try {
@@ -514,7 +554,7 @@ function scanSingleClientSessions(
     const cached = item.projection;
     if (
       cached &&
-      cached.ledgerTelemetry === ledgerTelemetry &&
+      sameLedgerTelemetrySummary(cached.ledgerTelemetry, ledgerTelemetry) &&
       cached.tableParent === tableParent &&
       cached.questionParent === questionParent &&
       cached.runningChecked === runningClients.checked &&
