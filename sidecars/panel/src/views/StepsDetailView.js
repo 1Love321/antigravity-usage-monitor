@@ -30,7 +30,6 @@ import {
   normalizeStepTableColumns as normalizeClientStepColumns,
   normalizeStepTokenComboFormat as normalizeClientStepTokenComboFormat,
 } from '../../shared/settings-normalization.mjs';
-import { normalizeDisplayCurrency } from '../../shared/currency-catalog.mjs';
 import {
   computeStepQuickChipCounts,
   filterStepsBySearchAndChip,

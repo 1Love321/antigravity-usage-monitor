@@ -176,7 +176,7 @@ test('groupStepsByTurn partitions chronological & reverse-chronological steps wi
   assert.equal(t1.startContextTokens, 3300);
   assert.equal(t1.endContextTokens, 52500);
   assert.equal(t1.contextDeltaTokens, 49200);
-  assert.deepEqual(t1.modelsUsed, ['4-carbon', '4-helix']);
+  assert.deepEqual(t1.modelsUsed, ['Gemini 4 Carbon', 'Gemini 4 Helix']);
   const upstreamModeTurns = groupStepsByTurn(chronoSteps, {
     reverseOrder: false,
     displaySettings: { modelDisplayMode: 'upstream' },
@@ -461,6 +461,14 @@ test('StepsDetailView integrates single 3-option sub-tab (按轮 / 按步查看 
       totalTokens: 6400,
       contextTokens: 30000,
       cacheHitPct: 16.7,
+      cacheDiagnosis: {
+        kind: 'ttl_expired',
+        severity: 'warn',
+        cacheHitPct: 16.7,
+        baselineHitPct: 90,
+        uncachedInputTokens: 5000,
+        extraCostUsd: 0.01,
+      },
       costUsd: 0.015,
       isTurnStart: false,
       turnIndex: 1,
@@ -633,14 +641,14 @@ test('StepsDetailView integrates single 3-option sub-tab (按轮 / 按步查看 
     ['按轮', '按步查看 (2/4)', '总汇总']
   );
 
-  // Clear search -> restores both turns; click low_cache chip -> narrows to T#1 (step #2)
+  // Clear search -> restores both turns; click cache_miss chip -> narrows to T#1 (step #2)
   view.refs.stepSearchInput.value = '';
   view.refs.stepSearchInput.dispatchEvent({ type: 'input', target: view.refs.stepSearchInput });
-  const lowCacheChip = view.refs.stepQuickChipsEl
+  const cacheMissChip = view.refs.stepQuickChipsEl
     .querySelectorAll('.seg-btn')
-    .find((b) => b.getAttribute('data-seg-value') === 'low_cache');
-  assert.ok(lowCacheChip);
-  lowCacheChip.dispatchEvent({ type: 'click', stopPropagation() {} });
+    .find((b) => b.getAttribute('data-seg-value') === 'cache_miss');
+  assert.ok(cacheMissChip);
+  cacheMissChip.dispatchEvent({ type: 'click', stopPropagation() {} });
   filteredItems = view.refs.turnsList.refs.listEl.querySelectorAll('.step-turn-item');
   assert.equal(filteredItems.length, 1);
   assert.equal(filteredItems[0].querySelector('.step-turn-badge').textContent, '#1');
@@ -651,7 +659,7 @@ test('StepsDetailView integrates single 3-option sub-tab (按轮 / 按步查看 
   );
 
   // 7) Conversation switch resets expanded state while keeping UI-session turns sub-tab
-  lowCacheChip.dispatchEvent({ type: 'click', stopPropagation() {} });
+  cacheMissChip.dispatchEvent({ type: 'click', stopPropagation() {} });
   view.refs.turnsList.refs.toggleAllBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
   assert.equal(view.refs.turnsList.refs.expandedTurnIds.size, 2);
 
