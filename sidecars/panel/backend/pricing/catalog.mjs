@@ -9,8 +9,9 @@
  * - 版本号（遵循 SemVer 2.0）与更新包 URL 均经过严格格式与可信 GitHub 域名白名单校验。
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { threadId } from 'node:worker_threads';
 import { parseIsoMs } from '../metrics/measurement.mjs';
 import { loadJson } from '../storage/cache/json-files.mjs';
 import {
@@ -118,6 +119,160 @@ export const pluginUpdateState = {
   installHealth: null,
   inFlight: null,
 };
+
+export const GIT_UPDATE_CLAIM_PREFIX = 'usage-monitor-update-claim-';
+export const GIT_UPDATE_CLAIM_STALE_MS = 45 * 1000;
+export const GIT_UPDATE_CLAIM_MAX_AGE_MS = 10 * 60 * 1000;
+
+let knownActiveSamePidWorkerThreads = null;
+
+export function setActiveSamePidWorkerThreads(threadIds) {
+  if (!Array.isArray(threadIds)) {
+    knownActiveSamePidWorkerThreads = null;
+    return;
+  }
+  knownActiveSamePidWorkerThreads = new Set(
+    threadIds.map((id) => Number(id)).filter((id) => Number.isSafeInteger(id) && id > 0)
+  );
+}
+
+export function resolvePluginGitDir(pluginRoot = PLUGIN_ROOT) {
+  const dotGit = join(pluginRoot, '.git');
+  if (!existsSync(dotGit)) return '';
+  try {
+    const st = statSync(dotGit);
+    if (st && typeof st.isFile === 'function' && st.isFile()) {
+      const content = String(readFileSync(dotGit, 'utf8') || '');
+      const match = /^gitdir:\s*(.+)$/im.exec(content);
+      if (!match) return '';
+      const rawDir = match[1].trim();
+      if (!rawDir) return '';
+      if (rawDir.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(rawDir)) {
+        return rawDir;
+      }
+      return join(pluginRoot, rawDir);
+    }
+  } catch {
+    return '';
+  }
+  return dotGit;
+}
+
+export function parseGitUpdateClaimFilename(filename) {
+  const name = String(filename || '');
+  if (!name.startsWith(GIT_UPDATE_CLAIM_PREFIX)) return null;
+  const parts = name.slice(GIT_UPDATE_CLAIM_PREFIX.length).split('-');
+  const pid = Number(parts[0]);
+  if (!Number.isSafeInteger(pid) || pid <= 0) return null;
+  const parsedThreadId = parts.length >= 2 && /^\d+$/.test(parts[1]) ? Number(parts[1]) : NaN;
+  return {
+    pid,
+    threadId: Number.isSafeInteger(parsedThreadId) ? parsedThreadId : NaN,
+  };
+}
+
+export function inspectGitUpdateClaims(
+  gitDir,
+  {
+    nowMs = Date.now(),
+    staleMs = GIT_UPDATE_CLAIM_STALE_MS,
+    maxAgeMs = GIT_UPDATE_CLAIM_MAX_AGE_MS,
+    excludeName = '',
+    removeStale = false,
+  } = {}
+) {
+  const activeClaims = [];
+  const staleRemoved = [];
+  if (!gitDir || !existsSync(gitDir)) return { activeClaims, staleRemoved };
+  let names = [];
+  try {
+    names = readdirSync(gitDir);
+  } catch {
+    return { activeClaims, staleRemoved };
+  }
+  for (const name of names) {
+    if (name === excludeName || !name.startsWith(GIT_UPDATE_CLAIM_PREFIX)) continue;
+    const parsedName = parseGitUpdateClaimFilename(name);
+    if (!parsedName) continue;
+    const fullPath = join(gitDir, name);
+    let st;
+    try {
+      st = statSync(fullPath, { throwIfNoEntry: false });
+    } catch {
+      continue;
+    }
+    if (!st) continue;
+    let meta = null;
+    if (Number(st.size || 0) > 0) {
+      try {
+        const parsed = JSON.parse(readFileSync(fullPath, 'utf8'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          meta = parsed;
+        }
+      } catch {
+        meta = null;
+      }
+    }
+    const pid =
+      Number.isSafeInteger(Number(meta?.pid)) && Number(meta.pid) > 0
+        ? Number(meta.pid)
+        : parsedName.pid;
+    const claimThreadId = Number.isSafeInteger(Number(meta?.threadId))
+      ? Number(meta.threadId)
+      : parsedName.threadId;
+    const heartbeatMs = Number(meta?.heartbeatMs) > 0 ? Number(meta.heartbeatMs) : Number(st.mtimeMs || 0);
+    const startedAtMs = Number(meta?.startedAtMs) > 0 ? Number(meta.startedAtMs) : Number(st.mtimeMs || 0);
+
+    let pidAlive = true;
+    if (typeof process?.kill === 'function') {
+      try {
+        process.kill(pid, 0);
+      } catch (err) {
+        if (err?.code === 'ESRCH') {
+          pidAlive = false;
+        }
+      }
+    }
+    const selfThreadId = typeof threadId === 'number' ? threadId : 0;
+    const samePidThreadDead = Boolean(
+      pidAlive &&
+        pid === process.pid &&
+        knownActiveSamePidWorkerThreads instanceof Set &&
+        Number.isSafeInteger(claimThreadId) &&
+        claimThreadId > 0 &&
+        claimThreadId !== selfThreadId &&
+        !knownActiveSamePidWorkerThreads.has(claimThreadId)
+    );
+    const staleByHeartbeat = heartbeatMs > 0 && nowMs - heartbeatMs >= staleMs;
+    const staleByMaxAge = startedAtMs > 0 && nowMs - startedAtMs >= maxAgeMs;
+    if (!pidAlive || samePidThreadDead || staleByHeartbeat || staleByMaxAge) {
+      if (removeStale) {
+        try {
+          rmSync(fullPath, { force: true, maxRetries: 6, retryDelay: 80 });
+          staleRemoved.push(name);
+        } catch {
+          // 忽略并发清理异常
+        }
+      }
+      continue;
+    }
+    activeClaims.push({
+      name,
+      path: fullPath,
+      pid,
+      threadId: claimThreadId,
+      heartbeatMs,
+      startedAtMs,
+    });
+  }
+  return { activeClaims, staleRemoved };
+}
+
+export function isGitUpdateClaimActiveOnDisk(pluginRoot = PLUGIN_ROOT, opts = undefined) {
+  const gitDir = resolvePluginGitDir(pluginRoot);
+  if (!gitDir) return false;
+  return inspectGitUpdateClaims(gitDir, opts).activeClaims.length > 0;
+}
 
 /**
  * 当前生效的模型价格表与占位符映射表（通过就地更新属性保持跨模块引用一致）。
@@ -600,7 +755,7 @@ export function getCloudStatus() {
     placeholderCount: Object.keys(PLACEHOLDER_MAP).length,
     isSyncing: Boolean(cloudSyncState.isSyncing),
     lastSyncError: cloudSyncState.lastError || null,
-    isUpdating: Boolean(pluginUpdateState.isUpdating),
+    isUpdating: Boolean(pluginUpdateState.isUpdating || isGitUpdateClaimActiveOnDisk(PLUGIN_ROOT)),
     lastUpdateResult: pluginUpdateState.lastResult || null,
     lastUpdateError: pluginUpdateState.lastError || null,
   };

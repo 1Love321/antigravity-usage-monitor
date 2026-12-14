@@ -20,63 +20,28 @@
  */
 
 import {
-  CLOUD_CATALOG_URLS,
-  CLOUD_SYNC_RETRY_COOLDOWN_MS,
-  CLOUD_SYNC_TTL_MS,
-  DEFAULT_ARCHIVE_FALLBACK_URL,
-  DEFAULT_DOWNLOAD_URL,
-  LEGACY_GITHUB_REPOS,
-  OFFICIAL_GITHUB_REPO,
-  cloudSyncState,
-  compareSemver,
-  getCloudStatus,
-  isValidSemver,
-  pluginUpdateState,
-  readInstalledPluginVersion,
-  rebuildActiveCatalog,
-  sanitizeCatalogPayload,
+  CLOUD_CATALOG_URLS, CLOUD_SYNC_RETRY_COOLDOWN_MS, CLOUD_SYNC_TTL_MS,
+  DEFAULT_ARCHIVE_FALLBACK_URL, DEFAULT_DOWNLOAD_URL, LEGACY_GITHUB_REPOS, OFFICIAL_GITHUB_REPO,
+  cloudSyncState, compareSemver, getCloudStatus, isValidSemver,
+  pluginUpdateState, readInstalledPluginVersion, rebuildActiveCatalog, sanitizeCatalogPayload,
+  isGitUpdateClaimActiveOnDisk, resolvePluginGitDir,
 } from '../pricing/catalog.mjs';
-import {
-  DATA_DIR,
-  LS_ADDR,
-  REMOTE_CATALOG_CACHE_FILE,
-  lsRuntimeEndpoint,
-} from '../core/environment.mjs';
+import { DATA_DIR, LS_ADDR, REMOTE_CATALOG_CACHE_FILE, lsRuntimeEndpoint } from '../core/environment.mjs';
 import { PLUGIN_ROOT } from '../core/paths.mjs';
 import { basename, dirname, join } from 'node:path';
-import {
-  chmodSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { loadJson, saveJson } from '../storage/cache/json-files.mjs';
-import {
-  normalizeNetworkProxyMode,
-  normalizeNetworkProxyUrl,
-} from '../../shared/settings-normalization.mjs';
+import { removePathQuietly, removePathSafely } from '../core/fs-atomic.mjs';
+import { normalizeNetworkProxyMode, normalizeNetworkProxyUrl } from '../../shared/settings-normalization.mjs';
 import { loadSettings } from '../settings/store.mjs';
-import {
-  PLUGIN_PROXY_ENV_KEYS,
-  resolveEffectivePluginProxyUrl,
-} from '../proxy/system-proxy.mjs';
+import { PLUGIN_PROXY_ENV_KEYS, resolveEffectivePluginProxyUrl } from '../proxy/system-proxy.mjs';
 import { fetchHttpsViaExplicitProxy } from '../proxy/tunnel.mjs';
 import {
-  DEFERRED_UPDATE_TRIGGER_FILES,
-  STALE_UPDATE_STAGING_MAX_AGE_MS,
-  applyStagedGitFastForwardUpdate,
-  formatCorruptedCoreFilesError,
-  inspectRequiredPluginFiles,
-  normalizeUpdatePathKey,
-  recoverStagedGitFastForwardUpdate,
-  runUpdaterExecFile,
-  verifyPluginJsSyntax,
+  DEFERRED_UPDATE_TRIGGER_FILES, STALE_UPDATE_STAGING_MAX_AGE_MS,
+  applyStagedGitFastForwardUpdate, formatCorruptedCoreFilesError, inspectGitPorcelainWorktree,
+  inspectRequiredPluginFiles, isPluginUpdateBusy, normalizeUpdatePathKey,
+  recoverStagedGitFastForwardUpdate, runUpdaterExecFile, sweepStaleUpdateTempFiles, verifyPluginJsSyntax,
 } from './staged-apply.mjs';
 
 function extractGitRemoteHostname(rawRemoteUrl) {
@@ -265,11 +230,7 @@ function pruneExtraneousFiles(targetDir, referenceDir) {
     if (!isSafeCopyPath(targetChild)) continue;
     const refChild = join(referenceDir, name);
     if (!existsSync(refChild)) {
-      try {
-        rmSync(targetChild, { recursive: true, force: true });
-      } catch {
-        // 忽略单项删除异常
-      }
+      try { rmSync(targetChild, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 }); } catch {}
     } else {
       pruneExtraneousFiles(targetChild, refChild);
     }
@@ -329,12 +290,7 @@ export function applyExtractedPluginUpdate({
 
     // 保留 backupDir 支撑触发文件写入期回滚，提前清理大体积压缩包和解压目录以缩短收尾清理耗时
     for (const tempPath of [zipFile, extractDir]) {
-      if (!tempPath) continue;
-      try {
-        rmSync(tempPath, { recursive: true, force: true });
-      } catch {
-        // 忽略临时清理错误
-      }
+      if (tempPath) removePathQuietly(tempPath);
     }
 
     for (const item of deferredFiles) {
@@ -359,11 +315,7 @@ export function applyExtractedPluginUpdate({
   }
 
   if (stagingDir) {
-    try {
-      rmSync(stagingDir, { recursive: true, force: true });
-    } catch {
-      // 忽略临时目录清理错误（若此时恰好被宿主重启，由新进程启动扫尾清理）
-    }
+    removePathQuietly(stagingDir);
   }
 }
 
@@ -382,7 +334,7 @@ export function cleanupStaleUpdateStagingDirs({
 } = {}) {
   const removed = [];
   let minRemainingMs = 0;
-  if (pluginUpdateState.isUpdating || !dataDir || !existsSync(dataDir)) {
+  if (isPluginUpdateBusy() || !dataDir || !existsSync(dataDir)) {
     return { removed, deferredDelayMs: 0 };
   }
   let names = [];
@@ -410,7 +362,7 @@ export function cleanupStaleUpdateStagingDirs({
       continue;
     }
     try {
-      rmSync(fullPath, { recursive: true, force: true });
+      removePathSafely(fullPath);
       removed.push(name);
     } catch {
       // 忽略清理异常
@@ -663,6 +615,24 @@ export async function extractZipArchive(
   }
 }
 
+function formatUpdaterPathPreview(paths, maxItems = 4) {
+  const clean = (Array.isArray(paths) ? paths : []).map((p) => String(p || '').trim()).filter(Boolean);
+  if (clean.length === 0) return '';
+  if (clean.length <= maxItems) return clean.join(', ');
+  return `${clean.slice(0, maxItems).join(', ')} 等 ${clean.length} 项`;
+}
+
+async function readRemoteManifestVersion(refName) {
+  try {
+    const showRes = await runUpdaterExecFile('git', ['-C', PLUGIN_ROOT, 'show', `${refName}:plugin.json`]);
+    const parsedManifest = JSON.parse(showRes.stdout || '{}');
+    const rawVer = typeof parsedManifest?.version === 'string' ? parsedManifest.version.trim() : '';
+    return isValidSemver(rawVer) ? rawVer.replace(/^v/i, '') : '';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * 执行插件本体更新（支持手动一键更新与后台静默更新）。
  *
@@ -694,199 +664,171 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
       if (hasGit) {
         // 0. 开发仓库（非 ~/.gemini/config/plugins/）一律禁止后台自动更新
         if (isAuto && !isInstalledPluginDir) {
-          const msg = '当前处于本地开发仓库，已自动禁用后台静默更新';
           const result = {
-            ok: false,
-            skipped: true,
-            mode: 'git',
-            reason: 'dev_repo_auto_disabled',
-            previousVersion,
-            currentVersion: previousVersion,
-            message: msg,
-            updatedAtMs: Date.now(),
+            ok: false, skipped: true, mode: 'git', reason: 'dev_repo_auto_disabled',
+            previousVersion, currentVersion: previousVersion,
+            message: '当前处于本地开发仓库，已自动禁用后台静默更新', updatedAtMs: Date.now(),
           };
           pluginUpdateState.lastResult = result;
           return result;
         }
-
+        if (isGitUpdateClaimActiveOnDisk(PLUGIN_ROOT)) {
+          return {
+            ok: false, skipped: true, inProgress: true, mode: 'git', reason: 'update_in_progress',
+            previousVersion, currentVersion: previousVersion,
+            message: '另一个窗口或后台进程正在更新插件，请稍候…', updatedAtMs: Date.now(),
+          };
+        }
         if (await recoverStagedGitFastForwardUpdate()) {
           rebuildActiveCatalog();
           const currentVersion = readInstalledPluginVersion();
           const result = {
-            ok: true,
-            mode: 'git',
-            recovered: true,
-            previousVersion,
-            currentVersion,
-            restarting: true,
-            message: `已完成 Git 插件更新恢复 (v${currentVersion})，正在重启面板…`,
-            updatedAtMs: Date.now(),
+            ok: true, mode: 'git', recovered: true, previousVersion, currentVersion, restarting: true,
+            message: `已完成 Git 插件更新恢复 (v${currentVersion})，正在重启面板…`, updatedAtMs: Date.now(),
           };
           pluginUpdateState.lastResult = result;
           scheduleSidecarRestart();
           return result;
         }
 
-        // 1. 全量工作区检查（包含未跟踪文件 ??）：只要存在任何未提交改动或新增未跟踪文件，立即中止
-        let statusRes;
-        try {
-          statusRes = await runUpdaterExecFile('git', ['-C', PLUGIN_ROOT, 'status', '--porcelain']);
-        } catch (statusErr) {
-          const detail = String(statusErr?.message || '');
-          if (/index\.lock/i.test(detail)) {
+        sweepStaleUpdateTempFiles(PLUGIN_ROOT);
+        const preGitDir = resolvePluginGitDir(PLUGIN_ROOT);
+        if (preGitDir) {
+          if (existsSync(join(preGitDir, 'index.lock'))) {
             throw new Error(
               '检测到残留的 .git/index.lock（可能因上次更新被中断），请删除该锁文件并执行 git reset --hard origin/main 后重试'
             );
           }
-          throw statusErr;
+          const inProgressMarker = ['MERGE_HEAD', 'REBASE_HEAD', 'CHERRY_PICK_HEAD', 'rebase-merge', 'rebase-apply']
+            .find((name) => existsSync(join(preGitDir, name)));
+          if (inProgressMarker) {
+            const msg = `检测到未完成的 Git 操作 (${inProgressMarker})，请先完成或中止该操作后重试`;
+            pluginUpdateState.lastError = isAuto ? null : msg;
+            pluginUpdateState.lastResult = {
+              ok: false, skipped: true, mode: 'git', reason: 'merge_or_rebase_in_progress',
+              previousVersion, currentVersion: previousVersion, message: msg, updatedAtMs: Date.now(),
+            };
+            return pluginUpdateState.lastResult;
+          }
         }
-        const isDirty = statusRes.stdout.trim().length > 0;
-        if (isDirty) {
-          const msg = isInstalledPluginDir
-            ? '本地文件有改动，已跳过覆盖更新'
-            : '开发目录有未提交修改，已跳过更新';
+
+        // 1. 全量工作区检查（包含未跟踪文件 ??、冲突码与 Windows CRLF stat 漂移核验）
+        const gitRunner = (...args) => runUpdaterExecFile('git', ['-C', PLUGIN_ROOT, ...args]);
+        const wtState = await inspectGitPorcelainWorktree(gitRunner, preGitDir);
+        if (wtState.conflicted) {
+          const detail = formatUpdaterPathPreview(wtState.conflictPaths);
+          const msg = `检测到未解决的 Git 冲突，已跳过更新${detail ? `（${detail}）` : ''}`;
           pluginUpdateState.lastError = isAuto ? null : msg;
           pluginUpdateState.lastResult = {
-            ok: false,
-            skipped: true,
-            mode: 'git',
-            reason: 'dirty_worktree',
-            previousVersion,
-            currentVersion: previousVersion,
-            message: msg,
-            updatedAtMs: Date.now(),
+            ok: false, skipped: true, mode: 'git', reason: 'merge_conflict',
+            previousVersion, currentVersion: previousVersion, message: msg, updatedAtMs: Date.now(),
+          };
+          return pluginUpdateState.lastResult;
+        }
+        if (wtState.dirty) {
+          const detail = formatUpdaterPathPreview(wtState.dirtyPaths);
+          const baseMsg = isInstalledPluginDir ? '本地文件有改动，已跳过覆盖更新' : '开发目录有未提交修改，已跳过更新';
+          const msg = detail ? `${baseMsg}（${detail}）` : baseMsg;
+          pluginUpdateState.lastError = isAuto ? null : msg;
+          pluginUpdateState.lastResult = {
+            ok: false, skipped: true, mode: 'git', reason: 'dirty_worktree',
+            previousVersion, currentVersion: previousVersion, message: msg, updatedAtMs: Date.now(),
           };
           return pluginUpdateState.lastResult;
         }
 
         // 2. 分支检查：仅当处于 main 或 release/* 发布分支时才允许快进拉取，防止污染特性分支或游离 HEAD
-        const branchRes = await runUpdaterExecFile('git', [
-          '-C',
-          PLUGIN_ROOT,
-          'rev-parse',
-          '--abbrev-ref',
-          'HEAD',
-        ]);
+        const branchRes = await runUpdaterExecFile('git', ['-C', PLUGIN_ROOT, 'rev-parse', '--abbrev-ref', 'HEAD']);
         const currentBranch = branchRes.stdout.trim();
         const isAllowedBranch =
-          !currentBranch ||
-          currentBranch === 'main' ||
-          /^release\/[0-9A-Za-z._-]+$/.test(currentBranch);
+          !currentBranch || currentBranch === 'main' || /^release\/[0-9A-Za-z._-]+$/.test(currentBranch);
         if (!isAllowedBranch) {
           const msg = `当前分支为 ${currentBranch}，已跳过更新`;
           pluginUpdateState.lastError = isAuto ? null : msg;
           pluginUpdateState.lastResult = {
-            ok: false,
-            skipped: true,
-            mode: 'git',
-            reason: 'not_on_main_branch',
-            branch: currentBranch,
-            previousVersion,
-            currentVersion: previousVersion,
-            message: msg,
-            updatedAtMs: Date.now(),
+            ok: false, skipped: true, mode: 'git', reason: 'not_on_main_branch',
+            branch: currentBranch, previousVersion, currentVersion: previousVersion,
+            message: msg, updatedAtMs: Date.now(),
           };
           return pluginUpdateState.lastResult;
         }
 
         const targetBranch = currentBranch || 'main';
-        const remoteRef = `origin/${targetBranch}`;
-
         // 3. 存量旧仓库远程地址平滑迁移：若 origin 仍指向已更换的旧官方仓库，自动切换至新仓库地址
         let activeOriginUrl = '';
         try {
-          const remoteUrlRes = await runUpdaterExecFile('git', [
-            '-C',
-            PLUGIN_ROOT,
-            'remote',
-            'get-url',
-            'origin',
-          ]);
+          const remoteUrlRes = await runUpdaterExecFile('git', ['-C', PLUGIN_ROOT, 'remote', 'get-url', 'origin']);
           activeOriginUrl = String(remoteUrlRes.stdout || '').trim();
           const migratedRemoteUrl = resolveMigratedGitRemoteUrl(remoteUrlRes.stdout);
           if (migratedRemoteUrl) {
-            await runUpdaterExecFile('git', [
-              '-C',
-              PLUGIN_ROOT,
-              'remote',
-              'set-url',
-              'origin',
-              migratedRemoteUrl,
-            ]);
+            await runUpdaterExecFile('git', ['-C', PLUGIN_ROOT, 'remote', 'set-url', 'origin', migratedRemoteUrl]);
             activeOriginUrl = migratedRemoteUrl;
           }
         } catch {
           // 忽略非标准 remote 配置异常，不阻断常规拉取
         }
 
-        // 4. 只读拉取远端分支引用，并严格从 origin/<branch>:plugin.json 读取远端版本号（严禁回退使用缓存版本）
+        // 4. 显式 refspec 拉取（兼容 --single-branch 克隆与 release/* 分支升级至 main）
         const gitNetOpts = await resolveGitNetworkExecOpts(activeOriginUrl);
-        await runUpdaterExecFile('git', ['-C', PLUGIN_ROOT, 'fetch', 'origin', targetBranch, '--tags'], gitNetOpts);
-
-        let remoteVersion = '';
+        let mainFetchErr = null;
         try {
-          const showRes = await runUpdaterExecFile('git', [
-            '-C',
-            PLUGIN_ROOT,
-            'show',
-            `${remoteRef}:plugin.json`,
-          ]);
-          const parsedManifest = JSON.parse(showRes.stdout || '{}');
-          const rawVer =
-            typeof parsedManifest?.version === 'string' ? parsedManifest.version.trim() : '';
-          if (isValidSemver(rawVer)) {
-            remoteVersion = rawVer.replace(/^v/i, '');
+          await runUpdaterExecFile(
+            'git',
+            ['-C', PLUGIN_ROOT, 'fetch', 'origin', '+refs/heads/main:refs/remotes/origin/main', '--tags'],
+            { ...gitNetOpts, timeout: 60000 }
+          );
+        } catch (err) {
+          if (targetBranch === 'main') throw err;
+          mainFetchErr = err;
+        }
+        if (targetBranch !== 'main') {
+          try {
+            await runUpdaterExecFile(
+              'git',
+              ['-C', PLUGIN_ROOT, 'fetch', 'origin', `+refs/heads/${targetBranch}:refs/remotes/origin/${targetBranch}`, '--tags'],
+              { ...gitNetOpts, timeout: 60000 }
+            );
+          } catch (branchErr) {
+            if (mainFetchErr) throw branchErr;
           }
-        } catch {
-          remoteVersion = '';
         }
 
-        // 5. 强制版本门禁：远端版本无法确认或不高于当前版本时，严禁执行 git pull 降级/覆盖
+        let remoteRef = 'origin/main';
+        let remoteVersion = await readRemoteManifestVersion('origin/main');
+        if (targetBranch !== 'main') {
+          const branchRemoteRef = `origin/${targetBranch}`;
+          const branchVersion = await readRemoteManifestVersion(branchRemoteRef);
+          if (branchVersion && (!remoteVersion || compareSemver(branchVersion, remoteVersion) >= 0)) {
+            remoteRef = branchRemoteRef;
+            remoteVersion = branchVersion;
+          }
+        }
+
+        // 5. 强制版本门禁：远端版本无法确认或不高于当前版本时，严禁执行降级/覆盖
         if (!remoteVersion || compareSemver(remoteVersion, previousVersion) <= 0) {
-          const msg = `当前已是最新版本 (v${previousVersion})`;
           const result = {
-            ok: false,
-            skipped: true,
-            upToDate: true,
-            mode: 'git',
-            reason: 'already_up_to_date',
-            previousVersion,
-            currentVersion: previousVersion,
-            remoteVersion: remoteVersion || previousVersion,
-            message: msg,
-            updatedAtMs: Date.now(),
+            ok: false, skipped: true, upToDate: true, mode: 'git', reason: 'already_up_to_date',
+            previousVersion, currentVersion: previousVersion, remoteVersion: remoteVersion || previousVersion,
+            message: `当前已是最新版本 (v${previousVersion})`, updatedAtMs: Date.now(),
           };
           pluginUpdateState.lastResult = result;
           return result;
         }
 
-        // 6. 提交拓扑预检：确保当前 HEAD 是远端分支的祖先提交（无本地超前或分叉提交）
+        // 6. 提交拓扑预检：确保当前 HEAD 是远端目标分支的祖先提交（无本地超前或分叉提交）
         try {
-          await runUpdaterExecFile('git', [
-            '-C',
-            PLUGIN_ROOT,
-            'merge-base',
-            '--is-ancestor',
-            'HEAD',
-            remoteRef,
-          ]);
+          await runUpdaterExecFile('git', ['-C', PLUGIN_ROOT, 'merge-base', '--is-ancestor', 'HEAD', remoteRef]);
         } catch {
           const msg = '本地分支存在未推送提交，已跳过更新';
           pluginUpdateState.lastError = isAuto ? null : msg;
           pluginUpdateState.lastResult = {
-            ok: false,
-            skipped: true,
-            mode: 'git',
-            reason: 'diverged_worktree',
-            previousVersion,
-            currentVersion: previousVersion,
-            message: msg,
-            updatedAtMs: Date.now(),
+            ok: false, skipped: true, mode: 'git', reason: 'diverged_worktree',
+            previousVersion, currentVersion: previousVersion, message: msg, updatedAtMs: Date.now(),
           };
           return pluginUpdateState.lastResult;
         }
 
-        // 7. 确认全部门禁通过后，执行安全分阶段快进更新（离线暂存检出 + 语法/非空校验 + 先写非触发文件 + 推进 ref/index + 压轴写 plugin.json）
+        // 7. 执行安全分阶段快进更新
         const [oldHeadRes, targetShaRes, gitDirRes] = await Promise.all([
           runUpdaterExecFile('git', ['-C', PLUGIN_ROOT, 'rev-parse', '--verify', 'HEAD']),
           runUpdaterExecFile('git', ['-C', PLUGIN_ROOT, 'rev-parse', '--verify', `${remoteRef}^{commit}`]),
@@ -899,23 +841,14 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
           throw new Error('未能解析 Git 提交或仓库元信息，已中止更新');
         }
         await applyStagedGitFastForwardUpdate({
-          pluginRoot: PLUGIN_ROOT,
-          targetBranch,
-          oldHeadSha,
-          targetSha,
-          gitDir,
-          previousVersion,
+          pluginRoot: PLUGIN_ROOT, targetBranch, oldHeadSha, targetSha, gitDir, previousVersion,
+          gitEnv: gitNetOpts?.env || null,
         });
         rebuildActiveCatalog();
         const currentVersion = readInstalledPluginVersion();
         const result = {
-          ok: true,
-          mode: 'git',
-          previousVersion,
-          currentVersion,
-          restarting: true,
-          message: `已升级至 v${currentVersion}，正在重启面板…`,
-          updatedAtMs: Date.now(),
+          ok: true, mode: 'git', previousVersion, currentVersion, restarting: true,
+          message: `已升级至 v${currentVersion}，正在重启面板…`, updatedAtMs: Date.now(),
         };
         pluginUpdateState.lastResult = result;
         scheduleSidecarRestart();
@@ -1035,15 +968,18 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
           return result;
         } catch (err) {
           lastZipErr = err;
-          try {
-            rmSync(stagingDir, { recursive: true, force: true });
-          } catch {
-            // 忽略临时目录清理错误
-          }
+          removePathQuietly(stagingDir);
         }
       }
       throw lastZipErr || new Error('未能下载可用的插件更新包');
     } catch (err) {
+      if (err?.code === 'GIT_UPDATE_BUSY') {
+        return {
+          ok: false, skipped: true, inProgress: true, mode: hasGit ? 'git' : 'zip',
+          reason: 'update_in_progress', previousVersion, currentVersion: readInstalledPluginVersion(),
+          message: '另一个进程或 Worker 正在处理插件更新，请稍候重试', updatedAtMs: Date.now(),
+        };
+      }
       const errMsg = err?.message || '插件更新失败';
       pluginUpdateState.lastError = errMsg;
       const result = {
@@ -1133,11 +1069,24 @@ export async function syncCloudCatalog({ force = false, urls = CLOUD_CATALOG_URL
           if (
             statusAfter.updateAvailable &&
             allowAutoUpdate &&
-            !pluginUpdateState.isUpdating &&
+            !isPluginUpdateBusy() &&
             pluginUpdateState.lastAutoAttemptVersion !== statusAfter.latestPluginVersion
           ) {
-            pluginUpdateState.lastAutoAttemptVersion = statusAfter.latestPluginVersion;
-            performPluginUpdate({ isAuto: true }).catch(() => {});
+            const attemptedVersion = statusAfter.latestPluginVersion;
+            pluginUpdateState.lastAutoAttemptVersion = attemptedVersion;
+            performPluginUpdate({ isAuto: true })
+              .then((autoRes) => {
+                const isTransient =
+                  autoRes && !autoRes.ok && (!autoRes.skipped || autoRes.reason === 'update_in_progress');
+                if (isTransient && pluginUpdateState.lastAutoAttemptVersion === attemptedVersion) {
+                  pluginUpdateState.lastAutoAttemptVersion = '';
+                }
+              })
+              .catch(() => {
+                if (pluginUpdateState.lastAutoAttemptVersion === attemptedVersion) {
+                  pluginUpdateState.lastAutoAttemptVersion = '';
+                }
+              });
           }
           return statusAfter;
         } catch (err) {

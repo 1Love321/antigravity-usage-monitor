@@ -531,6 +531,7 @@ export const SettingsGeneralTab = defineComponent({
       [createSvgIcon('refresh', { size: 12 }), syncPricingBtnText]
     );
 
+    let isUpdateClickBusy = false;
     const updatePluginBtnText = h('span', { text: t('settings.gen.checkUpdateBtn') });
     const updatePluginBtn = h(
       'button',
@@ -538,6 +539,8 @@ export const SettingsGeneralTab = defineComponent({
         type: 'button',
         className: 'btn-secondary',
         onClick: async () => {
+          if (isUpdateClickBusy) return;
+          isUpdateClickBusy = true;
           patchAttr(updatePluginBtn, 'disabled', true);
           try {
             if (!latestCloudStatus?.updateAvailable) {
@@ -572,6 +575,7 @@ export const SettingsGeneralTab = defineComponent({
               latestCloudStatus = res.cloudStatus;
             }
             if (res?.ok) {
+              clearPluginUpdateNotice();
               dismissedCloudErrorSig = activeCloudErrorSig;
               showCloudFeedback(res.message || t('settings.gen.updatedRestartMsg'), 5000);
             } else {
@@ -588,6 +592,7 @@ export const SettingsGeneralTab = defineComponent({
               tone: 'error',
             });
           } finally {
+            isUpdateClickBusy = false;
             if (!disposed) {
               patchAttr(updatePluginBtn, 'disabled', false);
               renderCloudStatus(latestCloudStatus);
@@ -826,20 +831,23 @@ export const SettingsGeneralTab = defineComponent({
       const curVer = cs.currentPluginVersion || '';
       const latVer = cs.latestPluginVersion || curVer;
       const modeTag = cs.installMode === 'git' ? 'Git' : 'ZIP';
+      const updatingNow = isUpdateClickBusy || Boolean(cs.isUpdating);
       patchText(versionVal, curVer ? `v${curVer}` : '—');
       if (cs.updateAvailable && draftPluginUpdateMode !== 'off') {
         patchText(versionSub, t('settings.gen.canUpgradeSub', { ver: latVer, mode: modeTag }));
         patchClasses(versionSub, { 'accent-ok': true });
-        patchText(updatePluginBtnText, t('settings.gen.upgradeToBtn', { ver: latVer }));
+        patchText(updatePluginBtnText, updatingNow ? t('capsule.updating') : t('settings.gen.upgradeToBtn', { ver: latVer }));
         patchClasses(updatePluginBtn, { 'btn-primary': true, 'btn-secondary': false });
       } else if (draftPluginUpdateMode === 'off') {
         patchText(versionSub, t('settings.gen.updateOffSub', { mode: modeTag }));
         patchClasses(versionSub, { 'accent-ok': false });
         patchText(
           updatePluginBtnText,
-          cs.updateAvailable
-            ? t('settings.gen.manualUpgradeBtn', { ver: latVer })
-            : t('settings.gen.checkUpdateBtn')
+          updatingNow
+            ? t('capsule.updating')
+            : cs.updateAvailable
+              ? t('settings.gen.manualUpgradeBtn', { ver: latVer })
+              : t('settings.gen.checkUpdateBtn')
         );
         patchClasses(updatePluginBtn, { 'btn-primary': false, 'btn-secondary': true });
       } else {
@@ -850,9 +858,10 @@ export const SettingsGeneralTab = defineComponent({
             : t('settings.gen.latestSub', { mode: modeTag })
         );
         patchClasses(versionSub, { 'accent-ok': false });
-        patchText(updatePluginBtnText, t('settings.gen.checkUpdateBtn'));
+        patchText(updatePluginBtnText, updatingNow ? t('capsule.updating') : t('settings.gen.checkUpdateBtn'));
         patchClasses(updatePluginBtn, { 'btn-primary': false, 'btn-secondary': true });
       }
+      patchAttr(updatePluginBtn, 'disabled', updatingNow);
 
       renderUpdateAlert();
     }

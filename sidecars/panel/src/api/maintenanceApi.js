@@ -5,19 +5,32 @@
 import { callSidecarApi, callSidecarApiWithCompatibility } from '../core/httpClient.js';
 
 export function postCacheRebuild(context) {
-  return callSidecarApiWithCompatibility('/api/cache/rebuild', { body: {}, context });
+  return callSidecarApiWithCompatibility('/api/cache/rebuild', {
+    body: {},
+    context,
+    cdpTimeoutMs: 60000,
+  });
 }
 export function postCloudSync(context) {
-  return callSidecarApiWithCompatibility('/api/cloud-sync', { body: {}, context });
+  return callSidecarApiWithCompatibility('/api/cloud-sync', {
+    body: {},
+    context,
+    cdpTimeoutMs: 25000,
+  });
 }
 export function postPluginUpdate(context) {
-  return callSidecarApiWithCompatibility('/api/plugin-update', { body: {}, context });
+  return callSidecarApiWithCompatibility('/api/plugin-update', {
+    body: {},
+    context,
+    cdpTimeoutMs: 60000,
+  });
 }
 export function postFxSync(context) {
   return callSidecarApiWithCompatibility('/api/fx-sync', {
     body: {},
     compatibilityBody: { __fxAction: 'sync' },
     context,
+    cdpTimeoutMs: 20000,
   });
 }
 export function postBridgeRelaunch(options, context) {
@@ -25,6 +38,7 @@ export function postBridgeRelaunch(options, context) {
     body: options,
     compatibilityBody: { ...options, __bridgeAction: 'relaunch' },
     context,
+    cdpTimeoutMs: 20000,
   });
 }
 export function requestQuotaReservationLog(context) {

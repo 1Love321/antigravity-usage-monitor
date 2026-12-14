@@ -109,6 +109,7 @@ export function resetTelemetryForEndpointSwitch() {
   resetConsumptionCacheScope();
   abortSidecarApiKey('telemetry-poll');
   abortSidecarApiKey('telemetry-force');
+  abortSidecarApiKey('telemetry-update-poll');
   abortSidecarApiKey('consumption-range');
   abortSidecarApiKey('consumption-presets');
   abortSidecarApiKey('conversation-switch');
@@ -126,8 +127,8 @@ export function resetTelemetryForEndpointSwitch() {
   }, { sync: true });
 }
 
-export async function fetchTelemetry({ force = false } = {}) {
-  if (!force && activeForceCount > 0) {
+export async function fetchTelemetry({ force = false, silent = false } = {}) {
+  if (!force && !silent && activeForceCount > 0) {
     return telemetryStore.getState().telemetry;
   }
 
@@ -159,15 +160,15 @@ export async function fetchTelemetry({ force = false } = {}) {
     if (current.customStartMs > 0) params.set('startMs', String(current.customStartMs));
     if (current.customEndMs > 0) params.set('endMs', String(current.customEndMs));
   }
-  if (force) params.set('force', '1');
+  if (force && !silent) params.set('force', '1');
   params.set('stepDetails', 'display');
   if (shouldOmitOverlaySteps()) {
     params.set('includeSteps', '0');
   }
 
-  if (force) {
+  if (force || silent) {
     inFlightTelemetryPoll = null;
-    return requestTelemetry(params, true);
+    return requestTelemetry(params, Boolean(force && !silent), { silent: Boolean(silent) });
   }
   const query = params.toString();
   const bridge = overlay ? getWindowBridgeConfig() : null;
@@ -195,7 +196,7 @@ function clearCachesIfRebuildFinished(prevTelemetry, nextPayload) {
   }
 }
 
-async function requestTelemetry(params, force) {
+async function requestTelemetry(params, force, { silent = false } = {}) {
   const reqSeq = ++latestRequestSeq;
   const readEpoch = telemetryReadEpoch;
   const context = captureEndpointContext(() => reqSeq === latestRequestSeq && readEpoch === telemetryReadEpoch);
@@ -205,6 +206,7 @@ async function requestTelemetry(params, force) {
   const reqStartMs = Number(params.get('startMs') || 0);
   const reqEndMs = Number(params.get('endMs') || 0);
   const startMs = Date.now();
+  const abortKey = silent ? 'telemetry-update-poll' : force ? 'telemetry-force' : 'telemetry-poll';
 
   if (force) {
     activeForceCount += 1;
@@ -229,7 +231,7 @@ async function requestTelemetry(params, force) {
     const previousUsageDisplay = force ? null : lastReceivedUsageDisplay;
     params.set('usageDisplayRevision', previousUsageDisplay?.revision || '');
     const cdpTimeoutMs = force ? 20000 : 10000;
-    let payload = await queryTelemetry(params, force ? 'telemetry-force' : 'telemetry-poll', context, {
+    let payload = await queryTelemetry(params, abortKey, context, {
       cdpTimeoutMs,
     });
     if (!context.isValid()) return null;
@@ -251,7 +253,7 @@ async function requestTelemetry(params, force) {
       if (stepsMismatch) fullParams.set('stepRevision', '');
       if (listMismatch) fullParams.set('conversationsRevision', '');
       if (usageDisplayMismatch) fullParams.set('usageDisplayRevision', '');
-      payload = await queryTelemetry(fullParams, force ? 'telemetry-force' : 'telemetry-poll', context, {
+      payload = await queryTelemetry(fullParams, abortKey, context, {
         cdpTimeoutMs,
       });
       if (!context.isValid()) return null;
@@ -421,6 +423,7 @@ async function requestTelemetry(params, force) {
     return resolvedPayload;
   } catch (err) {
     if (err?.name === 'AbortError') return null;
+    if (silent) return null;
     if (reqSeq !== latestRequestSeq) return null;
     console.error('Telemetry request failed', err);
     consecutivePollFailures += 1;

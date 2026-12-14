@@ -12,3 +12,4 @@ docs/
 .agents/
 host-i18n/README.md
 host-i18n/.tmp-*.json
+.usage-monitor-*.tmp

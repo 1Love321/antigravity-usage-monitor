@@ -26,6 +26,7 @@ import {
 import { detectRemoteHostEnvironment } from '../backend/core/environment.mjs';
 import { executeBridgeRelaunchAction } from '../backend/api/settings.mjs';
 import {
+  createBridgeTransports,
   isAllowedBridgeOrigin,
 } from '../backend/bridge/transports.mjs';
 import { buildWindowRemoteRpcExpression } from '../backend/bridge/window-rpc.mjs';
@@ -10984,4 +10985,58 @@ test('Remote-SSH slimStepsList retains historical manage_task(kill) steps beyond
   const outRestart = await new Function('window', `return ${expr}`)(fakeWindow);
   assert.equal(outRestart.ok, true);
   assert.deepEqual(extractActiveBackgroundTasks(outRestart.data.trajectory.steps), []);
+});
+
+test('executeRpcBatch returns fast telemetry inline without blocking on slow maintenance RPCs and delivers deferred results separately', async () => {
+  const deferred = [];
+  const transports = createBridgeTransports({
+    bridgeHttpState: { server: null, bridgePort: 0, bridgeToken: '', lastBridgeHttpActivityMs: 0 },
+    handleApiRequest: async (pathname) => {
+      if (pathname === '/api/cloud-sync') {
+        await new Promise((r) => setTimeout(r, 160));
+        return { status: 200, body: JSON.stringify({ ok: true, slow: true }) };
+      }
+      await new Promise((r) => setTimeout(r, 4));
+      return { status: 200, body: JSON.stringify({ ok: true, path: pathname }) };
+    },
+    leaseFilePath: '/tmp/nonexistent-lease.json',
+    getBundleVersionFn: () => '1.6.4',
+    hasActiveExternalLeaderLease: () => false,
+    saveLeaseWithPeers: () => {},
+    scheduleRoutePingSync: () => {},
+    allowedDynamicOrigins: new Set(),
+    normalizeEndpointId: (v) => v || 'local',
+    cdpTimeoutMs: 10000,
+  });
+
+  const started = Date.now();
+  const inlineResults = await transports.executeRpcBatch(
+    [
+      { id: 'tel-fast-1', path: '/api/telemetry?includeSteps=0', method: 'GET' },
+      { id: 'maint-slow', path: '/api/cloud-sync', method: 'POST', body: {} },
+      { id: 'tel-fast-2', path: '/api/telemetry?includeSteps=0', method: 'GET' },
+    ],
+    'local',
+    {
+      inlineWaitMs: 35,
+      onDeferredResult: (item) => {
+        deferred.push(item);
+      },
+    }
+  );
+  const inlineElapsed = Date.now() - started;
+
+  assert.ok(inlineElapsed < 120, `expected non-blocking inline return <120ms, got ${inlineElapsed}ms`);
+  assert.deepEqual(
+    inlineResults.map((r) => r.id).sort(),
+    ['tel-fast-1', 'tel-fast-2'],
+    'fast telemetry items must return immediately without waiting for slow cloud-sync'
+  );
+  assert.equal(deferred.length, 0, 'slow maintenance RPC must still be running asynchronously');
+
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(deferred.length, 1);
+  assert.equal(deferred[0].id, 'maint-slow');
+  assert.equal(deferred[0].ok, true);
+  assert.deepEqual(JSON.parse(deferred[0].__rawDataJson), { ok: true, slow: true });
 });

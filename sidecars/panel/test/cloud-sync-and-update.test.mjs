@@ -19,12 +19,21 @@ import {
 } from '../backend/updater/plugin-updater.mjs';
 import {
   applyStagedGitFastForwardUpdate,
+  inspectGitPorcelainWorktree,
   inspectPluginInstallHealth,
   isGitUpdateRecoveryInFlight,
+  isPluginUpdateBusy,
   parseGitDiffTreeNameStatusZ,
   recoverStagedGitFastForwardUpdate,
+  runUpdaterExecFile,
+  sweepStaleUpdateTempFiles,
 } from '../backend/updater/staged-apply.mjs';
-import { pluginUpdateState } from '../backend/pricing/catalog.mjs';
+import {
+  inspectGitUpdateClaims,
+  isGitUpdateClaimActiveOnDisk,
+  pluginUpdateState,
+  setActiveSamePidWorkerThreads,
+} from '../backend/pricing/catalog.mjs';
 
 const createdAtMs = Date.now() - 20_000;
 function makeStep(index, modelKey, responseModel = '') {
@@ -1800,4 +1809,488 @@ test('extractZipArchive falls back to Node built-in on missing unzip/PowerShell,
     /CRC32/
   );
   assert.deepEqual(integrityCalls, ['unzip']);
+});
+
+test('staged Git update prefetches blob:none partial-clone blobs in one batch before checkout-index and handles >150 OIDs via stdin/chunks', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'um-partial-clone-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const originDir = join(root, 'origin');
+  const seedDir = join(root, 'seed');
+  const cloneDir = join(root, 'clone');
+  const runGit = (args, cwd = root) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'Test',
+        GIT_AUTHOR_EMAIL: 'test@example.com',
+        GIT_COMMITTER_NAME: 'Test',
+        GIT_COMMITTER_EMAIL: 'test@example.com',
+      },
+    }).trim();
+
+  runGit(['init', '--bare', originDir]);
+  runGit(['symbolic-ref', 'HEAD', 'refs/heads/main'], originDir);
+  runGit(['config', 'uploadpack.allowFilter', 'true'], originDir);
+  runGit(['config', 'uploadpack.allowAnySHA1InWant', 'true'], originDir);
+
+  runGit(['clone', originDir, seedDir]);
+  runGit(['checkout', '-b', 'main'], seedDir);
+  mkdirSync(join(seedDir, 'sidecars', 'panel', 'docs'), { recursive: true });
+  writeFileSync(join(seedDir, 'plugin.json'), JSON.stringify({ name: 'usage-monitor', version: '1.6.4' }));
+  writeFileSync(join(seedDir, 'sidecars', 'panel', 'main.mjs'), '// v1.6.4 main\n');
+  writeFileSync(join(seedDir, 'sidecars', 'panel', 'app.js'), '// v1.6.4 app\n');
+  writeFileSync(join(seedDir, 'sidecars', 'panel', 'styles.css'), '/* v1.6.4 */\n');
+  writeFileSync(join(seedDir, 'sidecars', 'panel', 'index.html'), '<html>v1.6.4</html>\n');
+  runGit(['add', '.'], seedDir);
+  runGit(['commit', '-m', 'v1.6.4'], seedDir);
+  runGit(['push', '-u', 'origin', 'main'], seedDir);
+
+  runGit(['clone', '--filter=blob:none', '--no-local', originDir, cloneDir]);
+  const oldHeadSha = runGit(['rev-parse', 'HEAD'], cloneDir);
+
+  // Push remote commit adding 5 distinct files so blob:none clone lacks those blobs locally
+  writeFileSync(join(seedDir, 'plugin.json'), JSON.stringify({ name: 'usage-monitor', version: '1.6.5' }));
+  for (let i = 0; i < 5; i += 1) {
+    writeFileSync(join(seedDir, 'sidecars', 'panel', 'docs', `note-${i}.txt`), `remote payload chunk ${i} ${'x'.repeat(32)}\n`);
+  }
+  runGit(['add', '.'], seedDir);
+  runGit(['commit', '-m', 'v1.6.5'], seedDir);
+  runGit(['push', 'origin', 'main'], seedDir);
+
+  runGit(['fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main'], cloneDir);
+  const targetSha = runGit(['rev-parse', 'origin/main^{commit}'], cloneDir);
+  const missingBefore = runGit(
+    ['rev-list', '-n', '1', '--objects', '--missing=print', targetSha],
+    cloneDir
+  )
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith('?'));
+  assert.ok(missingBefore.length >= 5, `expected >=5 missing blobs before prefetch, got ${missingBefore.length}`);
+
+  const gitDir = runGit(['rev-parse', '--absolute-git-dir'], cloneDir);
+  const res = await applyStagedGitFastForwardUpdate({
+    pluginRoot: cloneDir,
+    targetBranch: 'main',
+    oldHeadSha,
+    targetSha,
+    gitDir,
+    previousVersion: '1.6.4',
+  });
+  assert.equal(res.targetSha, targetSha);
+  assert.ok(res.changedFiles >= 6);
+  assert.equal(JSON.parse(readFileSync(join(cloneDir, 'plugin.json'), 'utf8')).version, '1.6.5');
+  assert.match(readFileSync(join(cloneDir, 'sidecars', 'panel', 'docs', 'note-4.txt'), 'utf8'), /remote payload chunk 4/);
+
+  // Mocked >150 missing OIDs path: native runner uses a single --stdin fetch without blowing argv length limits
+  const fakeOids = Array.from({ length: 165 }, (_, i) => `?${String(i).padStart(40, 'a')}`).join('\n');
+  const stdinFetches = [];
+  const pluginRoot = '/Users/test/.gemini/config/plugins/usage-monitor';
+  const vfs = new Map([
+    [`${pluginRoot}/plugin.json`, JSON.stringify({ name: 'usage-monitor', version: '1.6.4' })],
+    [`${pluginRoot}/sidecars/panel/main.mjs`, '// v1.6.4'],
+    [`${pluginRoot}/sidecars/panel/app.js`, '// v1.6.4'],
+    [`${pluginRoot}/sidecars/panel/styles.css`, '/* v1.6.4 */'],
+    [`${pluginRoot}/sidecars/panel/index.html`, '<html>v1.6.4</html>'],
+  ]);
+  const hPartial = backendHarness({
+    hasGitDir: true,
+    pluginRootPath: pluginRoot,
+    pluginManifest: { name: 'usage-monitor', version: '1.6.4' },
+    virtualFiles: vfs,
+    execFileImpl: (_cmd, args, opts, cb) => {
+      const fn = typeof opts === 'function' ? opts : cb;
+      if (args.includes('rev-parse') && args.includes('--abbrev-ref')) return fn(null, 'main\n', '');
+      if (args.includes('rev-parse') && args.includes('--absolute-git-dir')) {
+        return fn(null, `${pluginRoot}/.git\n${args.includes('HEAD') ? `${'1'.repeat(40)}\n` : ''}`, '');
+      }
+      if (args.includes('symbolic-ref')) return fn(null, 'refs/heads/main\n', '');
+      if (args.includes('rev-parse') && args.includes('HEAD')) return fn(null, '1'.repeat(40) + '\n', '');
+      if (args.includes('rev-parse') && args.some((a) => String(a).includes('^{commit}'))) return fn(null, '2'.repeat(40) + '\n', '');
+      if (args.includes('show')) return fn(null, JSON.stringify({ name: 'usage-monitor', version: '1.6.5' }), '');
+      if (args.includes('config') && args.includes('remote.origin.partialclonefilter')) return fn(null, 'blob:none\n', '');
+      if (args.includes('rev-list')) return fn(null, fakeOids, '');
+      if (args.includes('fetch') && args.includes('--stdin')) {
+        stdinFetches.push(String(opts?.input || '').trim().split('\n').length);
+        return fn(null, '', '');
+      }
+      if (args.includes('diff-tree')) return fn(null, 'M\0plugin.json\0', '');
+      if (args.includes('checkout-index')) {
+        const wtDir = String(args[args.indexOf('--work-tree') + 1]).replace(/\\/g, '/').replace(/\/+$/, '');
+        vfs.set(`${wtDir}/plugin.json`, JSON.stringify({ name: 'usage-monitor', version: '1.6.5' }));
+        vfs.set(`${wtDir}/sidecars/panel/main.mjs`, '// v1.6.4');
+        vfs.set(`${wtDir}/sidecars/panel/app.js`, '// v1.6.4');
+        vfs.set(`${wtDir}/sidecars/panel/styles.css`, '/* v1.6.4 */');
+        vfs.set(`${wtDir}/sidecars/panel/index.html`, '<html>v1.6.4</html>');
+      }
+      fn(null, '', '');
+    },
+  });
+  const hRes = await hPartial.performPluginUpdate({ isAuto: false });
+  assert.equal(hRes.ok, true);
+  assert.deepEqual(stdinFetches, [165]);
+});
+
+test('runUpdaterExecFile kills the full child process tree when a subprocess exceeds timeoutMs', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'um-tree-kill-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const pidFile = join(root, 'grandchild.pid');
+  const script = `
+    const { spawn } = require('node:child_process');
+    const fs = require('node:fs');
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
+    fs.writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+    setTimeout(() => {}, 30000);
+  `;
+  let caught = null;
+  try {
+    await runUpdaterExecFile(process.execPath, ['-e', script], { timeout: 250 });
+  } catch (err) {
+    caught = err;
+  }
+  assert.ok(caught, 'expected timeout rejection');
+  assert.match(String(caught.message || ''), /命令执行超时|timed out|ETIMEDOUT/i);
+
+  const deadline = Date.now() + 2000;
+  let grandchildAlive = true;
+  const grandchildPid = existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8').trim()) : 0;
+  assert.ok(Number.isInteger(grandchildPid) && grandchildPid > 0);
+  while (Date.now() < deadline) {
+    try {
+      process.kill(grandchildPid, 0);
+      await new Promise((r) => setTimeout(r, 40));
+    } catch (err) {
+      if (err?.code === 'ESRCH') {
+        grandchildAlive = false;
+        break;
+      }
+    }
+  }
+  if (grandchildAlive) {
+    try { process.kill(grandchildPid, 'SIGKILL'); } catch {}
+  }
+  assert.equal(grandchildAlive, false, 'grandchild subprocess must not remain orphaned after timeout');
+});
+
+test('JSON update claims enforce 45s heartbeat staleness, same-PID dead worker eviction, cross-process busy visibility, and recovery yield', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'um-claim-meta-'));
+  t.after(() => {
+    setActiveSamePidWorkerThreads([]);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const gitDir = join(root, '.git');
+  mkdirSync(gitDir, { recursive: true });
+  const nowMs = Date.now();
+
+  // 1. Stale heartbeat (>45s even when PID is alive and <10m ceiling) is evicted immediately
+  const staleHeartbeatClaim = join(gitDir, `usage-monitor-update-claim-${process.pid}-77-stale`);
+  writeFileSync(
+    staleHeartbeatClaim,
+    JSON.stringify({
+      pid: process.pid,
+      threadId: 77,
+      startedAtMs: nowMs - 60_000,
+      heartbeatMs: nowMs - 50_000,
+    })
+  );
+  setActiveSamePidWorkerThreads([77]);
+  const staleInspected = inspectGitUpdateClaims(gitDir, { nowMs, removeStale: true });
+  assert.equal(staleInspected.activeClaims.length, 0);
+  assert.deepEqual(staleInspected.staleRemoved, [basename(staleHeartbeatClaim)]);
+  assert.equal(existsSync(staleHeartbeatClaim), false);
+
+  // 2. Same-PID dead worker threadId claim with fresh heartbeat is still evicted as soon as worker exits
+  const deadWorkerClaim = join(gitDir, `usage-monitor-update-claim-${process.pid}-88-deadworker`);
+  writeFileSync(
+    deadWorkerClaim,
+    JSON.stringify({
+      pid: process.pid,
+      threadId: 88,
+      startedAtMs: nowMs - 3000,
+      heartbeatMs: nowMs - 500,
+    })
+  );
+  setActiveSamePidWorkerThreads([88]);
+  assert.equal(isGitUpdateClaimActiveOnDisk(root, { nowMs }), true);
+  assert.equal(isPluginUpdateBusy(root), true);
+
+  // Cross-process / co-resident recovery must yield while another worker holds a live claim
+  const yielded = await recoverStagedGitFastForwardUpdate({ pluginRoot: root });
+  assert.equal(yielded, false);
+
+  // Once worker thread 88 exits from main.mjs active registry, claim is evicted cleanly
+  setActiveSamePidWorkerThreads([]);
+  const afterExit = inspectGitUpdateClaims(gitDir, { nowMs, removeStale: true });
+  assert.equal(afterExit.activeClaims.length, 0);
+  assert.deepEqual(afterExit.staleRemoved, [basename(deadWorkerClaim)]);
+  assert.equal(isPluginUpdateBusy(root), false);
+});
+
+test('auto-update clears lastAutoAttemptVersion on transient failure and fetch uses explicit main/release refspecs', async () => {
+  const pluginRoot = '/Users/test/.gemini/config/plugins/usage-monitor';
+  const vfs = new Map([
+    [`${pluginRoot}/plugin.json`, JSON.stringify({ name: 'usage-monitor', version: '1.6.4' })],
+    [`${pluginRoot}/sidecars/panel/main.mjs`, '// v1.6.4'],
+    [`${pluginRoot}/sidecars/panel/app.js`, '// v1.6.4'],
+    [`${pluginRoot}/sidecars/panel/styles.css`, '/* v1.6.4 */'],
+    [`${pluginRoot}/sidecars/panel/index.html`, '<html>v1.6.4</html>'],
+  ]);
+  const fetchCommands = [];
+  let branchMode = 'release/1.6';
+  let transientNetworkFail = true;
+  let divergedCheck = false;
+
+  const h = backendHarness({
+    hasGitDir: true,
+    pluginRootPath: pluginRoot,
+    pluginManifest: { name: 'usage-monitor', version: '1.6.4' },
+    settings: { pluginUpdateMode: 'auto' },
+    virtualFiles: vfs,
+    remoteFetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        version: '2026.12.14.1',
+        latestPluginVersion: '1.6.5',
+        pricing: {
+          'gemini-5-nova': { input: 4.0, cache: 0.4, output: 20.0, short: 'nova-5', family: 'Gemini' },
+        },
+      }),
+    }),
+    execFileImpl: (_cmd, args, opts, cb) => {
+      const fn = typeof opts === 'function' ? opts : cb;
+      if (args.includes('fetch')) {
+        fetchCommands.push([...args]);
+        if (transientNetworkFail) {
+          return fn(new Error('fatal: unable to access remote: Connection timed out'), '', '');
+        }
+      }
+      if (args.includes('merge-base') && divergedCheck) {
+        return fn(new Error('not ancestor'), '', '');
+      }
+      if (args.includes('rev-parse') && args.includes('--abbrev-ref')) return fn(null, `${branchMode}\n`, '');
+      if (args.includes('rev-parse') && args.includes('--absolute-git-dir')) {
+        return fn(null, `${pluginRoot}/.git\n${args.includes('HEAD') ? `${'1'.repeat(40)}\n` : ''}`, '');
+      }
+      if (args.includes('symbolic-ref')) return fn(null, `refs/heads/${branchMode}\n`, '');
+      if (args.includes('rev-parse') && args.includes('HEAD')) return fn(null, '1'.repeat(40) + '\n', '');
+      if (args.includes('rev-parse') && args.some((a) => String(a).includes('^{commit}'))) return fn(null, '2'.repeat(40) + '\n', '');
+      if (args.includes('show')) return fn(null, JSON.stringify({ name: 'usage-monitor', version: '1.6.5' }), '');
+      if (args.includes('diff-tree')) return fn(null, 'M\0plugin.json\0', '');
+      if (args.includes('checkout-index')) {
+        const wtDir = String(args[args.indexOf('--work-tree') + 1]).replace(/\\/g, '/').replace(/\/+$/, '');
+        vfs.set(`${wtDir}/plugin.json`, JSON.stringify({ name: 'usage-monitor', version: '1.6.5' }));
+        vfs.set(`${wtDir}/sidecars/panel/main.mjs`, '// v1.6.4');
+        vfs.set(`${wtDir}/sidecars/panel/app.js`, '// v1.6.4');
+        vfs.set(`${wtDir}/sidecars/panel/styles.css`, '/* v1.6.4 */');
+        vfs.set(`${wtDir}/sidecars/panel/index.html`, '<html>v1.6.4</html>');
+      }
+      fn(null, '', '');
+    },
+  });
+
+  // 1. Transient fetch failure must NOT permanently latch lastAutoAttemptVersion
+  await h.syncCloudCatalog({ force: true, urls: ['https://catalog.invalid/pricing.json'] });
+  await new Promise((r) => setTimeout(r, 30));
+  const firstAttemptFetches = fetchCommands.length;
+  assert.ok(firstAttemptFetches >= 1);
+  assert.equal(h.getCloudStatus().currentPluginVersion, '1.6.4');
+
+  // 2. Next sync automatically retries because lastAutoAttemptVersion was cleared; succeeds on release/1.6 with explicit refspecs
+  transientNetworkFail = false;
+  await h.syncCloudCatalog({ force: true, urls: ['https://catalog.invalid/pricing.json'] });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(h.getCloudStatus().currentPluginVersion, '1.6.5');
+  assert.ok(fetchCommands.length > firstAttemptFetches, 'must retry auto-update after transient failure clears latch');
+  assert.ok(
+    fetchCommands.some((args) => args.includes('+refs/heads/main:refs/remotes/origin/main')) &&
+      fetchCommands.some((args) => args.includes('+refs/heads/release/1.6:refs/remotes/origin/release/1.6')),
+    'must fetch explicit main and active release/* refspecs for --single-branch upgrades'
+  );
+  branchMode = 'main';
+  void divergedCheck;
+});
+
+test('explicit lock/conflict detection, core.autocrlf CRLF-only tolerance, real edit rejection with dirty paths, and stale .tmp sweep', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'um-git-dirty-diag-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const originDir = join(root, 'origin');
+  const seedDir = join(root, 'seed');
+  const repoDir = join(root, 'repo');
+  const runGit = (args, cwd = root) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'Test',
+        GIT_AUTHOR_EMAIL: 'test@example.com',
+        GIT_COMMITTER_NAME: 'Test',
+        GIT_COMMITTER_EMAIL: 'test@example.com',
+      },
+    });
+
+  runGit(['init', '--bare', originDir]);
+  runGit(['symbolic-ref', 'HEAD', 'refs/heads/main'], originDir);
+  runGit(['clone', originDir, seedDir]);
+  runGit(['checkout', '-b', 'main'], seedDir);
+  writeFileSync(join(seedDir, '.gitattributes'), '* text=auto eol=lf\n');
+  mkdirSync(join(seedDir, 'sidecars', 'panel'), { recursive: true });
+  writeFileSync(join(seedDir, 'plugin.json'), '{"name":"usage-monitor","version":"1.6.4"}\n');
+  writeFileSync(join(seedDir, 'sidecars', 'panel', 'note.txt'), 'line1\nline2\n');
+  runGit(['add', '.'], seedDir);
+  runGit(['commit', '-m', 'init'], seedDir);
+  runGit(['push', '-u', 'origin', 'main'], seedDir);
+
+  runGit(['-c', 'core.autocrlf=false', 'clone', originDir, repoDir]);
+  runGit(['config', 'core.autocrlf', 'true'], repoDir);
+  const gitRunner = (...args) => runUpdaterExecFile('git', ['-C', repoDir, ...args]);
+
+  // 1. Simulate Windows CRLF-only checkout drift without actual content changes: git diff --quiet stays clean!
+  writeFileSync(join(repoDir, 'sidecars', 'panel', 'note.txt'), 'line1\r\nline2\r\n');
+  const crlfRes = await inspectGitPorcelainWorktree(gitRunner);
+  assert.equal(crlfRes.dirty, false, 'CRLF-only core.autocrlf stat noise must not trigger dirty_worktree');
+
+  // 2. Real content change still triggers dirty_worktree with trimmed dirtyPaths
+  writeFileSync(join(repoDir, 'sidecars', 'panel', 'note.txt'), 'line1\nmodified\n');
+  const editedRes = await inspectGitPorcelainWorktree(gitRunner);
+  assert.equal(editedRes.dirty, true);
+  assert.equal(editedRes.conflicted, false);
+  assert.deepEqual(editedRes.dirtyPaths, ['sidecars/panel/note.txt']);
+
+  // 3. Unmerged UU porcelain entry reports conflicted paths explicitly
+  const conflictRes = await inspectGitPorcelainWorktree(async (...args) => {
+    if (args[0] === 'status') return { stdout: 'UU sidecars/panel/app.js\n M plugin.json\n', stderr: '' };
+    return { stdout: '', stderr: '' };
+  });
+  assert.equal(conflictRes.dirty, true);
+  assert.equal(conflictRes.conflicted, true);
+  assert.deepEqual(conflictRes.conflictPaths, ['sidecars/panel/app.js']);
+
+  // Restore clean file, verify .usage-monitor-<uuid>-<file>.tmp is swept cleanly
+  writeFileSync(join(repoDir, 'sidecars', 'panel', 'note.txt'), 'line1\nline2\n');
+  const staleTmpRoot = join(repoDir, '.usage-monitor-1234abcd-plugin.json.tmp');
+  const staleTmpPanel = join(repoDir, 'sidecars', 'panel', '.usage-monitor-deadbeef-main.mjs.tmp');
+  writeFileSync(staleTmpRoot, 'stale');
+  writeFileSync(staleTmpPanel, 'stale');
+  const swept = sweepStaleUpdateTempFiles(repoDir);
+  assert.deepEqual(swept.sort(), [
+    '.usage-monitor-1234abcd-plugin.json.tmp',
+    '.usage-monitor-deadbeef-main.mjs.tmp',
+  ]);
+  assert.equal(existsSync(staleTmpRoot), false);
+  assert.equal(existsSync(staleTmpPanel), false);
+
+  // 4. Pre-status MERGE_HEAD and index.lock detection in performPluginUpdate via backendHarness
+  const vfsRoot = '/Users/test/.gemini/config/plugins/usage-monitor';
+  for (const marker of ['MERGE_HEAD', 'REBASE_HEAD', 'CHERRY_PICK_HEAD']) {
+    const vfs = new Map([
+      [`${vfsRoot}/plugin.json`, JSON.stringify({ name: 'usage-monitor', version: '1.6.4' })],
+      [`${vfsRoot}/.git/${marker}`, '1'.repeat(40)],
+    ]);
+    const hMarker = backendHarness({
+      hasGitDir: true,
+      pluginRootPath: vfsRoot,
+      pluginManifest: { name: 'usage-monitor', version: '1.6.4' },
+      virtualFiles: vfs,
+      execFileImpl: (_c, args, o, cb) => {
+        const fn = typeof o === 'function' ? o : cb;
+        if (args.includes('rev-parse') && args.includes('--absolute-git-dir')) return fn(null, `${vfsRoot}/.git\n`, '');
+        return fn(null, '', '');
+      },
+    });
+    const mRes = await hMarker.performPluginUpdate({ isAuto: false });
+    assert.equal(mRes.ok, false);
+    assert.equal(mRes.reason, 'merge_or_rebase_in_progress');
+    assert.match(mRes.message, new RegExp(marker));
+  }
+
+  const lockVfs = new Map([
+    [`${vfsRoot}/plugin.json`, JSON.stringify({ name: 'usage-monitor', version: '1.6.4' })],
+    [`${vfsRoot}/.git/index.lock`, 'locked'],
+  ]);
+  const hLock = backendHarness({
+    hasGitDir: true,
+    pluginRootPath: vfsRoot,
+    pluginManifest: { name: 'usage-monitor', version: '1.6.4' },
+    virtualFiles: lockVfs,
+    execFileImpl: (_c, args, o, cb) => {
+      const fn = typeof o === 'function' ? o : cb;
+      if (args.includes('rev-parse') && args.includes('--absolute-git-dir')) return fn(null, `${vfsRoot}/.git\n`, '');
+      return fn(null, '', '');
+    },
+  });
+  const lockRes = await hLock.performPluginUpdate({ isAuto: false });
+  assert.equal(lockRes.ok, false);
+  assert.match(lockRes.message, /index\.lock/);
+});
+
+test('POST /api/plugin-update accepts slow updates asynchronously (HTTP 202) and rejects concurrent second click with alreadyUpdating', async () => {
+  let releaseGitShow = null;
+  const pluginRoot = '/Users/test/.gemini/config/plugins/usage-monitor';
+  const vfs = new Map([
+    [`${pluginRoot}/plugin.json`, JSON.stringify({ name: 'usage-monitor', version: '1.6.4' })],
+    [`${pluginRoot}/sidecars/panel/main.mjs`, '// v1.6.4'],
+    [`${pluginRoot}/sidecars/panel/app.js`, '// v1.6.4'],
+    [`${pluginRoot}/sidecars/panel/styles.css`, '/* v1.6.4 */'],
+    [`${pluginRoot}/sidecars/panel/index.html`, '<html>v1.6.4</html>'],
+  ]);
+  const h = backendHarness({
+    hasGitDir: true,
+    pluginRootPath: pluginRoot,
+    pluginManifest: { name: 'usage-monitor', version: '1.6.4' },
+    virtualFiles: vfs,
+    execFileImpl: (_cmd, args, opts, cb) => {
+      const fn = typeof opts === 'function' ? opts : cb;
+      if (args.includes('rev-parse') && args.includes('--abbrev-ref')) return fn(null, 'main\n', '');
+      if (args.includes('rev-parse') && args.includes('--absolute-git-dir')) {
+        return fn(null, `${pluginRoot}/.git\n${args.includes('HEAD') ? `${'1'.repeat(40)}\n` : ''}`, '');
+      }
+      if (args.includes('symbolic-ref')) return fn(null, 'refs/heads/main\n', '');
+      if (args.includes('rev-parse') && args.includes('HEAD')) return fn(null, '1'.repeat(40) + '\n', '');
+      if (args.includes('rev-parse') && args.some((a) => String(a).includes('^{commit}'))) return fn(null, '2'.repeat(40) + '\n', '');
+      if (args.includes('show')) {
+        if (!releaseGitShow) {
+          releaseGitShow = () => fn(null, JSON.stringify({ name: 'usage-monitor', version: '1.6.5' }), '');
+          return;
+        }
+        return fn(null, JSON.stringify({ name: 'usage-monitor', version: '1.6.5' }), '');
+      }
+      if (args.includes('diff-tree')) return fn(null, 'M\0plugin.json\0', '');
+      if (args.includes('checkout-index')) {
+        const wtDir = String(args[args.indexOf('--work-tree') + 1]).replace(/\\/g, '/').replace(/\/+$/, '');
+        vfs.set(`${wtDir}/plugin.json`, JSON.stringify({ name: 'usage-monitor', version: '1.6.5' }));
+        vfs.set(`${wtDir}/sidecars/panel/main.mjs`, '// v1.6.4');
+        vfs.set(`${wtDir}/sidecars/panel/app.js`, '// v1.6.4');
+        vfs.set(`${wtDir}/sidecars/panel/styles.css`, '/* v1.6.4 */');
+        vfs.set(`${wtDir}/sidecars/panel/index.html`, '<html>v1.6.4</html>');
+      }
+      fn(null, '', '');
+    },
+  });
+
+  const firstRes = await h.dispatchBridgeApiRequest('/api/plugin-update', 'POST', {});
+  assert.equal(firstRes.status, 202);
+  const firstBody = JSON.parse(firstRes.body);
+  assert.equal(firstBody.ok, true);
+  assert.equal(firstBody.accepted, true);
+  assert.equal(firstBody.inProgress, true);
+  assert.equal(firstBody.cloudStatus.isUpdating, true);
+
+  const secondRes = await h.dispatchBridgeApiRequest('/api/plugin-update', 'POST', {});
+  assert.equal(secondRes.status, 202);
+  const secondBody = JSON.parse(secondRes.body);
+  assert.equal(secondBody.accepted, true);
+  assert.equal(secondBody.inProgress, true);
+  assert.equal(secondBody.alreadyUpdating, true);
+
+  releaseGitShow();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(h.getCloudStatus().currentPluginVersion, '1.6.5');
+  assert.equal(h.getCloudStatus().isUpdating, false);
 });

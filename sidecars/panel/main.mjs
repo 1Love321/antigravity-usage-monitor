@@ -39,6 +39,19 @@ let workerSwapPromise = null;
 let initialBootConsumed = false;
 let rpcSeq = 0;
 const pendingWorkerRpcs = new Map();
+const liveBackendWorkers = new Set();
+const activeBackendWorkerThreads = new Set();
+
+function broadcastActiveBackendWorkers() {
+  const threadIds = [...activeBackendWorkerThreads];
+  for (const w of liveBackendWorkers) {
+    try {
+      w.postMessage({ type: 'active_workers', threadIds });
+    } catch {
+      // 忽略即将退出的 Worker 通道异常
+    }
+  }
+}
 
 function createBackendWorker(workerUrl, options) {
   const sdkLoaderPath = /(?:^|[\\/])sidecar_sdk[\\/]register_loader\.js(?:[?#].*)?$/i;
@@ -88,7 +101,7 @@ function cleanupExitedWorkerGitUpdateClaims(gitUpdateClaims, gitUpdateClaimDirs,
   }
   for (const claimPath of gitUpdateClaims) {
     try {
-      rmSync(claimPath, { force: true });
+      rmSync(claimPath, { force: true, maxRetries: 6, retryDelay: 80 });
     } catch (err) {
       console.error(`[usage-monitor] 无法清理已退出 Worker 的 Git 更新声明: ${err.message}`);
     }
@@ -105,7 +118,11 @@ function cleanupExitedWorkerGitUpdateClaims(gitUpdateClaims, gitUpdateClaimDirs,
             name.startsWith(gitUpdateClaimPrefix) &&
             GIT_UPDATE_CLAIM_UUID_RE.test(name.slice(gitUpdateClaimPrefix.length))
           ) {
-            rmSync(join(dirPath, name), { force: true });
+            try {
+              rmSync(join(dirPath, name), { force: true, maxRetries: 6, retryDelay: 80 });
+            } catch {
+              // 忽略单文件锁清理异常，由超时/线程校验兜底回收
+            }
           }
         }
       } catch {
@@ -126,7 +143,13 @@ function createBackendWorkerInstance({ isInitialBoot = false } = {}) {
   const worker = createBackendWorker(workerUrl, workerOptions);
   const gitUpdateClaims = new Set();
   const gitUpdateClaimDirs = new Set();
+  const workerThreadId = Number(worker.threadId || 0);
   const gitUpdateClaimPrefix = `usage-monitor-update-claim-${process.pid}-${worker.threadId}-`;
+  liveBackendWorkers.add(worker);
+  if (Number.isSafeInteger(workerThreadId) && workerThreadId > 0) {
+    activeBackendWorkerThreads.add(workerThreadId);
+  }
+  broadcastActiveBackendWorkers();
 
   worker.on('message', (msg) => {
     if (!msg || typeof msg !== 'object') return;
@@ -167,6 +190,11 @@ function createBackendWorkerInstance({ isInitialBoot = false } = {}) {
   });
 
   worker.on('exit', () => {
+    liveBackendWorkers.delete(worker);
+    if (Number.isSafeInteger(workerThreadId) && workerThreadId > 0) {
+      activeBackendWorkerThreads.delete(workerThreadId);
+    }
+    broadcastActiveBackendWorkers();
     try {
       cleanupExitedWorkerGitUpdateClaims(gitUpdateClaims, gitUpdateClaimDirs, gitUpdateClaimPrefix);
     } catch {
@@ -264,6 +292,13 @@ function getTestHarnessApiModule() {
   return testHarnessApiModulePromise;
 }
 
+const WORKER_API_TIMEOUT_MS = {
+  '/api/plugin-update': 90000,
+  '/api/cloud-sync': 30000,
+  '/api/cache/rebuild': 60000,
+  '/api/fx-sync': 25000,
+};
+
 async function forwardApiCall(pathname, method, data) {
   if (isTestHarnessEnv) {
     if (typeof dispatchBridgeApiRequest === 'function') {
@@ -273,13 +308,14 @@ async function forwardApiCall(pathname, method, data) {
     return mod.dispatchBridgeApiRequest(pathname, method, data);
   }
   const upperMethod = String(method || 'GET').toUpperCase();
+  const apiTimeoutMs = WORKER_API_TIMEOUT_MS[pathname] || 30000;
   try {
     const worker = await ensureActiveWorker();
-    return await sendWorkerMessage(worker, { type: 'api', pathname, method: upperMethod, data });
+    return await sendWorkerMessage(worker, { type: 'api', pathname, method: upperMethod, data }, apiTimeoutMs);
   } catch (err) {
     if (upperMethod === 'GET') {
       const retryWorker = await ensureActiveWorker();
-      return sendWorkerMessage(retryWorker, { type: 'api', pathname, method: upperMethod, data });
+      return sendWorkerMessage(retryWorker, { type: 'api', pathname, method: upperMethod, data }, apiTimeoutMs);
     }
     throw err;
   }

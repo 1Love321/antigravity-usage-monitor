@@ -348,9 +348,14 @@ export function createWindowOverlayPass({
               if (snap.visible !== false) {
                 sawVisibleCdpTransport = true;
               }
-              const rpcResults = await executeRpcBatch(snap.rpcBatch, targetEndpointId);
-              relayedRpcCount += rpcResults.length;
-              await deliverRpcResultsToTarget(wsUrl, rpcResults);
+              const rpcResults = await executeRpcBatch(snap.rpcBatch, targetEndpointId, {
+                onDeferredResult: (deferredItem) =>
+                  deliverRpcResultsToTarget(wsUrl, [deferredItem]).catch(() => {}),
+              });
+              if (rpcResults.length > 0) {
+                relayedRpcCount += rpcResults.length;
+                await deliverRpcResultsToTarget(wsUrl, rpcResults);
+              }
             }
             return {
               alive: true,
