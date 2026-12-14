@@ -43,6 +43,7 @@ import {
   executeSessionsListAction,
   executeSessionsRedactLedgerAction,
   executeSessionsRevealAction,
+  executeSessionsSearchAction,
 } from './sessions.mjs';
 import { getCloudStatus, pluginUpdateState, rebuildActiveCatalog } from '../pricing/catalog.mjs';
 import { getEffectiveHostTheme, recordPreloadHostTheme } from '../host/theme-store.mjs';
@@ -165,6 +166,9 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
         if (data.__sessionManagerAction === 'reveal') {
           return executeSessionsRevealAction(smPayload, opts);
         }
+        if (data.__sessionManagerAction === 'search') {
+          return executeSessionsSearchAction(smPayload, opts);
+        }
       }
       if (isPlainObject(data) && data.__exportFileAction === 'save') {
         return executeExportFileAction(data.payload || data, opts);
@@ -262,6 +266,8 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
       return executeSessionsListAction({ ...data, stream: true }, opts);
     case 'sessions_list':
       return executeSessionsListAction(data, opts);
+    case 'sessions_search':
+      return executeSessionsSearchAction(data, opts);
     case 'sessions_cleanup_preview':
       return executeSessionsCleanupPreviewAction(data, opts);
     case 'sessions_delete':

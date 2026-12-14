@@ -23,6 +23,7 @@ function loadCleanupPrefs() {
     redactLedger: true,
     clearBrowserCache: false,
     hideIndexOnly: true,
+    ftsEnabled: true,
     sortBy: 'time_desc',
   };
   try {
@@ -34,6 +35,7 @@ function loadCleanupPrefs() {
       redactLedger: parsed?.redactLedger !== false,
       clearBrowserCache: Boolean(parsed?.clearBrowserCache),
       hideIndexOnly: parsed?.hideIndexOnly !== false,
+      ftsEnabled: parsed?.ftsEnabled !== false,
       sortBy: normalizeSessionSortKey(parsed?.sortBy),
     };
   } catch (error) {

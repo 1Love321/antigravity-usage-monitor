@@ -77,3 +77,32 @@ export function requestLocalLedgerRedaction(context) {
     businessResult: true,
   });
 }
+export function requestLocalSessionsSearch(params = {}, context) {
+  const qs = new URLSearchParams();
+  const q = String(params?.q ?? params?.query ?? '').trim();
+  if (q) qs.set('q', q);
+  const rawLimit = params?.limit;
+  let safeLimit;
+  if (rawLimit !== undefined && rawLimit !== null && Number.isFinite(Number(rawLimit))) {
+    safeLimit = Math.max(1, Math.min(100, Math.floor(Number(rawLimit))));
+    qs.set('limit', String(safeLimit));
+  }
+  const source = String(params?.source || '').trim();
+  if (source && source !== 'all') qs.set('source', source);
+  const queryString = qs.toString();
+  const path = queryString ? `/api/sessions/search?${queryString}` : '/api/sessions/search';
+  return callSidecarApiWithCompatibility(path, {
+    method: 'GET',
+    abortKey: 'sessions-search',
+    compatibilityBody: {
+      __sessionManagerAction: 'search',
+      payload: {
+        q,
+        ...(safeLimit !== undefined ? { limit: safeLimit } : {}),
+        ...(source && source !== 'all' ? { source } : {}),
+      },
+    },
+    context,
+    businessResult: true,
+  });
+}

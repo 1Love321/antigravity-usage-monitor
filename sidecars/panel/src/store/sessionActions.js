@@ -9,6 +9,7 @@ import {
   requestSessionCleanupPreview,
   requestLocalSessionsDelete,
   requestLocalLedgerRedaction,
+  requestLocalSessionsSearch,
 } from '../api/sessionApi.js';
 import { requestQuotaReservationLog } from '../api/maintenanceApi.js';
 import { captureEndpointContext, fetchTelemetry } from './telemetryActions.js';
@@ -126,4 +127,8 @@ export async function redactLocalLedgerPrivacy(context = captureEndpointContext(
     void fetchTelemetry({ force: true });
   }
   return res;
+}
+
+export function searchLocalSessionsAction(params = {}, context = captureEndpointContext()) {
+  return requestLocalSessionsSearch(params || {}, context);
 }

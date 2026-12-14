@@ -24,6 +24,20 @@ import {
 } from './read.mjs';
 import { isPlainObject } from '../../core/http-helpers.mjs';
 import { tslArchiveLegacyJsonToBak } from '../cache/json-files.mjs';
+import {
+  collectConversationArtifactNamesCached,
+  extractConversationSearchDoc,
+  invalidateConversationArtifactCache,
+  searchLedgerSqliteFile,
+  tslBackfillSearchIndexInDb,
+  tslDeleteSearchDocsInDb,
+  tslEnsureSearchSchema,
+  tslPrepareSearchUpsertStmt,
+  tslRekeySearchDocInDb,
+  tslScrubRedactedSearchDocsInDb,
+  tslUpdateColdSearchMetaInDb,
+  tslUpsertSearchDocInDb,
+} from './search.mjs';
 
 function isSqliteCorruptError(err) {
   const msg = String(err?.message || err?.errstr || err?.code || '');
@@ -97,6 +111,7 @@ function tslEnsureSchema(db) {
   if (!seqRow) {
     db.prepare("INSERT OR REPLACE INTO ledger_meta (key, value) VALUES ('last_write_seq', '0')").run();
   }
+  tslEnsureSearchSchema(db);
 }
 
 /**
@@ -112,6 +127,7 @@ export function createTrajectorySqliteLedger({
   sqliteFilePath,
   legacyJsonPath = '',
   loadJsonFn = null,
+  brainDirs = null,
 }) {
   const internString = tslCreateInternPool();
   // Cold sessions keep only the header. Hot sessions also keep a packed Uint32Array per-step digest.
@@ -150,6 +166,18 @@ export function createTrajectorySqliteLedger({
           }
         }
 
+        let dedupedLegacy = null;
+        const legacyArtifactsByLower = new Map();
+        if (rawLoaded && isPlainObject(rawLoaded)) {
+          dedupedLegacy = normalizeLegacyEntriesForMigration(rawLoaded);
+          for (const { cascadeId, lowerId } of dedupedLegacy.values()) {
+            legacyArtifactsByLower.set(
+              lowerId,
+              collectConversationArtifactNamesCached(cascadeId, brainDirs)
+            );
+          }
+        }
+
         db.exec('BEGIN IMMEDIATE');
         try {
           const migRowInTx = db
@@ -158,8 +186,7 @@ export function createTrajectorySqliteLedger({
           if (migRowInTx?.value !== '1') {
             let seq = tslReadMetaInt(db, 'last_write_seq', 0);
             const nowMs = Date.now();
-            if (rawLoaded && isPlainObject(rawLoaded)) {
-              const deduped = normalizeLegacyEntriesForMigration(rawLoaded);
+            if (dedupedLegacy) {
               const insConv = db.prepare(`
                 INSERT OR REPLACE INTO conversations (
                   cascade_id, lower_id, is_archived, step_count, write_seq, updated_at_ms, meta_json
@@ -169,7 +196,8 @@ export function createTrajectorySqliteLedger({
                 INSERT OR REPLACE INTO steps (cascade_id, pos, accounting_json, detail_json)
                 VALUES (?, ?, ?, ?)
               `);
-              for (const { cascadeId, lowerId, entry } of deduped.values()) {
+              const upSearchDoc = tslPrepareSearchUpsertStmt(db);
+              for (const { cascadeId, lowerId, entry } of dedupedLegacy.values()) {
                 seq += 1;
                 const steps = entry.steps || [];
                 const header = tslSerializeEntryHeader(entry);
@@ -182,6 +210,21 @@ export function createTrajectorySqliteLedger({
                   const detJson = detailObj ? JSON.stringify(detailObj) : null;
                   insStep.run(cascadeId, pos, accJson, detJson);
                 }
+                tslUpsertSearchDocInDb(
+                  db,
+                  extractConversationSearchDoc({
+                    cascadeId,
+                    meta: header,
+                    steps,
+                    updatedAtMs: nowMs,
+                    stepCount: steps.length,
+                    isArchived: Boolean(archivedInt),
+                    writeSeq: seq,
+                    brainDirs,
+                    artifactNames: legacyArtifactsByLower.get(lowerId),
+                  }),
+                  upSearchDoc
+                );
               }
               migratedLegacy = true;
             }
@@ -288,6 +331,31 @@ export function createTrajectorySqliteLedger({
     if (upserts.length === 0 && removals.length === 0 && !bumpEpoch && !truncateAll) {
       return true;
     }
+
+    // Pre-collect artifact basenames OUTSIDE `BEGIN IMMEDIATE` (with bounded TTL caching)
+    // so hot flushes never block SQLite's exclusive write lock on filesystem `readdirSync`.
+    if (truncateAll) {
+      invalidateConversationArtifactCache();
+    } else if (removals.length > 0) {
+      for (const rawRem of removals) {
+        invalidateConversationArtifactCache(rawRem);
+      }
+    }
+    const precollectedArtifactsByLower = new Map();
+    for (const item of upserts) {
+      const cid = item?.cascadeId;
+      const entry = item?.entry;
+      if (!cid || !entry || typeof entry !== 'object') continue;
+      const lower = String(cid).toLowerCase();
+      if (entry._coldSteps && persistedByLower.has(lower)) continue;
+      if (!precollectedArtifactsByLower.has(lower)) {
+        precollectedArtifactsByLower.set(
+          lower,
+          collectConversationArtifactNamesCached(cid, brainDirs)
+        );
+      }
+    }
+
     tslWithSqliteConnection(sqliteFilePath, { readOnly: false }, (db) => {
       tslEnsureSchema(db);
       db.exec('BEGIN IMMEDIATE');
@@ -309,6 +377,7 @@ export function createTrajectorySqliteLedger({
           );
           if (!hasArchivedInDb) {
             db.exec('DELETE FROM steps; DELETE FROM conversations;');
+            tslDeleteSearchDocsInDb(db, { truncateAll: true, truncateUnarchivedOnly: false });
             persistedByLower.clear();
           } else {
             db.exec(`
@@ -317,6 +386,7 @@ export function createTrajectorySqliteLedger({
               );
               DELETE FROM conversations WHERE is_archived = 0;
             `);
+            tslDeleteSearchDocsInDb(db, { truncateAll: true, truncateUnarchivedOnly: true });
             for (const [k, digest] of persistedByLower.entries()) {
               if (!digest?.archivedInt) {
                 persistedByLower.delete(k);
@@ -364,6 +434,7 @@ export function createTrajectorySqliteLedger({
               ...chunk
             );
           }
+          tslDeleteSearchDocsInDb(db, { lowerIds: lowerList });
         }
 
         if (upserts.length > 0) {
@@ -387,6 +458,7 @@ export function createTrajectorySqliteLedger({
           `);
           const truncSteps = db.prepare('DELETE FROM steps WHERE cascade_id = ? AND pos >= ?');
           const rekeyStepsCid = db.prepare('UPDATE steps SET cascade_id = ? WHERE cascade_id = ?');
+          const upSearchDoc = tslPrepareSearchUpsertStmt(db);
 
           for (const { cascadeId, entry } of upserts) {
             if (!cascadeId || !entry || typeof entry !== 'object') continue;
@@ -420,6 +492,14 @@ export function createTrajectorySqliteLedger({
                 }
                 seq += 1;
                 upConv.run(cascadeId, lower, archivedInt, preservedStepCount, seq, nowMs, metaJson);
+                tslUpdateColdSearchMetaInDb(db, {
+                  cascadeId,
+                  meta: header,
+                  updatedAtMs: nowMs,
+                  stepCount: preservedStepCount,
+                  isArchived: Boolean(archivedInt),
+                  writeSeq: seq,
+                });
                 persistedByLower.set(lower, {
                   cascadeId,
                   metaJson,
@@ -438,6 +518,21 @@ export function createTrajectorySqliteLedger({
               }
               seq += 1;
               upConv.run(cascadeId, lower, archivedInt, steps.length, seq, nowMs, metaJson);
+              tslUpsertSearchDocInDb(
+                db,
+                extractConversationSearchDoc({
+                  cascadeId,
+                  meta: header,
+                  steps,
+                  updatedAtMs: nowMs,
+                  stepCount: steps.length,
+                  isArchived: Boolean(archivedInt),
+                  writeSeq: seq,
+                  brainDirs,
+                  artifactNames: precollectedArtifactsByLower.get(lower),
+                }),
+                upSearchDoc
+              );
               persistedByLower.set(lower, {
                 cascadeId,
                 metaJson,
@@ -490,6 +585,21 @@ export function createTrajectorySqliteLedger({
             ) {
               seq += 1;
               upConv.run(cascadeId, lower, archivedInt, steps.length, seq, nowMs, metaJson);
+              tslUpsertSearchDocInDb(
+                db,
+                extractConversationSearchDoc({
+                  cascadeId,
+                  meta: header,
+                  steps,
+                  updatedAtMs: nowMs,
+                  stepCount: steps.length,
+                  isArchived: Boolean(archivedInt),
+                  writeSeq: seq,
+                  brainDirs,
+                  artifactNames: precollectedArtifactsByLower.get(lower),
+                }),
+                upSearchDoc
+              );
             }
 
             persistedByLower.set(lower, {
@@ -616,10 +726,15 @@ export function createTrajectorySqliteLedger({
         );
 
         let anyChanged = false;
+        const searchScrubTargets = [];
+        const orphanSearchLowers = [];
 
         for (const lower of lowers) {
           const convRow = selConv.get(lower);
-          if (!convRow) continue;
+          if (!convRow) {
+            orphanSearchLowers.push(lower);
+            continue;
+          }
 
           let parsedMeta = {};
           try {
@@ -661,6 +776,20 @@ export function createTrajectorySqliteLedger({
             changedIds.push(convRow.cascade_id);
             anyChanged = true;
           }
+          searchScrubTargets.push({
+            cascadeId: convRow.cascade_id,
+            lowerId: lower,
+            appSource: nextMeta?.appSource,
+            updatedAtMs: nowMs,
+            writeSeq: seq,
+          });
+        }
+
+        if (orphanSearchLowers.length > 0) {
+          tslDeleteSearchDocsInDb(db, { lowerIds: orphanSearchLowers });
+        }
+        if (searchScrubTargets.length > 0) {
+          tslScrubRedactedSearchDocsInDb(db, searchScrubTargets);
         }
 
         if (anyChanged) {
@@ -695,6 +824,9 @@ export function createTrajectorySqliteLedger({
     });
 
     if (redactedConversations > 0 || redactedSteps > 0) {
+      for (const cid of changedIds) {
+        invalidateConversationArtifactCache(cid);
+      }
       refreshWalSigAfterOwnWrite();
     }
     return { redactedConversations, redactedSteps, changedIds };
@@ -758,6 +890,7 @@ export function createTrajectorySqliteLedger({
           if (dstRow && Number(dstRow.step_count || 0) >= Number(srcRow.step_count || 0)) {
             delSteps.run(srcRow.cascade_id);
             delConv.run(fromLower);
+            tslRekeySearchDocInDb(db, { fromLower, deleteSourceOnly: true });
             persistedByLower.delete(fromLower);
             pairs.push({ fromCascadeId: srcRow.cascade_id, toCascadeId: dstRow.cascade_id });
             continue;
@@ -800,6 +933,13 @@ export function createTrajectorySqliteLedger({
             nowMs,
             nextMetaJson
           );
+          tslRekeySearchDocInDb(db, {
+            fromLower,
+            toCascadeId: toCid,
+            toLower,
+            nextMeta: mergedMeta,
+            writeSeq: seq,
+          });
 
           persistedByLower.delete(fromLower);
           persistedByLower.set(toLower, {
@@ -835,6 +975,10 @@ export function createTrajectorySqliteLedger({
     });
 
     if (pairs.length > 0) {
+      for (const pair of pairs) {
+        invalidateConversationArtifactCache(pair.fromCascadeId);
+        invalidateConversationArtifactCache(pair.toCascadeId);
+      }
       refreshWalSigAfterOwnWrite();
     }
     return { rekeyedCount: pairs.length, pairs };
@@ -849,6 +993,30 @@ export function createTrajectorySqliteLedger({
     }
   }
 
+  function backfillSearchIndex({ maxBatch, brainDirs: overrideBrainDirs = null, geminiDir = '' } = {}) {
+    if (!existsSync(sqliteFilePath)) {
+      return { indexed: 0, remaining: 0 };
+    }
+    const res = tslWithSqliteConnection(sqliteFilePath, { readOnly: false }, (db) =>
+      tslBackfillSearchIndexInDb(db, {
+        maxBatch,
+        brainDirs: overrideBrainDirs || brainDirs,
+        geminiDir,
+      })
+    );
+    if (res && res.indexed > 0) {
+      refreshWalSigAfterOwnWrite();
+    }
+    return res || { indexed: 0, remaining: 0 };
+  }
+
+  function searchSessions(options = {}) {
+    return searchLedgerSqliteFile(sqliteFilePath, {
+      ...options,
+      brainDirs: options.brainDirs || brainDirs,
+    });
+  }
+
   return {
     sqliteFilePath,
     internString,
@@ -859,6 +1027,8 @@ export function createTrajectorySqliteLedger({
     redactConversations,
     rekeyConversations,
     releasePersistedStepSigs,
+    backfillSearchIndex,
+    searchSessions,
     dehydrateStep: (step) => dehydrateStepForColdMemory(step, internString),
   };
 }

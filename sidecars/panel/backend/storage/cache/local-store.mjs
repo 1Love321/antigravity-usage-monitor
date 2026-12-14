@@ -73,3 +73,7 @@ export function flushTrajectoryCacheNow() {
 export function persistTrajectoryCacheIfNeeded(options = {}) {
   localTrajectoryCacheStore.persistTrajectoryCacheIfNeeded(options);
 }
+
+export function searchCachedTrajectories(options = {}) {
+  return localTrajectoryCacheStore.searchSessions(options);
+}

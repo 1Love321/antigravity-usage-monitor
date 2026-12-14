@@ -61,6 +61,7 @@ export const BRIDGE_API_ROUTE_DEFS = Object.freeze([
   Object.freeze({ path: '/api/developer-radar', method: 'POST', action: 'developer_radar_action' }),
   Object.freeze({ path: '/api/sessions/list', method: 'POST', action: 'sessions_list_page' }),
   Object.freeze({ path: '/api/sessions/list', method: 'GET', action: 'sessions_list' }),
+  Object.freeze({ path: '/api/sessions/search', method: 'GET', action: 'sessions_search' }),
   Object.freeze({
     path: '/api/sessions/cleanup-preview',
     method: 'POST',

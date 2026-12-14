@@ -2860,7 +2860,8 @@
 .smgr-action-right {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   min-width: 0;
 }
 
@@ -3079,6 +3080,7 @@
   inset-inline: 0;
   height: var(--session-row-height);
   box-sizing: border-box;
+  overflow: hidden;
 }
 .session-row-canvas.is-virtual .smgr-item-tags {
   flex-wrap: nowrap;
@@ -3272,6 +3274,78 @@
   background: var(--surface-subtle);
   color: var(--text-muted);
   font-weight: 500;
+}
+
+.smgr-fts-hit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.smgr-fts-tag {
+  flex-shrink: 0;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.smgr-fts-tag.is-prompt {
+  color: var(--accent-primary);
+}
+
+.smgr-fts-tag.is-artifact {
+  color: var(--metric-ok);
+}
+
+.smgr-fts-snippet {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smgr-fts-mark {
+  background: var(--metric-warn-soft);
+  color: var(--text-primary);
+  border-radius: 2px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+
+.smgr-fts-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 1px 5px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-instant) var(--ease-fast),
+    color var(--dur-instant) var(--ease-fast);
+}
+
+.smgr-fts-open-btn:hover,
+.smgr-fts-open-btn:focus-visible {
+  background: var(--modern-surface-hover);
+  color: var(--accent-primary);
+  outline: none;
 }
 
 /* --- 布局预设单行下拉控件 (StructurePresetBar，收纳于常规 -> 界面与外观) --- */
