@@ -729,6 +729,22 @@ function ecbPersistToDisk() {
   saveJson(EXTERNAL_CHANNEL_BINDINGS_FILE, { version: 1, endpoints });
 }
 
+// RPC 可能只返回启用标志或部分身份信息。合并同一凭证的已知字段，明确冲突时才重新计数。
+function mergeActiveBindingSignature(previous, current) {
+  if (previous === current) return current;
+  if (previous === 'adc:local' && current.startsWith('adc:')) return current;
+  if (current === 'adc:local' && previous.startsWith('adc:')) return previous;
+
+  const oldKey = /^key:(.*):(\d+)$/.exec(previous);
+  const newKey = /^key:(.*):(\d+)$/.exec(current);
+  if (!oldKey || !newKey) return null;
+  const [, oldSuffix, oldLength] = oldKey;
+  const [, newSuffix, newLength] = newKey;
+  if (oldSuffix && newSuffix && oldSuffix !== newSuffix) return null;
+  if (oldLength !== '0' && newLength !== '0' && oldLength !== newLength) return null;
+  return `key:${newSuffix || oldSuffix}:${newLength === '0' ? oldLength : newLength}`;
+}
+
 /**
  * 追踪外部计费通道的当前 API / 密钥绑定身份签名：
  * - 首次观测到某通道启用时，`sinceMs = 0`（保留当前已配密钥/反代下的既有累计）；
@@ -760,6 +776,7 @@ export function resolveExternalChannelBindings({
   const sigParts = [];
 
   for (const channelKey of ECB_CHANNELS) {
+    const prev = epStore[channelKey] || null;
     const catBucket = detectedExternalCatalog?.get?.(channelKey) || null;
     const catSources = Array.isArray(catBucket?.sources) ? [...catBucket.sources].filter(Boolean) : [];
     const catModels = Array.isArray(catBucket?.models) ? [...catBucket.models].filter(Boolean) : [];
@@ -768,21 +785,20 @@ export function resolveExternalChannelBindings({
     let authoritativeOff = false;
 
     if (channelKey === 'gemini_api') {
-      active = Boolean(
-        isGeminiApiKeyActive ||
-          (!hasDesktopUserStatus && cliBillingMode === 'gemini_api') ||
-          (isGeminiApiKeyActive && catBucket)
-      );
+      active = isGeminiApiKeyActive || (!hasDesktopUserStatus && cliBillingMode === 'gemini_api');
       if (active) {
         identitySig = isGeminiApiKeyActive
           ? `key:${String(geminiApiKeyStatus?.savedKeySuffix || '')}:${Math.max(0, Number(geminiApiKeyStatus?.savedKeyLength || 0))}`
           : 'cli:gemini';
       } else {
-        authoritativeOff = Boolean(geminiApiKeyStatus !== null || !hasDesktopUserStatus);
+        authoritativeOff = geminiApiKeyStatus !== null || prev?.identitySig === 'cli:gemini';
       }
     } else if (channelKey === 'vertex_ai') {
+      // 宿主状态缺失时，缓存的模型目录不能证明 ADC 已切换为目录中的接入源。
+      const pendingAdc = !hasDesktopUserStatus && prev?.active && prev.identitySig.startsWith('adc:');
       active = Boolean(
-        isVertexAdcActive || (!hasDesktopUserStatus && cliBillingMode === 'vertex_ai') || catBucket
+        isVertexAdcActive || (!hasDesktopUserStatus && cliBillingMode === 'vertex_ai') ||
+          (catBucket && !pendingAdc)
       );
       if (active) {
         identitySig = isVertexAdcActive
@@ -791,7 +807,9 @@ export function resolveExternalChannelBindings({
             ? `src:${[...(catSources.length > 0 ? catSources : catModels)].sort().join('|')}`
             : 'cli:vertex';
       } else {
-        authoritativeOff = Boolean(hasDesktopUserStatus || !hasDesktopUserStatus);
+        authoritativeOff = prev?.identitySig.startsWith('src:')
+          ? hasAuthoritativeCatalog
+          : hasDesktopUserStatus || prev?.identitySig === 'cli:vertex';
       }
     } else {
       active = Boolean(catBucket);
@@ -805,29 +823,19 @@ export function resolveExternalChannelBindings({
       }
     }
 
-    const prev = epStore[channelKey] || null;
     let effectiveActive = active;
     let effectiveSig = identitySig;
     let effectiveSinceMs = 0;
 
     if (active) {
-      if (!prev) {
-        effectiveSinceMs = 0;
+      const merged = prev?.active ? mergeActiveBindingSignature(prev.identitySig, identitySig) : null;
+      effectiveSig = merged ?? identitySig;
+      if (prev) effectiveSinceMs = merged === null ? nowMs : prev.sinceMs;
+      if (!prev?.active || prev.identitySig !== effectiveSig) {
         epStore[channelKey] = {
-          identitySig,
+          identitySig: effectiveSig,
           active: true,
-          sinceMs: 0,
-          updatedAtMs: nowMs,
-        };
-        dirty = true;
-      } else if (prev.active && prev.identitySig === identitySig) {
-        effectiveSinceMs = Math.max(0, Number(prev.sinceMs || 0));
-      } else {
-        effectiveSinceMs = nowMs;
-        epStore[channelKey] = {
-          identitySig,
-          active: true,
-          sinceMs: nowMs,
+          sinceMs: effectiveSinceMs,
           updatedAtMs: nowMs,
         };
         dirty = true;
@@ -841,8 +849,8 @@ export function resolveExternalChannelBindings({
         };
         dirty = true;
       } else if (prev.active && !authoritativeOff) {
-        // 瞬时 RPC 超时未返回完整目录时保留上一帧状态，防止外部通道闪烁或被误重置
-        effectiveActive = true;
+        // 保留累计起点，但不在宿主离线时把上次的密钥或 ADC 显示为正在使用。
+        effectiveActive = hasDesktopUserStatus || channelKey === 'external_custom';
         effectiveSig = prev.identitySig;
         effectiveSinceMs = Math.max(0, Number(prev.sinceMs || 0));
       }

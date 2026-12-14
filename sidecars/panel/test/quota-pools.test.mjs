@@ -2067,6 +2067,71 @@ test('Gemini API BYOK and Vertex AI ADC channels isolate live steps, persist in 
   assert.equal(vertexCh.total.tokens, 5_500);
 });
 
+function externalUsageFixture(options) {
+  const h = backendHarness({
+    summaries: { conv: { stepCount: 1 } },
+    trajectories: { conv: { trajectory: { steps: [makeStep(1, FLASH)] } } },
+    ...options,
+  });
+  return {
+    state: h.state,
+    async read() {
+      const payload = await h.buildTelemetryPayloadInternal('conv', true);
+      return payload.quotas.externalChannels?.[0];
+    },
+  };
+}
+
+test('Gemini API totals survive missing host and key status but reset after confirmed deactivation', async () => {
+  const user = { email: 'byok@example.com', isUsingLocalGeminiApiKey: true };
+  const key = { active: true, savedKeySuffix: '9xQz', savedKeyLength: 39 };
+  const { state, read } = externalUsageFixture({ userStatus: user, geminiApiKeyStatus: key });
+  assert.equal((await read()).total.tokens, 5_500);
+
+  state.geminiApiKeyStatus = new Error('key status timeout');
+  assert.equal((await read()).total.tokens, 5_500);
+  state.userStatus = { email: user.email };
+  assert.equal((await read()).total.tokens, 5_500);
+  state.userStatus = null;
+  assert.equal(await read(), undefined);
+  state.userStatus = user;
+  state.geminiApiKeyStatus = { active: true, savedKeySuffix: key.savedKeySuffix };
+  assert.equal((await read()).total.tokens, 5_500);
+  state.geminiApiKeyStatus = key;
+  const recovered = await read();
+  assert.equal(recovered.sinceMs, 0);
+  assert.equal(recovered.total.tokens, 5_500);
+
+  state.userStatus = { email: user.email, isUsingLocalGeminiApiKey: false };
+  state.geminiApiKeyStatus = { active: false };
+  assert.equal(await read(), undefined);
+  state.userStatus = user;
+  state.geminiApiKeyStatus = key;
+  assert.equal((await read()).total.tokens, 0);
+});
+
+test('Vertex AI totals survive missing host or account details but reset on an ADC account switch', async () => {
+  const user = { email: 'adc@example.com', isAdc: true };
+  const { state, read } = externalUsageFixture({
+    userStatus: user,
+    availableModels: {
+      'custom-gemini': { model: 'custom-gemini', displayName: 'Gemini · Vertex AI' },
+    },
+  });
+  assert.equal((await read()).total.tokens, 5_500);
+  state.userStatus = null;
+  assert.equal(await read(), undefined);
+  state.userStatus = { isAdc: true };
+  assert.equal((await read()).total.tokens, 5_500);
+  state.userStatus = user;
+  const recovered = await read();
+  assert.equal(recovered.sinceMs, 0);
+  assert.equal(recovered.total.tokens, 5_500);
+
+  state.userStatus = { ...user, email: 'another@example.com' };
+  assert.ok((await read()).sinceMs > 0);
+});
+
 test('QuotaPoolsWidget renders external channel rows strictly on demand, suppresses them in single-pool filter mode, and reconciles externalChannels updates', async () => {
   const [{ createMockDom }, { QuotaPoolsWidget }, { i18nStore, setI18nLanguage }] = await Promise.all([
     import('./mock-dom.mjs'),

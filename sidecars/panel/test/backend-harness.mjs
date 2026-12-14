@@ -483,6 +483,9 @@ export function backendHarness({
         if(qs instanceof Error) throw qs;
         return {ok:true,json:async()=>({response:qs})};
       }
+      if (method === 'GetGeminiApiKeyStatus' && state.geminiApiKeyStatus instanceof Error) {
+        throw state.geminiApiKeyStatus;
+      }
       const data={GetUserStatus:{userStatus:state.userStatus},GetAvailableModels:{response:{models:availableModels}},GetGeminiApiKeyStatus:state.geminiApiKeyStatus||{},GetAllCascadeTrajectories:{trajectorySummaries:state.summaries}}[method];
       return {ok:true,json:async()=>data};
     },

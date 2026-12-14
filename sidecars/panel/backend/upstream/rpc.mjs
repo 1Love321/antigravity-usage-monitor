@@ -521,7 +521,8 @@ export async function getOfficialQuotaSummary(forceRefresh = false, accountName 
       if ((userStatus?.email || userStatus?.name || '') !== accountName) return {};
       if (generation !== qCache.accountGeneration) return {};
       const keyPayload = keyRes?.response !== undefined ? keyRes.response : keyRes;
-      const geminiApiKeyStatus = {
+      // 查询失败时保留未知状态，不能把超时当作用户停用了密钥。
+      const geminiApiKeyStatus = keyPayload == null ? null : {
         active: Boolean(keyPayload?.active || userStatus?.isUsingLocalGeminiApiKey),
         hasSavedKey: Boolean(keyPayload?.hasSavedKey || userStatus?.isUsingLocalGeminiApiKey),
         savedKeySuffix: String(keyPayload?.savedKeySuffix || '').trim(),
