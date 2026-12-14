@@ -411,6 +411,7 @@ export const I18N_MESSAGES_IT_IT = Object.freeze({
 
   // Steps Detail View & Step Column Registry
   'steps.title': 'Registro passi',
+  'steps.tabTurns': 'Turni',
   'steps.tabSteps': 'Passi ({count})',
   'steps.tabStepsFiltered': 'Passi ({filtered}/{total})',
   'steps.tabModels': 'Analisi',
@@ -555,6 +556,24 @@ export const I18N_MESSAGES_IT_IT = Object.freeze({
   'steps.exportMd': 'Copia report Markdown',
   'steps.exportMdTip': 'Copia il report diagnostico Markdown dei passi correnti',
   'steps.exportMdDone': 'Report Markdown passi copiato',
+  'steps.expandAllTurns': 'Espandi tutto',
+  'steps.collapseAllTurns': 'Comprimi tutto',
+  'steps.turnsSummary': '{turns} turni · {steps} passaggi',
+  'steps.turnsEmpty': 'Nessun turno disponibile nell’ambito attuale',
+  'steps.turnStepCount': '{count} passaggi',
+  'steps.turnOrphanBadge': 'Prec.',
+  'steps.turnOrphanPrompt': 'Passaggi prima del primo prompt',
+  'steps.turnPromptEmpty': 'Nessun prompt registrato',
+  'steps.turnCompactionChip': 'Compattato',
+  'steps.turnCompactionCount': 'Compatt.×{count}',
+  'steps.turnAnomalyChip': 'Anomalie {count}',
+  'steps.turnRevertedChip': 'Annullato',
+  'steps.turnColTurn': 'Turno',
+  'steps.turnColPrompt': 'Prompt',
+  'steps.turnColSteps': 'Passi',
+  'steps.turnCtxDeltaTip': 'Contesto {start} → {end} (netto {delta})',
+  'steps.turnUnpricedTip': 'Include {count} passaggi non tariffati',
+  'steps.turnModelsTip': 'Modelli usati: {models}',
 
   // Export & Toast Feedback
   'export.savedLocal': 'Esportato {file}',

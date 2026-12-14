@@ -3,9 +3,15 @@
  */
 
 import { h, patchAttr, patchClasses, patchStyleVar, patchText } from '../../core/domPatch.js';
+import {
+  POPOVER_WIDTH_SETTLED_EVENT,
+  findWidthMorphingPopover,
+  resolvePopoverMorphWidthDelta,
+} from '../../core/geometry.js';
 import { formatTokens } from '../../core/formatters.js';
 import { formatStepAnomalyInlineSummary } from '../../domain/stepDiagnostics.js';
 import { resolveModelDisplayInfo } from '../../domain/modelPresentation.js';
+import { buildModelDisplaySettingsSig } from '../../../shared/settings-normalization.mjs';
 import { SVG_NS } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
 import { MODEL_COLOR_VARS, buildPolylinePath, clampValue, computeNiceXStepTicks, computeNiceYScale, computePublicationFit, formatChartMetricCompact, formatChartMetricValue, formatStepAxisTag, formatYAxisTick, getStepModelGroupKey } from './stepChartMath.js';
@@ -144,10 +150,18 @@ export function createModelFitChart() {
   let hoveredIdx = -1;
   let lastFitPointer = null;
   let lastSig = '';
+  let lastDataPreSig = '';
+  let lastLegendDataSig = '';
+  let cachedPrepared = null;
+  let lastRenderedViewW = 0;
   let lastUpdateParams = null;
   let fitCacheMetric = '';
+  let morphPopoverEl = null;
+  let morphPendingResize = false;
   const fitCache = new Map();
   const multiFitNodesByKey = new Map();
+  const scatterDotPool = [];
+  let activeScatterDotCount = 0;
 
   const fitMorphCtrl = createFitGridMorphController();
   let lastFitMode = '';
@@ -179,19 +193,149 @@ export function createModelFitChart() {
     return result;
   }
 
-  function syncViewWidth() {
-    const measured = Math.round(
+  function clearScatterCircles() {
+    for (let i = 0; i < activeScatterDotCount; i += 1) {
+      const dot = scatterDotPool[i];
+      if (dot.parentNode === scatterGroup) {
+        scatterGroup.removeChild(dot);
+      }
+    }
+    activeScatterDotCount = 0;
+    while (scatterGroup.firstChild) {
+      scatterGroup.removeChild(scatterGroup.firstChild);
+    }
+  }
+
+  function syncScatterCircles(specs, dotRadius) {
+    const needed = specs.length;
+    const frag =
+      needed > activeScatterDotCount && typeof document.createDocumentFragment === 'function'
+        ? document.createDocumentFragment()
+        : null;
+    let appendedToFrag = 0;
+    for (let i = 0; i < needed; i += 1) {
+      const spec = specs[i];
+      let dot = scatterDotPool[i];
+      if (!dot) {
+        dot = document.createElementNS(SVG_NS, 'circle');
+        scatterDotPool.push(dot);
+      }
+      patchAttr(dot, 'cx', spec.cx);
+      patchAttr(dot, 'cy', spec.cy);
+      patchAttr(dot, 'r', dotRadius);
+      patchAttr(dot, 'class', spec.className);
+      if (spec.colorVar) {
+        patchStyleVar(dot, '--sstep-fit-accent', spec.colorVar);
+      } else if (dot.style?.getPropertyValue?.('--sstep-fit-accent')) {
+        dot.style.removeProperty?.('--sstep-fit-accent');
+      }
+      if (dot.parentNode !== scatterGroup) {
+        if (frag) {
+          frag.appendChild(dot);
+          appendedToFrag += 1;
+        } else {
+          scatterGroup.appendChild(dot);
+        }
+      }
+    }
+    if (frag && appendedToFrag > 0) {
+      scatterGroup.appendChild(frag);
+    }
+    for (let i = needed; i < activeScatterDotCount; i += 1) {
+      const extra = scatterDotPool[i];
+      if (extra.parentNode === scatterGroup) {
+        scatterGroup.removeChild(extra);
+      }
+    }
+    activeScatterDotCount = needed;
+    const maxRetained = Math.max(256, needed * 2);
+    if (scatterDotPool.length > maxRetained) {
+      scatterDotPool.length = maxRetained;
+    }
+  }
+
+  function syncViewWidth({ preferTargetMorphWidth = false } = {}) {
+    const rawMeasured = Math.round(
       plotStage.clientWidth ||
         svg.clientWidth ||
         plotStage.getBoundingClientRect?.()?.width ||
         0
     );
+    let measured = rawMeasured;
+    if (preferTargetMorphWidth && rawMeasured >= 160) {
+      const delta = resolvePopoverMorphWidthDelta(plotStage);
+      if (delta !== 0) {
+        measured = Math.max(160, Math.round(rawMeasured + delta));
+      }
+    }
     if (measured >= 160 && measured !== viewW) {
       viewW = measured;
       svg.setAttribute('viewBox', `0 0 ${viewW} ${VIEW_H}`);
       return true;
     }
     return false;
+  }
+
+  function clearMorphStretch() {
+    if (svg.hasAttribute('preserveAspectRatio')) {
+      svg.removeAttribute('preserveAspectRatio');
+    }
+    if (morphPopoverEl) {
+      morphPopoverEl.removeEventListener?.(POPOVER_WIDTH_SETTLED_EVENT, onPopoverWidthSettled);
+      morphPopoverEl = null;
+    }
+    morphPendingResize = false;
+  }
+
+  function onPopoverWidthSettled() {
+    const hadPending = morphPendingResize;
+    clearMorphStretch();
+    cachedFitSvgRect = null;
+    fitTooltipCtrl.invalidateRects();
+    const widthChanged = syncViewWidth();
+    if ((widthChanged || hadPending) && cachedPrepared && lastRenderedViewW !== viewW) {
+      renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
+    } else if (widthChanged && lastUpdateParams) {
+      lastSig = '';
+      lastDataPreSig = '';
+      update({ ...lastUpdateParams, _skipMorph: true });
+    }
+  }
+
+  function bindPopoverWidthMorph(popEl) {
+    if (!popEl) return;
+    if (morphPopoverEl !== popEl) {
+      if (morphPopoverEl) {
+        morphPopoverEl.removeEventListener?.(POPOVER_WIDTH_SETTLED_EVENT, onPopoverWidthSettled);
+      }
+      morphPopoverEl = popEl;
+      popEl.addEventListener?.(POPOVER_WIDTH_SETTLED_EVENT, onPopoverWidthSettled);
+    }
+    patchAttr(svg, 'preserveAspectRatio', 'none');
+  }
+
+  function ensureSampleCompareHint(sp) {
+    if (sp._compareHintReady) return;
+    sp._compareHintReady = true;
+    const seriesList = sp._peerSeriesList;
+    if (!seriesList || seriesList.length < 2) return;
+    const peerParts = [];
+    for (const other of seriesList) {
+      if (other.key === sp._seriesKey) continue;
+      const interp = interpolateSeriesGridFit(other.pubFit.grid, sp.xVal);
+      if (interp !== null) {
+        peerParts.push(`${other.label} ${formatChartMetricCompact(sp._metric, interp)}`);
+      } else {
+        peerParts.push(
+          t('chart.fit.peerMean', {
+            label: other.label,
+            val: formatChartMetricCompact(sp._metric, other.pubFit.mean),
+          })
+        );
+      }
+    }
+    sp.compareHint =
+      peerParts.length > 0 ? t('chart.fit.peerCompare', { peers: peerParts.join(' · ') }) : '';
   }
 
   function showHoverAt(idx, pointer = null, { forceRefresh = false } = {}) {
@@ -206,6 +350,7 @@ export function createModelFitChart() {
       lastFitPointer = pointer;
     }
     const sp = currentSamples[idx];
+    ensureSampleCompareHint(sp);
 
     if (changedIdx) {
       patchAttr(hoverLine, 'hidden', false);
@@ -334,27 +479,52 @@ export function createModelFitChart() {
     resizeObs = new ResizeObserver(() => {
       cachedFitSvgRect = null;
       fitTooltipCtrl.invalidateRects();
-      if (syncViewWidth() && lastUpdateParams) {
-        lastSig = '';
-        update({ ...lastUpdateParams, _skipMorph: true });
+      const morphPop = findWidthMorphingPopover(plotStage);
+      if (morphPop) {
+        bindPopoverWidthMorph(morphPop);
+        morphPendingResize = true;
+        return;
+      }
+      if (syncViewWidth()) {
+        if (cachedPrepared) {
+          renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
+        } else if (lastUpdateParams) {
+          lastSig = '';
+          lastDataPreSig = '';
+          update({ ...lastUpdateParams, _skipMorph: true });
+        }
       }
     });
     resizeObs.observe(plotStage);
   } else if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     onWinResize = () => {
-      if (syncViewWidth() && lastUpdateParams) {
-        lastSig = '';
-        update({ ...lastUpdateParams, _skipMorph: true });
+      const morphPop = findWidthMorphingPopover(plotStage);
+      if (morphPop) {
+        bindPopoverWidthMorph(morphPop);
+        morphPendingResize = true;
+        return;
+      }
+      if (syncViewWidth()) {
+        if (cachedPrepared) {
+          renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
+        } else if (lastUpdateParams) {
+          lastSig = '';
+          update({ ...lastUpdateParams, _skipMorph: true });
+        }
       }
     };
     window.addEventListener('resize', onWinResize);
   }
 
   function destroy() {
+    clearMorphStretch();
     fitMorphCtrl.cancel();
     fitTooltipCtrl.destroy();
     resizeObs?.disconnect();
     resizeObs = null;
+    cachedPrepared = null;
+    scatterDotPool.length = 0;
+    activeScatterDotCount = 0;
     if (onWinResize && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('resize', onWinResize);
       onWinResize = null;
@@ -510,7 +680,13 @@ export function createModelFitChart() {
       displaySettings,
     };
     currentMetric = metric;
-    syncViewWidth();
+    const morphPop = findWidthMorphingPopover(plotStage);
+    if (morphPop) {
+      bindPopoverWidthMorph(morphPop);
+    } else {
+      clearMorphStretch();
+    }
+    syncViewWidth({ preferTargetMorphWidth: Boolean(morphPop) });
 
     patchStyleVar(rootEl, '--sstep-fit-accent', 'var(--ctx-cached)');
 
@@ -525,7 +701,43 @@ export function createModelFitChart() {
     const targetKeySet = new Set(targetKeys);
     const isMultiCompare = !isPooledAll && targetKeys.length >= 2;
 
+    const locale = getEffectiveLocale();
+    patchText(emptyHintEl, t('chart.fit.empty'));
+    patchText(obsLegendTextEl, t('chart.fit.observed'));
+    patchText(olsLegendTextEl, t('chart.fit.olsLinear'));
+
+    const extColorSig = modelColorByGroup
+      ? Array.from(modelColorByGroup.entries())
+          .map(([k, v]) => `${k}=${v}`)
+          .join(',')
+      : '';
+    let preStepParts = `${steps.length}:`;
+    for (let i = 0; i < steps.length; i += 1) {
+      const s = steps[i];
+      if (!s || typeof s !== 'object') continue;
+      const metricRaw =
+        metric === 'tps'
+          ? s.tokPerSec ?? ''
+          : metric === 'ttft'
+            ? s.ttftSec ?? ''
+            : metric === 'cache'
+              ? s.cacheHitPct ?? ''
+              : s.costUsd ?? '';
+      preStepParts += `${s.stepIndex ?? i},${s.agentIndex ?? 0},${s.isFailedAttemptStep ? 1 : 0},${s.isCompactionStep ? 1 : 0},${s.modelKey || s.modelShort || s.modelLabel || ''},${metricRaw},${s.contextTokens || 0},${s.cacheHitPct ?? ''},${s.anomalySig || ''};`;
+    }
+    const dataPreSig = `${locale}|${metric}|${showAgentPrefix}|${buildModelDisplaySettingsSig(displaySettings)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
+    if (dataPreSig === lastDataPreSig && cachedPrepared) {
+      if (lastRenderedViewW !== viewW) {
+        renderProjectedFromPrepared(cachedPrepared, { skipMorph: _skipMorph });
+      }
+      return {
+        sampleCount: cachedPrepared.sampleCount,
+        summaryBadge: cachedPrepared.summaryBadge,
+      };
+    }
+
     const matchedItems = [];
+    const modelDispCache = new Map();
     let prevXVal = -Infinity;
     for (let idx = 0; idx < steps.length; idx++) {
       const st = steps[idx];
@@ -556,7 +768,12 @@ export function createModelFitChart() {
         rawVal = valid ? Number(st.costUsd) : 0;
       }
       if (valid) {
-        const disp = resolveModelDisplayInfo(st, displaySettings, { fallback: '—' });
+        const dispKey = `${st.modelKey || ''}|${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.baseModelUpstream || st.modelUpstream || st.upstreamModel || ''}|${st.responseModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+        let disp = modelDispCache.get(dispKey);
+        if (!disp) {
+          disp = resolveModelDisplayInfo(st, displaySettings, { fallback: '—' });
+          modelDispCache.set(dispKey, disp);
+        }
         matchedItems.push({
           st,
           gk,
@@ -564,16 +781,11 @@ export function createModelFitChart() {
           rawVal,
           stepTag: formatStepAxisTag(st, showAgentPrefix),
           modelText: disp.baseText || disp.text,
-          anomalySummary: formatStepAnomalyInlineSummary(st.anomaly),
+          anomalySummary: st.anomaly ? formatStepAnomalyInlineSummary(st.anomaly) : '',
           anomalySeverity: st.anomaly?.severity || '',
         });
       }
     }
-
-    const locale = getEffectiveLocale();
-    patchText(emptyHintEl, t('chart.fit.empty'));
-    patchText(obsLegendTextEl, t('chart.fit.observed'));
-    patchText(olsLegendTextEl, t('chart.fit.olsLinear'));
 
     if (fitCacheMetric !== metric) {
       fitCache.clear();
@@ -586,6 +798,10 @@ export function createModelFitChart() {
     if (matchedItems.length === 0) {
       fitCache.clear();
       fitMorphCtrl.reset();
+      cachedPrepared = null;
+      lastDataPreSig = '';
+      lastLegendDataSig = '';
+      lastRenderedViewW = 0;
       lastFitMode = '';
       lastSingleFitKey = '';
       currentSamples = [];
@@ -599,7 +815,7 @@ export function createModelFitChart() {
       }
       while (gridGroup.firstChild) gridGroup.removeChild(gridGroup.firstChild);
       while (axesGroup.firstChild) axesGroup.removeChild(axesGroup.firstChild);
-      while (scatterGroup.firstChild) scatterGroup.removeChild(scatterGroup.firstChild);
+      clearScatterCircles();
       patchAttr(singleLegendEl, 'hidden', false);
       patchAttr(multiLegendEl, 'hidden', true);
       patchAttr(emptyHintEl, 'hidden', false);
@@ -636,12 +852,6 @@ export function createModelFitChart() {
         });
       }
 
-      patchAttr(singleLegendEl, 'hidden', true);
-      patchAttr(multiLegendEl, 'hidden', false);
-      patchAttr(ciBandPath, 'd', '');
-      patchAttr(fitPath, 'd', '');
-      patchAttr(olsLine, 'hidden', true);
-
       const allXs = matchedItems.map((d) => d.xVal);
       let dataMin = Infinity;
       let dataMax = -Infinity;
@@ -665,40 +875,19 @@ export function createModelFitChart() {
       const mapY = (v) =>
         BOTTOM_Y - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * SPAN_Y;
 
-      const { plotLeft, plotRight, plotSpanX } = resolveFitBounds(viewW);
       const xMin = allXs[0];
       const xMax = allXs[allXs.length - 1];
       const isSingle = matchedItems.length === 1 || xMax - xMin <= 1e-9;
-      const mapX = (xv) =>
-        isSingle
-          ? (plotLeft + plotRight) / 2
-          : plotLeft + ((xv - xMin) / (xMax - xMin)) * plotSpanX;
 
-      const combinedSamples = [];
+      let totalSampleCount = 0;
       for (const s of seriesList) {
-        const sSamples = s.items.map((item, i) => {
-          const x = mapX(item.xVal);
+        const baseSamples = s.items.map((item, i) => {
           const rawY = mapY(item.rawVal);
           const fitVal = s.pubFit.sampleFits[i];
           const fitY = mapY(fitVal);
-          const peerParts = [];
-          for (const other of seriesList) {
-            if (other.key === s.key) continue;
-            const interp = interpolateSeriesGridFit(other.pubFit.grid, item.xVal);
-            if (interp !== null) {
-              peerParts.push(`${other.label} ${formatChartMetricCompact(metric, interp)}`);
-            } else {
-              peerParts.push(
-                t('chart.fit.peerMean', {
-                  label: other.label,
-                  val: formatChartMetricCompact(metric, other.pubFit.mean),
-                })
-              );
-            }
-          }
           return {
             ...item,
-            x,
+            x: 0,
             rawY,
             fitVal,
             fitY,
@@ -706,25 +895,24 @@ export function createModelFitChart() {
             ciHigh: s.pubFit.sampleCiHigh[i],
             ciHalf: s.pubFit.sampleCiHalf[i],
             seriesColor: s.colorVar,
-            compareHint:
-              peerParts.length > 0
-                ? t('chart.fit.peerCompare', { peers: peerParts.join(' · ') })
-                : '',
+            compareHint: '',
+            _compareHintReady: false,
+            _peerSeriesList: seriesList,
+            _seriesKey: s.key,
+            _metric: metric,
           };
         });
-        s.samples = sSamples;
-        combinedSamples.push(...sSamples);
+        s.baseSamples = baseSamples;
+        totalSampleCount += baseSamples.length;
       }
-      combinedSamples.sort((a, b) => a.x - b.x || a.xVal - b.xVal);
-      currentSamples = combinedSamples;
 
-      const sig =
-        `multi|${locale}|${viewW}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+      const dataSig =
+        `multi|${locale}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
         seriesList
           .map(
             (s) =>
               `${s.key}:${s.colorVar}:` +
-              s.samples
+              s.baseSamples
                 .map(
                   (p) =>
                     `${p.xVal}:${p.rawVal.toFixed(3)}:${p.fitVal.toFixed(3)}:${p.st?.anomalySig || ''}`
@@ -732,6 +920,196 @@ export function createModelFitChart() {
                 .join(',')
           )
           .join('||');
+
+      const fitStatsTitle = seriesList
+        .map((s) => {
+          const rSign = s.pubFit.r >= 0 ? '+' : '';
+          return `${s.label}: n=${s.baseSamples.length}, r=${rSign}${s.pubFit.r.toFixed(2)}, R²=${s.pubFit.r2.toFixed(2)}`;
+        })
+        .join(' | ');
+      const fitStatsText =
+        seriesList.length <= 2
+          ? seriesList.map((s) => `R²=${s.pubFit.r2.toFixed(2)}`).join(' · ')
+          : t('chart.fit.curvesCount', { count: seriesList.length });
+      const summaryBadge = t('chart.fit.multiBadge', {
+        steps: totalSampleCount,
+        models: seriesList.length,
+      });
+
+      cachedPrepared = {
+        isMultiCompare: true,
+        locale,
+        metric,
+        showAgentPrefix,
+        minBound,
+        maxBound,
+        yScale,
+        yRange,
+        allXs,
+        xMin,
+        xMax,
+        isSingle,
+        seriesList,
+        dataSig,
+        fitStatsText,
+        fitStatsTitle,
+        sampleCount: totalSampleCount,
+        summaryBadge,
+      };
+      lastDataPreSig = dataPreSig;
+      renderProjectedFromPrepared(cachedPrepared, { skipMorph: _skipMorph });
+      return { sampleCount: totalSampleCount, summaryBadge };
+    }
+
+    // 分支 B：单模型或整体合并单曲线模式
+    const nextSingleFitKey = isPooledAll ? '__all__' : targetKeys[0] || '__all__';
+    const filtered = matchedItems;
+    const xs = filtered.map((d) => d.xVal);
+    const rawYs = filtered.map((d) => d.rawVal);
+    const pubFit = reusePublicationFit(null, xs, rawYs, maxBound, false);
+
+    let dataMin = Infinity;
+    let dataMax = -Infinity;
+    for (let i = 0; i < filtered.length; i++) {
+      if (rawYs[i] < dataMin) dataMin = rawYs[i];
+      if (rawYs[i] > dataMax) dataMax = rawYs[i];
+    }
+    for (const g of pubFit.grid) {
+      if (g.ciLow < dataMin) dataMin = g.ciLow;
+      if (g.ciHigh > dataMax) dataMax = g.ciHigh;
+    }
+
+    const yScale = computeNiceYScale(dataMin, dataMax, {
+      minBound,
+      maxBound,
+      tickCount: 4,
+    });
+    const yRange = Math.max(1e-9, yScale.max - yScale.min);
+    const mapY = (v) =>
+      BOTTOM_Y - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * SPAN_Y;
+
+    const xMin = xs[0];
+    const xMax = xs[xs.length - 1];
+    const isSingle = filtered.length === 1 || xMax - xMin <= 1e-9;
+
+    const baseSamples = filtered.map((item, i) => {
+      const rawY = mapY(item.rawVal);
+      const fitVal = pubFit.sampleFits[i];
+      const fitY = mapY(fitVal);
+      return {
+        ...item,
+        x: 0,
+        rawY,
+        fitVal,
+        fitY,
+        ciLow: pubFit.sampleCiLow[i],
+        ciHigh: pubFit.sampleCiHigh[i],
+        ciHalf: pubFit.sampleCiHalf[i],
+        seriesColor: 'var(--accent-primary)',
+        compareHint: '',
+      };
+    });
+
+    const dataSig =
+      `single|${locale}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+      baseSamples
+        .map(
+          (s) => `${s.xVal}:${s.rawVal.toFixed(4)}:${s.fitVal.toFixed(4)}:${s.st?.anomalySig || ''}`
+        )
+        .join('|');
+
+    const summaryBadge = t('chart.fit.singleBadge', {
+      steps: baseSamples.length,
+      mean: formatChartMetricCompact(metric, pubFit.mean),
+    });
+    let fitStatsText = `n = ${baseSamples.length}`;
+    let fitStatsTitle = '';
+    if (baseSamples.length >= 2) {
+      const rSign = pubFit.r >= 0 ? '+' : '';
+      const slopeSign = pubFit.slope >= 0 ? '+' : '';
+      fitStatsText = `r = ${rSign}${pubFit.r.toFixed(2)} · R² = ${pubFit.r2.toFixed(2)}`;
+      fitStatsTitle = t('chart.fit.olsTitle', {
+        slope: `${slopeSign}${pubFit.slope.toFixed(3)}`,
+        intercept: pubFit.intercept.toFixed(2),
+        sd: pubFit.sd.toFixed(2),
+      });
+    }
+
+    cachedPrepared = {
+      isMultiCompare: false,
+      locale,
+      metric,
+      showAgentPrefix,
+      minBound,
+      maxBound,
+      yScale,
+      yRange,
+      allXs: xs,
+      xMin,
+      xMax,
+      isSingle,
+      nextSingleFitKey,
+      pubFit,
+      baseSamples,
+      fitMethodLabel: pubFit.method === 'LOESS' ? t('chart.fit.loess') : t('chart.fit.olsReg'),
+      hideOlsLegend: filtered.length < 6,
+      dataSig,
+      fitStatsText,
+      fitStatsTitle,
+      sampleCount: baseSamples.length,
+      summaryBadge,
+    };
+    lastDataPreSig = dataPreSig;
+    renderProjectedFromPrepared(cachedPrepared, { skipMorph: _skipMorph });
+    return { sampleCount: baseSamples.length, summaryBadge };
+  }
+
+  function renderProjectedFromPrepared(prepared, { skipMorph = false } = {}) {
+    const {
+      isMultiCompare,
+      metric,
+      showAgentPrefix,
+      minBound,
+      maxBound,
+      yScale,
+      yRange,
+      allXs,
+      xMin,
+      xMax,
+      isSingle,
+      dataSig,
+      fitStatsText,
+      fitStatsTitle,
+    } = prepared;
+
+    const mapY = (v) =>
+      BOTTOM_Y - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * SPAN_Y;
+    const { plotLeft, plotRight, plotSpanX } = resolveFitBounds(viewW);
+    const xSpan = xMax - xMin;
+    const mapX = (xv) =>
+      isSingle ? (plotLeft + plotRight) / 2 : plotLeft + ((xv - xMin) / xSpan) * plotSpanX;
+
+    if (isMultiCompare) {
+      const { seriesList } = prepared;
+      patchAttr(singleLegendEl, 'hidden', true);
+      patchAttr(multiLegendEl, 'hidden', false);
+      patchAttr(ciBandPath, 'd', '');
+      patchAttr(fitPath, 'd', '');
+      patchAttr(olsLine, 'hidden', true);
+
+      const combinedSamples = [];
+      for (const s of seriesList) {
+        const sSamples = s.baseSamples;
+        for (let i = 0; i < sSamples.length; i += 1) {
+          const sp = sSamples[i];
+          sp.x = mapX(sp.xVal);
+          combinedSamples.push(sp);
+        }
+      }
+      combinedSamples.sort((a, b) => a.x - b.x || a.xVal - b.xVal);
+      currentSamples = combinedSamples;
+
+      const sig = `${viewW}|${dataSig}`;
 
       if (sig !== lastSig) {
         lastSig = sig;
@@ -747,22 +1125,17 @@ export function createModelFitChart() {
           showAgentPrefix,
         });
 
-        while (scatterGroup.firstChild) scatterGroup.removeChild(scatterGroup.firstChild);
-
         const dotRadius =
           combinedSamples.length > 80 ? '1.8' : combinedSamples.length > 36 ? '2.1' : '2.4';
         const dedupOverdraw = combinedSamples.length > 200;
-        const scatterTarget =
-          typeof document.createDocumentFragment === 'function'
-            ? document.createDocumentFragment()
-            : scatterGroup;
+        const scatterSpecs = [];
         const anomalyOverlayDots = [];
         const activeFitKeys = new Set();
         const fitMorphItems = [];
 
         for (const s of seriesList) {
           const binCounts = dedupOverdraw ? new Map() : null;
-          for (const sp of s.samples) {
+          for (const sp of s.baseSamples) {
             if (sp.anomalySummary) {
               anomalyOverlayDots.push(sp);
               continue;
@@ -773,13 +1146,12 @@ export function createModelFitChart() {
               if (prevCnt >= 6) continue;
               binCounts.set(binKey, prevCnt + 1);
             }
-            const dot = document.createElementNS(SVG_NS, 'circle');
-            dot.setAttribute('cx', sp.x.toFixed(1));
-            dot.setAttribute('cy', sp.rawY.toFixed(1));
-            dot.setAttribute('r', dotRadius);
-            dot.setAttribute('class', 'sstep-scatter-dot is-multi');
-            patchStyleVar(dot, '--sstep-fit-accent', s.colorVar);
-            scatterTarget.appendChild(dot);
+            scatterSpecs.push({
+              cx: sp.x.toFixed(1),
+              cy: sp.rawY.toFixed(1),
+              className: 'sstep-scatter-dot is-multi',
+              colorVar: s.colorVar,
+            });
           }
 
           activeFitKeys.add(s.key);
@@ -796,8 +1168,8 @@ export function createModelFitChart() {
           patchStyleVar(nodes.bandEl, '--sstep-fit-accent', s.colorVar);
           patchStyleVar(nodes.curveEl, '--sstep-fit-accent', s.colorVar);
 
-          if (s.samples.length === 1) {
-            const sp = s.samples[0];
+          if (s.baseSamples.length === 1) {
+            const sp = s.baseSamples[0];
             const segHalf = Math.min(12, plotSpanX * 0.04);
             const x1 = Math.max(plotLeft, sp.x - segHalf);
             const x2 = Math.min(plotRight, sp.x + segHalf);
@@ -828,7 +1200,7 @@ export function createModelFitChart() {
             }));
 
             let bandD = '';
-            if (s.samples.length >= 3) {
+            if (s.baseSamples.length >= 3) {
               bandD = `M ${gridPts[0].x.toFixed(1)} ${gridPts[0].highY.toFixed(1)}`;
               for (let i = 1; i < gridPts.length; i++) {
                 bandD += ` L ${gridPts[i].x.toFixed(1)} ${gridPts[i].highY.toFixed(1)}`;
@@ -880,7 +1252,7 @@ export function createModelFitChart() {
         lastSingleFitKey = '';
         fitMorphCtrl.morphFits({
           items: fitMorphItems,
-          skipMorph: _skipMorph,
+          skipMorph,
           allowBaselineEntry: true,
           bottomY: BOTTOM_Y,
         });
@@ -888,66 +1260,46 @@ export function createModelFitChart() {
           a.anomalySeverity === 'danger' ? 1 : b.anomalySeverity === 'danger' ? -1 : 0
         );
         for (const sp of anomalyOverlayDots) {
-          const aDot = document.createElementNS(SVG_NS, 'circle');
-          aDot.setAttribute('cx', sp.x.toFixed(1));
-          aDot.setAttribute('cy', sp.rawY.toFixed(1));
-          aDot.setAttribute('r', dotRadius);
-          aDot.setAttribute(
-            'class',
-            `sstep-scatter-dot is-anomaly${sp.anomalySeverity === 'danger' ? ' is-danger' : ''}`
-          );
-          scatterTarget.appendChild(aDot);
+          scatterSpecs.push({
+            cx: sp.x.toFixed(1),
+            cy: sp.rawY.toFixed(1),
+            className: `sstep-scatter-dot is-anomaly${sp.anomalySeverity === 'danger' ? ' is-danger' : ''}`,
+            colorVar: '',
+          });
         }
-        if (scatterTarget !== scatterGroup) {
-          scatterGroup.appendChild(scatterTarget);
-        }
+        syncScatterCircles(scatterSpecs, dotRadius);
 
-        while (multiLegendEl.firstChild) multiLegendEl.removeChild(multiLegendEl.firstChild);
-        for (const s of seriesList) {
-          const swatch = h('span', { className: 'sstep-legend-line' });
-          patchStyleVar(swatch, '--swatch-bg', s.colorVar);
-          multiLegendEl.appendChild(
-            h('span', { className: 'sstep-legend-item' }, [
-              swatch,
-              h('span', {
-                text: `${s.label} (${formatChartMetricCompact(metric, s.pubFit.mean)})`,
-              }),
-            ])
-          );
+        if (dataSig !== lastLegendDataSig) {
+          lastLegendDataSig = dataSig;
+          while (multiLegendEl.firstChild) multiLegendEl.removeChild(multiLegendEl.firstChild);
+          for (const s of seriesList) {
+            const swatch = h('span', { className: 'sstep-legend-line' });
+            patchStyleVar(swatch, '--swatch-bg', s.colorVar);
+            multiLegendEl.appendChild(
+              h('span', { className: 'sstep-legend-item' }, [
+                swatch,
+                h('span', {
+                  text: `${s.label} (${formatChartMetricCompact(metric, s.pubFit.mean)})`,
+                }),
+              ])
+            );
+          }
         }
       }
 
-      const r2SummaryTitle = seriesList
-        .map((s) => {
-          const rSign = s.pubFit.r >= 0 ? '+' : '';
-          return `${s.label}: n=${s.samples.length}, r=${rSign}${s.pubFit.r.toFixed(2)}, R²=${s.pubFit.r2.toFixed(2)}`;
-        })
-        .join(' | ');
-      patchText(
-        fitStatsEl,
-        seriesList.length <= 2
-          ? seriesList.map((s) => `R²=${s.pubFit.r2.toFixed(2)}`).join(' · ')
-          : t('chart.fit.curvesCount', { count: seriesList.length })
-      );
-      patchAttr(fitStatsEl, 'title', r2SummaryTitle);
+      patchText(fitStatsEl, fitStatsText);
+      patchAttr(fitStatsEl, 'title', fitStatsTitle);
 
       if (hoveredIdx >= currentSamples.length) {
         clearHover();
       } else if (hoveredIdx >= 0) {
         showHoverAt(hoveredIdx, lastFitPointer, { forceRefresh: true });
       }
-
-      return {
-        sampleCount: combinedSamples.length,
-        summaryBadge: t('chart.fit.multiBadge', {
-          steps: combinedSamples.length,
-          models: seriesList.length,
-        }),
-      };
+      lastRenderedViewW = viewW;
+      return;
     }
 
-    // 分支 B：单模型或整体合并单曲线模式
-    const nextSingleFitKey = isPooledAll ? '__all__' : targetKeys[0] || '__all__';
+    const { nextSingleFitKey, pubFit, baseSamples, fitMethodLabel, hideOlsLegend } = prepared;
     if (lastFitMode === 'multi') {
       const seedGrid =
         fitMorphCtrl.getGrid(`multi:${nextSingleFitKey}`) || fitMorphCtrl.getFirstGrid();
@@ -963,74 +1315,16 @@ export function createModelFitChart() {
     }
     patchAttr(singleLegendEl, 'hidden', false);
     patchAttr(multiLegendEl, 'hidden', true);
+    patchText(fitMethodLabelEl, fitMethodLabel);
+    patchAttr(olsLegendWrapEl, 'hidden', hideOlsLegend);
 
-    const filtered = matchedItems;
-    const xs = filtered.map((d) => d.xVal);
-    const rawYs = filtered.map((d) => d.rawVal);
-    const pubFit = reusePublicationFit(null, xs, rawYs, maxBound, false);
-
-    patchText(
-      fitMethodLabelEl,
-      pubFit.method === 'LOESS' ? t('chart.fit.loess') : t('chart.fit.olsReg')
-    );
-    patchAttr(olsLegendWrapEl, 'hidden', filtered.length < 6);
-
-    let dataMin = Infinity;
-    let dataMax = -Infinity;
-    for (let i = 0; i < filtered.length; i++) {
-      if (rawYs[i] < dataMin) dataMin = rawYs[i];
-      if (rawYs[i] > dataMax) dataMax = rawYs[i];
+    for (let i = 0; i < baseSamples.length; i += 1) {
+      baseSamples[i].x = mapX(baseSamples[i].xVal);
     }
-    for (const g of pubFit.grid) {
-      if (g.ciLow < dataMin) dataMin = g.ciLow;
-      if (g.ciHigh > dataMax) dataMax = g.ciHigh;
-    }
-
-    const yScale = computeNiceYScale(dataMin, dataMax, {
-      minBound,
-      maxBound,
-      tickCount: 4,
-    });
-    const yRange = Math.max(1e-9, yScale.max - yScale.min);
-    const mapY = (v) =>
-      BOTTOM_Y - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * SPAN_Y;
-
-    const { plotLeft, plotRight, plotSpanX } = resolveFitBounds(viewW);
-    const xMin = xs[0];
-    const xMax = xs[xs.length - 1];
-    const isSingle = filtered.length === 1 || xMax - xMin <= 1e-9;
-    const mapX = (xv) =>
-      isSingle
-        ? (plotLeft + plotRight) / 2
-        : plotLeft + ((xv - xMin) / (xMax - xMin)) * plotSpanX;
-
-    const samples = filtered.map((item, i) => {
-      const x = mapX(item.xVal);
-      const rawY = mapY(item.rawVal);
-      const fitVal = pubFit.sampleFits[i];
-      const fitY = mapY(fitVal);
-      return {
-        ...item,
-        x,
-        rawY,
-        fitVal,
-        fitY,
-        ciLow: pubFit.sampleCiLow[i],
-        ciHigh: pubFit.sampleCiHigh[i],
-        ciHalf: pubFit.sampleCiHalf[i],
-        seriesColor: 'var(--accent-primary)',
-        compareHint: '',
-      };
-    });
+    const samples = baseSamples;
     currentSamples = samples;
 
-    const sig =
-      `single|${locale}|${viewW}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
-      samples
-        .map(
-          (s) => `${s.xVal}:${s.rawVal.toFixed(4)}:${s.fitVal.toFixed(4)}:${s.st?.anomalySig || ''}`
-        )
-        .join('|');
+    const sig = `${viewW}|${dataSig}`;
 
     if (sig !== lastSig) {
       lastSig = sig;
@@ -1038,7 +1332,7 @@ export function createModelFitChart() {
         yScale,
         mapY,
         mapX,
-        xs,
+        xs: allXs,
         isSingle,
         plotLeft,
         plotRight,
@@ -1046,14 +1340,10 @@ export function createModelFitChart() {
         showAgentPrefix,
       });
 
-      // 2. 绘制半透明冷蓝灰实心观测散点（自然呈现局部密度，不抢夺拟合曲线焦点）
-      while (scatterGroup.firstChild) scatterGroup.removeChild(scatterGroup.firstChild);
+      // 2. 绘制半透明冷蓝灰实心观测散点（池化复用 SVG circle 节点，避免高频重建）
       const dotRadius = samples.length > 80 ? '1.8' : samples.length > 36 ? '2.1' : '2.4';
       const binCounts = samples.length > 200 ? new Map() : null;
-      const scatterTarget =
-        typeof document.createDocumentFragment === 'function'
-          ? document.createDocumentFragment()
-          : scatterGroup;
+      const scatterSpecs = [];
       const singleAnomalyDots = [];
       for (const s of samples) {
         if (s.anomalySummary) {
@@ -1066,30 +1356,25 @@ export function createModelFitChart() {
           if (prevCnt >= 6) continue;
           binCounts.set(binKey, prevCnt + 1);
         }
-        const dot = document.createElementNS(SVG_NS, 'circle');
-        dot.setAttribute('cx', s.x.toFixed(1));
-        dot.setAttribute('cy', s.rawY.toFixed(1));
-        dot.setAttribute('r', dotRadius);
-        dot.setAttribute('class', 'sstep-scatter-dot');
-        scatterTarget.appendChild(dot);
+        scatterSpecs.push({
+          cx: s.x.toFixed(1),
+          cy: s.rawY.toFixed(1),
+          className: 'sstep-scatter-dot',
+          colorVar: '',
+        });
       }
       singleAnomalyDots.sort((a, b) =>
         a.anomalySeverity === 'danger' ? 1 : b.anomalySeverity === 'danger' ? -1 : 0
       );
       for (const s of singleAnomalyDots) {
-        const aDot = document.createElementNS(SVG_NS, 'circle');
-        aDot.setAttribute('cx', s.x.toFixed(1));
-        aDot.setAttribute('cy', s.rawY.toFixed(1));
-        aDot.setAttribute('r', dotRadius);
-        aDot.setAttribute(
-          'class',
-          `sstep-scatter-dot is-anomaly${s.anomalySeverity === 'danger' ? ' is-danger' : ''}`
-        );
-        scatterTarget.appendChild(aDot);
+        scatterSpecs.push({
+          cx: s.x.toFixed(1),
+          cy: s.rawY.toFixed(1),
+          className: `sstep-scatter-dot is-anomaly${s.anomalySeverity === 'danger' ? ' is-danger' : ''}`,
+          colorVar: '',
+        });
       }
-      if (scatterTarget !== scatterGroup) {
-        scatterGroup.appendChild(scatterTarget);
-      }
+      syncScatterCircles(scatterSpecs, dotRadius);
 
       // 3. 绘制 95% CI 置信带闭合多边形和回归拟合曲线（支持 240ms 平滑连续形变，绝不向底部 X 轴填充面积）
       if (isSingle) {
@@ -1117,7 +1402,7 @@ export function createModelFitChart() {
               finalBandD: '',
             },
           ],
-          skipMorph: _skipMorph,
+          skipMorph,
         });
       } else {
         const gridPts = pubFit.grid.map((g) => ({
@@ -1169,40 +1454,20 @@ export function createModelFitChart() {
               finalBandD: bandD,
             },
           ],
-          skipMorph: _skipMorph,
+          skipMorph,
         });
       }
     }
 
-    const summaryBadge = t('chart.fit.singleBadge', {
-      steps: samples.length,
-      mean: formatChartMetricCompact(metric, pubFit.mean),
-    });
-    if (samples.length >= 2) {
-      const rSign = pubFit.r >= 0 ? '+' : '';
-      const slopeSign = pubFit.slope >= 0 ? '+' : '';
-      patchText(fitStatsEl, `r = ${rSign}${pubFit.r.toFixed(2)} · R² = ${pubFit.r2.toFixed(2)}`);
-      patchAttr(
-        fitStatsEl,
-        'title',
-        t('chart.fit.olsTitle', {
-          slope: `${slopeSign}${pubFit.slope.toFixed(3)}`,
-          intercept: pubFit.intercept.toFixed(2),
-          sd: pubFit.sd.toFixed(2),
-        })
-      );
-    } else {
-      patchText(fitStatsEl, `n = ${samples.length}`);
-      patchAttr(fitStatsEl, 'title', '');
-    }
+    patchText(fitStatsEl, fitStatsText);
+    patchAttr(fitStatsEl, 'title', fitStatsTitle);
 
     if (hoveredIdx >= samples.length) {
       clearHover();
     } else if (hoveredIdx >= 0) {
       showHoverAt(hoveredIdx, lastFitPointer, { forceRefresh: true });
     }
-
-    return { sampleCount: samples.length, summaryBadge };
+    lastRenderedViewW = viewW;
   }
 
   return { el: rootEl, update, destroy };

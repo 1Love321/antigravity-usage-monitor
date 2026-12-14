@@ -411,6 +411,7 @@ export const I18N_MESSAGES_EN_US = Object.freeze({
 
   // Steps Detail View & Step Column Registry
   'steps.title': 'Step Records',
+  'steps.tabTurns': 'Turns',
   'steps.tabSteps': 'Steps ({count})',
   'steps.tabStepsFiltered': 'Steps ({filtered}/{total})',
   'steps.tabModels': 'Analytics',
@@ -555,6 +556,24 @@ export const I18N_MESSAGES_EN_US = Object.freeze({
   'steps.exportMd': 'Copy Markdown Report',
   'steps.exportMdTip': 'Copy Markdown diagnostic report for current steps',
   'steps.exportMdDone': 'Steps Markdown report copied',
+  'steps.expandAllTurns': 'Expand all',
+  'steps.collapseAllTurns': 'Collapse all',
+  'steps.turnsSummary': '{turns} turns · {steps} steps',
+  'steps.turnsEmpty': 'No turns available in the current scope',
+  'steps.turnStepCount': '{count} steps',
+  'steps.turnOrphanBadge': 'Pre',
+  'steps.turnOrphanPrompt': 'Steps before the first recorded prompt',
+  'steps.turnPromptEmpty': 'No prompt text recorded',
+  'steps.turnCompactionChip': 'Compacted',
+  'steps.turnCompactionCount': 'Compacted×{count}',
+  'steps.turnAnomalyChip': 'Anomalies {count}',
+  'steps.turnRevertedChip': 'Reverted',
+  'steps.turnColTurn': 'Turn',
+  'steps.turnColPrompt': 'Prompt',
+  'steps.turnColSteps': 'Steps',
+  'steps.turnCtxDeltaTip': 'Context {start} → {end} (net {delta})',
+  'steps.turnUnpricedTip': 'Includes {count} unpriced step(s)',
+  'steps.turnModelsTip': 'Models used: {models}',
 
   // Export & Toast Feedback
   'export.savedLocal': 'Exported {file}',

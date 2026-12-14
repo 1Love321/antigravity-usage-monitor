@@ -3,6 +3,7 @@
  */
 
 import { h, patchAttr, patchClasses, patchKeyedList, patchText } from '../../core/domPatch.js';
+import { findWidthMorphingPopover } from '../../core/geometry.js';
 import { buildModelAnomalyDiagnostic, formatAnomalyKindLabel, formatAnomalyTagText, resolveModelAnomalySummary } from '../../domain/stepDiagnostics.js';
 import { formatMetric, formatPctNumber, formatSpeedMetric, formatTokens, formatTokensPrecise, formatUsd } from '../../core/formatters.js';
 import { mergeModelsByDisplayName } from '../../domain/modelPresentation.js';
@@ -192,7 +193,7 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
     return cachedChronoOut;
   }
 
-  function render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale }) {
+  function render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale, skipChartMorph = false }) {
     const chronoSteps = getMemoizedChronoSteps(steps, isMergedMultiAgents);
     const stepTtftFallbackMap = new Map();
     const needTtftFallback = models.some((m) => m && m.avgTtftSec == null);
@@ -252,6 +253,7 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
       metric: selectedLineMetric,
       showAgentPrefix,
       displaySettings,
+      _skipMorph: Boolean(skipChartMorph),
     });
     patchText(lineSummaryBadge, lineRes.summaryBadge);
 
@@ -284,6 +286,7 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
       metric: selectedFitMetric,
       showAgentPrefix,
       displaySettings,
+      _skipMorph: Boolean(skipChartMorph),
     });
     patchText(fitSummaryBadge, fitRes.summaryBadge);
 
@@ -732,8 +735,10 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
       },
     });
 
-    modelsScroll.refresh();
-    onLayoutChange?.();
+    if (!findWidthMorphingPopover(modelsScroll.el)) {
+      modelsScroll.refresh();
+      onLayoutChange?.();
+    }
   }
   function syncConversation(cascadeId) {
     if (cascadeId === fitLockedCascadeId) return false;

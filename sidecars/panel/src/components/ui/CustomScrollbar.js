@@ -6,6 +6,7 @@
 
 import { defineComponent } from '../../core/component.js';
 import { h, patchClasses, patchStyleVar } from '../../core/domPatch.js';
+import { findWidthMorphingPopover } from '../../core/geometry.js';
 
 export const CustomScrollbar = defineComponent({
   name: 'CustomScrollbar',
@@ -135,7 +136,10 @@ export const CustomScrollbar = defineComponent({
 
     let resizeObserver = null;
     if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => syncThumb());
+      resizeObserver = new ResizeObserver(() => {
+        if (findWidthMorphingPopover(hostEl)) return;
+        syncThumb();
+      });
       resizeObserver.observe(hostEl);
       resizeObserver.observe(contentEl);
     }

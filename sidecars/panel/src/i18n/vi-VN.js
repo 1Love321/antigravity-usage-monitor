@@ -411,6 +411,7 @@ export const I18N_MESSAGES_VI_VN = Object.freeze({
 
   // Steps Detail View & Step Column Registry
   'steps.title': 'Nhật ký bước gọi',
+  'steps.tabTurns': 'Lượt',
   'steps.tabSteps': 'Các bước ({count})',
   'steps.tabStepsFiltered': 'Các bước ({filtered}/{total})',
   'steps.tabModels': 'Phân tích',
@@ -555,6 +556,24 @@ export const I18N_MESSAGES_VI_VN = Object.freeze({
   'steps.exportMd': 'Sao chép báo cáo Markdown',
   'steps.exportMdTip': 'Sao chép báo cáo chẩn đoán Markdown cho các bước hiện tại',
   'steps.exportMdDone': 'Đã sao chép báo cáo bước Markdown',
+  'steps.expandAllTurns': 'Mở rộng tất cả',
+  'steps.collapseAllTurns': 'Thu gọn tất cả',
+  'steps.turnsSummary': '{turns} lượt · {steps} bước',
+  'steps.turnsEmpty': 'Không có lượt nào trong phạm vi hiện tại',
+  'steps.turnStepCount': '{count} bước',
+  'steps.turnOrphanBadge': 'Trước',
+  'steps.turnOrphanPrompt': 'Các bước trước lượt hỏi đầu tiên',
+  'steps.turnPromptEmpty': 'Chưa ghi nhận nội dung hỏi',
+  'steps.turnCompactionChip': 'Đã nén',
+  'steps.turnCompactionCount': 'Nén×{count}',
+  'steps.turnAnomalyChip': 'Bất thường {count}',
+  'steps.turnRevertedChip': 'Đã hoàn tác',
+  'steps.turnColTurn': 'Lượt',
+  'steps.turnColPrompt': 'Lời nhắc',
+  'steps.turnColSteps': 'Bước',
+  'steps.turnCtxDeltaTip': 'Ngữ cảnh {start} → {end} (ròng {delta})',
+  'steps.turnUnpricedTip': 'Gồm {count} bước chưa tính giá',
+  'steps.turnModelsTip': 'Mô hình đã dùng: {models}',
 
   // Export & Toast Feedback
   'export.savedLocal': 'Đã xuất {file}',

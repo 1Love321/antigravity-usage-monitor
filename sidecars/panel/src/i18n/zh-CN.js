@@ -411,6 +411,7 @@ export const I18N_MESSAGES_ZH_CN = Object.freeze({
 
   // Steps Detail View & Step Column Registry
   'steps.title': '调用记录',
+  'steps.tabTurns': '按轮',
   'steps.tabSteps': '按步查看 ({count})',
   'steps.tabStepsFiltered': '按步查看 ({filtered}/{total})',
   'steps.tabModels': '总汇总',
@@ -555,6 +556,24 @@ export const I18N_MESSAGES_ZH_CN = Object.freeze({
   'steps.exportMd': '复制 Markdown 报告',
   'steps.exportMdTip': '复制当前步骤 Markdown 诊断报告',
   'steps.exportMdDone': '已复制步骤 Markdown 报告',
+  'steps.expandAllTurns': '全部展开',
+  'steps.collapseAllTurns': '全部折叠',
+  'steps.turnsSummary': '{turns} 轮 · {steps} 步',
+  'steps.turnsEmpty': '当前范围暂无可复盘轮次',
+  'steps.turnStepCount': '{count} 步',
+  'steps.turnOrphanBadge': '前置',
+  'steps.turnOrphanPrompt': '首轮提问前的上下文步骤',
+  'steps.turnPromptEmpty': '未记录提问内容',
+  'steps.turnCompactionChip': '压缩',
+  'steps.turnCompactionCount': '压缩×{count}',
+  'steps.turnAnomalyChip': '异常 {count}',
+  'steps.turnRevertedChip': '已回退',
+  'steps.turnColTurn': '轮次',
+  'steps.turnColPrompt': '提问',
+  'steps.turnColSteps': '步数',
+  'steps.turnCtxDeltaTip': '上下文 {start} → {end}（净变化 {delta}）',
+  'steps.turnUnpricedTip': '含 {count} 步未计价',
+  'steps.turnModelsTip': '使用模型：{models}',
 
   // Export & Toast Feedback
   'export.savedLocal': '已导出 {file}',
