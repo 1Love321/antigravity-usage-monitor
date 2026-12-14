@@ -1520,6 +1520,7 @@ export const I18N_MESSAGES_EN_US = Object.freeze({
   'settings.str.ctxLegendDetailed': 'Grid',
   'settings.str.ctxLegendDetailedList': 'List',
   'settings.str.ctxHideZero': 'Hide Zero Channels',
+  'settings.str.ctxShowLegendPct': 'Show Legend Percent',
   'settings.str.ctxShowFree': 'Show Free Space',
   'settings.str.ctxColorTitle': 'Channel Color',
   'settings.str.quotaRateHelp': 'Rate Info Button',

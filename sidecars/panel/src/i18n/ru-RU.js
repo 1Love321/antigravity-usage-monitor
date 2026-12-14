@@ -1520,6 +1520,7 @@ export const I18N_MESSAGES_RU_RU = Object.freeze({
   'settings.str.ctxLegendDetailed': '2 кол.',
   'settings.str.ctxLegendDetailedList': 'Список',
   'settings.str.ctxHideZero': 'Скрыть нулевые каналы',
+  'settings.str.ctxShowLegendPct': 'Показать доли в легенде',
   'settings.str.ctxShowFree': 'Показать свободное место',
   'settings.str.ctxColorTitle': 'Цвет канала',
   'settings.str.quotaRateHelp': 'Справка по тарифу',

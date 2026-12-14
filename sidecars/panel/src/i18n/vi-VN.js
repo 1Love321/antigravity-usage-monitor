@@ -1520,6 +1520,7 @@ export const I18N_MESSAGES_VI_VN = Object.freeze({
   'settings.str.ctxLegendDetailed': '2 cột',
   'settings.str.ctxLegendDetailedList': '1 cột',
   'settings.str.ctxHideZero': 'Ẩn kênh 0 Token',
+  'settings.str.ctxShowLegendPct': 'Hiện tỷ lệ chú giải',
   'settings.str.ctxShowFree': 'Hiện phần còn trống',
   'settings.str.ctxColorTitle': 'Màu kênh tùy chỉnh',
   'settings.str.quotaRateHelp': 'Nút xem tỷ lệ',

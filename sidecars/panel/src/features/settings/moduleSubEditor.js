@@ -207,6 +207,13 @@ export function createModuleSubEditor({
         disposers,
         'enable'
       ),
+      buildToggleRow(
+        t('settings.str.ctxShowLegendPct'),
+        Boolean(cfg.showLegendPct),
+        (on) => patchModuleConfig('context', { showLegendPct: on }),
+        disposers,
+        'enable'
+      ),
       showFreeRowEl,
     ]);
 
@@ -498,6 +505,13 @@ export function createModuleSubEditor({
               t('settings.str.ctxHideZero'),
               Boolean(cfg.hideZeroChannels),
               (on) => patchModuleConfig('context', { hideZeroChannels: on }),
+              disposers,
+              'enable'
+            ),
+            buildToggleRow(
+              t('settings.str.ctxShowLegendPct'),
+              Boolean(cfg.showLegendPct),
+              (on) => patchModuleConfig('context', { showLegendPct: on }),
               disposers,
               'enable'
             ),

@@ -1857,6 +1857,7 @@ export const DEFAULT_MODULE_CONFIGS = Object.freeze({
     showAgentPills: true,
     legendMode: 'detailed',
     hideZeroChannels: false,
+    showLegendPct: false,
     showFreeChannel: false,
     hiddenChannels: Object.freeze([]),
   }),
@@ -2448,6 +2449,7 @@ export function normalizeModuleConfigs(raw) {
       'showBar',
       'showAgentPills',
       'hideZeroChannels',
+      'showLegendPct',
       'showFreeChannel',
     ]) {
       if (typeof src[boolKey] === 'boolean' && src[boolKey] !== def[boolKey]) {

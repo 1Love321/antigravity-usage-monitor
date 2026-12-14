@@ -1471,6 +1471,7 @@ export const I18N_MESSAGES_JA_JP = Object.freeze({
   'settings.str.ctxLegendDetailed': '2列',
   'settings.str.ctxLegendDetailedList': '1列',
   'settings.str.ctxHideZero': '0 Token 項目を隠す',
+  'settings.str.ctxShowLegendPct': '凡例の割合を表示',
   'settings.str.ctxShowFree': '空き容量を表示',
   'settings.str.ctxColorTitle': 'チャネル色設定',
   'settings.str.quotaRateHelp': 'レート説明ボタン',

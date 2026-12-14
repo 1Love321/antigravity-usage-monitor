@@ -1471,6 +1471,7 @@ export const I18N_MESSAGES_ZH_TW = Object.freeze({
   'settings.str.ctxLegendDetailed': '雙欄',
   'settings.str.ctxLegendDetailedList': '單欄',
   'settings.str.ctxHideZero': '隱藏 0 Token 通道',
+  'settings.str.ctxShowLegendPct': '顯示圖例佔比',
   'settings.str.ctxShowFree': '顯示剩餘可用項',
   'settings.str.ctxColorTitle': '通道自訂顏色',
   'settings.str.quotaRateHelp': '費率說明按鈕',

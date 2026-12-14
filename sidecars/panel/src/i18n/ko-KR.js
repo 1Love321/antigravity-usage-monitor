@@ -1471,6 +1471,7 @@ export const I18N_MESSAGES_KO_KR = Object.freeze({
   'settings.str.ctxLegendDetailed': '2열',
   'settings.str.ctxLegendDetailedList': '1열',
   'settings.str.ctxHideZero': '0 Token 항목 숨기기',
+  'settings.str.ctxShowLegendPct': '범례 비율 표시',
   'settings.str.ctxShowFree': '남은 여유 표시',
   'settings.str.ctxColorTitle': '채널 사용자 지정 색상',
   'settings.str.quotaRateHelp': '요율 안내 버튼',

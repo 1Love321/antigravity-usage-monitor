@@ -1442,6 +1442,7 @@ showBar: true,
 showAgentPills: true,
 legendMode: 'detailed',
 hideZeroChannels: false,
+showLegendPct: false,
 showFreeChannel: false,
 hiddenChannels: Object.freeze([]),
 }),
@@ -1989,6 +1990,7 @@ for(const boolKey of[
 'showBar',
 'showAgentPills',
 'hideZeroChannels',
+'showLegendPct',
 'showFreeChannel',
 ]){
 if(typeof src[boolKey]=== 'boolean' && src[boolKey]!== def[boolKey]){
@@ -5433,6 +5435,7 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'settings.str.ctxLegendDetailed': '双列',
 'settings.str.ctxLegendDetailedList': '单列',
 'settings.str.ctxHideZero': '隐藏 0 Token 通道',
+'settings.str.ctxShowLegendPct': '显示图例占比',
 'settings.str.ctxShowFree': '显示剩余可用项',
 'settings.str.ctxColorTitle': '通道自定义颜色',
 'settings.str.quotaRateHelp': '费率说明按钮',
@@ -7182,6 +7185,7 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 'settings.str.ctxLegendDetailed': '雙欄',
 'settings.str.ctxLegendDetailedList': '單欄',
 'settings.str.ctxHideZero': '隱藏 0 Token 通道',
+'settings.str.ctxShowLegendPct': '顯示圖例佔比',
 'settings.str.ctxShowFree': '顯示剩餘可用項',
 'settings.str.ctxColorTitle': '通道自訂顏色',
 'settings.str.quotaRateHelp': '費率說明按鈕',
@@ -8955,6 +8959,7 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'settings.str.ctxLegendDetailed': 'Grid',
 'settings.str.ctxLegendDetailedList': 'List',
 'settings.str.ctxHideZero': 'Hide Zero Channels',
+'settings.str.ctxShowLegendPct': 'Show Legend Percent',
 'settings.str.ctxShowFree': 'Show Free Space',
 'settings.str.ctxColorTitle': 'Channel Color',
 'settings.str.quotaRateHelp': 'Rate Info Button',
@@ -10703,6 +10708,7 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 'settings.str.ctxLegendDetailed': '2列',
 'settings.str.ctxLegendDetailedList': '1列',
 'settings.str.ctxHideZero': '0 Token 項目を隠す',
+'settings.str.ctxShowLegendPct': '凡例の割合を表示',
 'settings.str.ctxShowFree': '空き容量を表示',
 'settings.str.ctxColorTitle': 'チャネル色設定',
 'settings.str.quotaRateHelp': 'レート説明ボタン',
@@ -12451,6 +12457,7 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 'settings.str.ctxLegendDetailed': '2열',
 'settings.str.ctxLegendDetailedList': '1열',
 'settings.str.ctxHideZero': '0 Token 항목 숨기기',
+'settings.str.ctxShowLegendPct': '범례 비율 표시',
 'settings.str.ctxShowFree': '남은 여유 표시',
 'settings.str.ctxColorTitle': '채널 사용자 지정 색상',
 'settings.str.quotaRateHelp': '요율 안내 버튼',
@@ -14199,6 +14206,7 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 'settings.str.ctxLegendDetailed': '2-Sp.',
 'settings.str.ctxLegendDetailedList': 'Liste',
 'settings.str.ctxHideZero': 'Leere Kanäle ausblenden',
+'settings.str.ctxShowLegendPct': 'Legendenanteil zeigen',
 'settings.str.ctxShowFree': 'Freien Platz zeigen',
 'settings.str.ctxColorTitle': 'Kanalfarbe',
 'settings.str.quotaRateHelp': 'Tarif-Info-Taste',
@@ -15947,6 +15955,7 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 'settings.str.ctxLegendDetailed': 'Grille',
 'settings.str.ctxLegendDetailedList': 'Liste',
 'settings.str.ctxHideZero': 'Masquer les canaux à 0',
+'settings.str.ctxShowLegendPct': 'Afficher les pourcentages',
 'settings.str.ctxShowFree': 'Afficher l’espace libre',
 'settings.str.ctxColorTitle': 'Couleur du canal',
 'settings.str.quotaRateHelp': 'Bouton d’aide tarif',
@@ -17720,6 +17729,7 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'settings.str.ctxLegendDetailed': '2 cột',
 'settings.str.ctxLegendDetailedList': '1 cột',
 'settings.str.ctxHideZero': 'Ẩn kênh 0 Token',
+'settings.str.ctxShowLegendPct': 'Hiện tỷ lệ chú giải',
 'settings.str.ctxShowFree': 'Hiện phần còn trống',
 'settings.str.ctxColorTitle': 'Màu kênh tùy chỉnh',
 'settings.str.quotaRateHelp': 'Nút xem tỷ lệ',
@@ -19493,6 +19503,7 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'settings.str.ctxLegendDetailed': '2 кол.',
 'settings.str.ctxLegendDetailedList': 'Список',
 'settings.str.ctxHideZero': 'Скрыть нулевые каналы',
+'settings.str.ctxShowLegendPct': 'Показать доли в легенде',
 'settings.str.ctxShowFree': 'Показать свободное место',
 'settings.str.ctxColorTitle': 'Цвет канала',
 'settings.str.quotaRateHelp': 'Справка по тарифу',
@@ -21266,6 +21277,7 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'settings.str.ctxLegendDetailed': 'Griglia',
 'settings.str.ctxLegendDetailedList': 'Elenco',
 'settings.str.ctxHideZero': 'Nascondi canali a zero',
+'settings.str.ctxShowLegendPct': 'Mostra percentuali legenda',
 'settings.str.ctxShowFree': 'Mostra spazio libero',
 'settings.str.ctxColorTitle': 'Colore canale',
 'settings.str.quotaRateHelp': 'Pulsante info tassi',
@@ -44760,7 +44772,7 @@ return { MetricMatrixWidget };
 })();
 
 // --- src/components/widgets/ContextWindowWidget.js ---
-const { CTX_CHANNEL_DEFS, ContextWindowWidget } = (() => {
+const { CTX_CHANNEL_DEFS, formatContextLegendPct, ContextWindowWidget } = (() => {
 const CTX_PILL_BASE_PAD_PX = 14;
 const CTX_CJK_CHAR_PX = 11;
 const CTX_ASCII_CHAR_PX = 6.1;
@@ -44906,6 +44918,19 @@ segClass: 'seg-user-rules',
 getValue:(c)=> Number(c.userRulesTokens || 0),
 },
 ];
+
+function formatContextLegendPct(val,total){
+const v = Number(val);
+const tot = Number(total);
+if(!Number.isFinite(v)|| !Number.isFinite(tot)|| v <= 0 || tot <= 0){
+return '';
+}
+const pct = Math.min(100,(v / tot)* 100);
+if(pct < 0.1){
+return '<0.1%';
+}
+return formatPctNumber(pct,{withSymbol: true});
+}
 function formatCtxDetailScopeTag(item){
 if(!item)return '';
 if(Number(item.toolCount)> 0){
@@ -45276,12 +45301,13 @@ const ctxInspectorBar = h(
 const ctxChannels = CTX_CHANNEL_DEFS.map((ch,idx)=>{
 const swatchEl = h('span',{className: `swatch ${ch.segClass}`});
 const labelEl = h('span',{className: 'legend-label',text: ch.label});
-const valEl = h('strong',{className: 'text-mono',text: '0'});
+const valEl = h('strong',{className: 'legend-val text-mono',text: '0'});
+const pctEl = h('span',{className: 'legend-pct text-mono',hidden: true});
 const itemEl = h('div',{className: 'legend-item','data-ch-key': ch.key},[
 h('span',{className: 'legend-left'},[swatchEl,labelEl]),
-valEl,
+h('span',{className: 'legend-right'},[valEl,pctEl]),
 ]);
-const entry ={ch,defaultOrder: idx,swatchEl,labelEl,valEl,itemEl};
+const entry ={ch,defaultOrder: idx,swatchEl,labelEl,valEl,pctEl,itemEl};
 bindSubEditable(itemEl,'legendItem',()=>({channelKey: ch.key,label: ch.label}));
 if(hoverPopover){
 
@@ -45309,11 +45335,15 @@ getValue:(c,lim)=> Math.max(0,Number(lim || 0)- Number(c?.totalTokens || 0)),
 };
 const freeSwatchEl = h('span',{className: 'swatch seg-free'});
 const freeLabelEl = h('span',{className: 'legend-label',text: t('ctx.ch.free')});
-const freeValEl = h('strong',{className: 'text-mono',text: '0'});
+const freeValEl = h('strong',{className: 'legend-val text-mono',text: '0'});
+const freePctEl = h('span',{className: 'legend-pct text-mono',hidden: true});
 const freeItemEl = h(
 'div',
 {className: 'legend-item is-free-item','data-ch-key': 'free',hidden: true},
-[h('span',{className: 'legend-left'},[freeSwatchEl,freeLabelEl]),freeValEl]
+[
+h('span',{className: 'legend-left'},[freeSwatchEl,freeLabelEl]),
+h('span',{className: 'legend-right'},[freeValEl,freePctEl]),
+]
 );
 bindSubEditable(freeItemEl,'legendItem',()=>({channelKey: 'free',label: t('ctx.ch.free')}));
 const ctxLegendGrid = h(
@@ -45764,10 +45794,12 @@ patchClasses(ctxLegendGrid,{
 'is-vertical-list': isVerticalList,
 });
 if(!hideLegend){
+const showLegendPct = Boolean(cfg.showLegendPct);
 const localeChanged = curLocale !== lastLocale;
 lastLocale = curLocale;
 const scored = ctxChannels.map((entry)=>{
 const val = entry.ch.getValue(ctx);
+const pctText = showLegendPct ? formatContextLegendPct(val,limitTokens): '';
 const hasDetails =
 enableRichHover &&
 val > 0 &&
@@ -45781,6 +45813,8 @@ patchText(entry.labelEl,entry.ch.label);
 patchAttr(entry.itemEl,'hidden',isChHidden);
 patchClasses(entry.labelEl,{'has-detail': hasDetails});
 patchText(entry.valEl,formatTokens(val));
+patchText(entry.pctEl,pctText);
+patchAttr(entry.pctEl,'hidden',!pctText);
 applyContextChannelColorVar(entry.swatchEl,channelColors[entry.ch.key]|| '');
 return{entry,val};
 });
@@ -45795,6 +45829,8 @@ ctxLegendGrid.appendChild(entry.itemEl);
 }
 }
 if(showFreeRow){
+const freeVal = freeDetailedCh.getValue(ctx,limitTokens);
+const freePctText = showLegendPct ? formatContextLegendPct(freeVal,limitTokens): '';
 patchAttr(freeItemEl,'hidden',false);
 if(freeItemEl.parentNode !== ctxLegendGrid){
 ctxLegendGrid.appendChild(freeItemEl);
@@ -45802,7 +45838,9 @@ ctxLegendGrid.appendChild(freeItemEl);
 ctxLegendGrid.appendChild(freeItemEl);
 }
 patchText(freeLabelEl,freeDetailedCh.label);
-patchText(freeValEl,formatTokens(freeDetailedCh.getValue(ctx,limitTokens)));
+patchText(freeValEl,formatTokens(freeVal));
+patchText(freePctEl,freePctText);
+patchAttr(freePctEl,'hidden',!freePctText);
 applyContextChannelColorVar(freeSwatchEl,channelColors.free || '');
 } else{
 patchAttr(freeItemEl,'hidden',true);
@@ -45935,7 +45973,7 @@ ctxCachePillEl,
 };
 },
 });
-return { CTX_CHANNEL_DEFS, ContextWindowWidget };
+return { CTX_CHANNEL_DEFS, formatContextLegendPct, ContextWindowWidget };
 })();
 
 // --- src/components/widgets/QuotaPoolsWidget.js ---
@@ -65133,6 +65171,13 @@ Boolean(cfg.hideZeroChannels),
 disposers,
 'enable'
 ),
+buildToggleRow(
+t('settings.str.ctxShowLegendPct'),
+Boolean(cfg.showLegendPct),
+(on)=> patchModuleConfig('context',{showLegendPct: on}),
+disposers,
+'enable'
+),
 showFreeRowEl,
 ]);
 const checklist = h('div',{className: 'canvas-menu-check-list'},[
@@ -65406,6 +65451,13 @@ buildToggleRow(
 t('settings.str.ctxHideZero'),
 Boolean(cfg.hideZeroChannels),
 (on)=> patchModuleConfig('context',{hideZeroChannels: on}),
+disposers,
+'enable'
+),
+buildToggleRow(
+t('settings.str.ctxShowLegendPct'),
+Boolean(cfg.showLegendPct),
+(on)=> patchModuleConfig('context',{showLegendPct: on}),
 disposers,
 'enable'
 ),

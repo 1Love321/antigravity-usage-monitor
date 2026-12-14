@@ -1471,6 +1471,7 @@ export const I18N_MESSAGES_DE_DE = Object.freeze({
   'settings.str.ctxLegendDetailed': '2-Sp.',
   'settings.str.ctxLegendDetailedList': 'Liste',
   'settings.str.ctxHideZero': 'Leere Kanäle ausblenden',
+  'settings.str.ctxShowLegendPct': 'Legendenanteil zeigen',
   'settings.str.ctxShowFree': 'Freien Platz zeigen',
   'settings.str.ctxColorTitle': 'Kanalfarbe',
   'settings.str.quotaRateHelp': 'Tarif-Info-Taste',

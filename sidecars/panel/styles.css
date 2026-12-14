@@ -4905,9 +4905,32 @@ html[data-standalone="true"] .app-shell {
   min-width: 0;
 }
 
+.legend-item .legend-left {
+  overflow: hidden;
+}
+
 .legend-label {
   display: inline-block;
   line-height: 1.25;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.legend-right {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-pct {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+  line-height: 1.2;
 }
 
 .legend-label.has-detail {
@@ -5071,6 +5094,7 @@ html[data-standalone="true"] .app-shell {
   height: 7px;
   border-radius: 1px;
   display: inline-block;
+  flex-shrink: 0;
 }
 
 .swatch.seg-assistant { background: var(--ctx-assistant); }
@@ -5284,6 +5308,7 @@ html[data-standalone="true"] .app-shell {
 .ctx-inspector-bar[hidden],
 .ctx-legend-grid[hidden],
 .legend-item[hidden],
+.legend-pct[hidden],
 .progress-track[hidden],
 .quota-rate-help-btn[hidden],
 .quota-win-usage[hidden],

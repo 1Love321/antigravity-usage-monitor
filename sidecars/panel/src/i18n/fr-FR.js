@@ -1471,6 +1471,7 @@ export const I18N_MESSAGES_FR_FR = Object.freeze({
   'settings.str.ctxLegendDetailed': 'Grille',
   'settings.str.ctxLegendDetailedList': 'Liste',
   'settings.str.ctxHideZero': 'Masquer les canaux à 0',
+  'settings.str.ctxShowLegendPct': 'Afficher les pourcentages',
   'settings.str.ctxShowFree': 'Afficher l’espace libre',
   'settings.str.ctxColorTitle': 'Couleur du canal',
   'settings.str.quotaRateHelp': 'Bouton d’aide tarif',

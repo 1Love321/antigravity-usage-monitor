@@ -1520,6 +1520,7 @@ export const I18N_MESSAGES_ZH_CN = Object.freeze({
   'settings.str.ctxLegendDetailed': '双列',
   'settings.str.ctxLegendDetailedList': '单列',
   'settings.str.ctxHideZero': '隐藏 0 Token 通道',
+  'settings.str.ctxShowLegendPct': '显示图例占比',
   'settings.str.ctxShowFree': '显示剩余可用项',
   'settings.str.ctxColorTitle': '通道自定义颜色',
   'settings.str.quotaRateHelp': '费率说明按钮',

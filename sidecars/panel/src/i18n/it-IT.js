@@ -1520,6 +1520,7 @@ export const I18N_MESSAGES_IT_IT = Object.freeze({
   'settings.str.ctxLegendDetailed': 'Griglia',
   'settings.str.ctxLegendDetailedList': 'Elenco',
   'settings.str.ctxHideZero': 'Nascondi canali a zero',
+  'settings.str.ctxShowLegendPct': 'Mostra percentuali legenda',
   'settings.str.ctxShowFree': 'Mostra spazio libero',
   'settings.str.ctxColorTitle': 'Colore canale',
   'settings.str.quotaRateHelp': 'Pulsante info tassi',
