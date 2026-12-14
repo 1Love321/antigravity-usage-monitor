@@ -4,7 +4,14 @@
 
 import { h, patchAttr, patchClasses, patchKeyedList, patchText } from '../../core/domPatch.js';
 import { findWidthMorphingPopover } from '../../core/geometry.js';
-import { buildModelAnomalyDiagnostic, formatAnomalyKindLabel, formatAnomalyTagText, resolveModelAnomalySummary } from '../../domain/stepDiagnostics.js';
+import {
+  buildCacheMissSummaryDiagnostic,
+  buildModelAnomalyDiagnostic,
+  formatAnomalyKindLabel,
+  formatAnomalyTagText,
+  resolveModelAnomalySummary,
+  summarizeStepListCacheMisses,
+} from '../../domain/stepDiagnostics.js';
 import { formatMetric, formatPctNumber, formatSpeedMetric, formatTokens, formatTokensPrecise, formatUsd } from '../../core/formatters.js';
 import { mergeModelsByDisplayName } from '../../domain/modelPresentation.js';
 import { t } from '../../i18n/index.js';
@@ -193,7 +200,7 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
     return cachedChronoOut;
   }
 
-  function render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale, skipChartMorph = false }) {
+  function render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale, cacheMissSummary = null, currencyOpts = null, skipChartMorph = false }) {
     const chronoSteps = getMemoizedChronoSteps(steps, isMergedMultiAgents);
     const stepTtftFallbackMap = new Map();
     const needTtftFallback = models.some((m) => m && m.avgTtftSec == null);
@@ -384,22 +391,46 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
       }
     }
 
-    if (sumAnomalyCount > 0) {
+    const effectiveCacheMissSummary =
+      cacheMissSummary && Number.isFinite(Number(cacheMissSummary.totalCount))
+        ? cacheMissSummary
+        : activeModelSource?.cacheMissSummary && Number.isFinite(Number(activeModelSource.cacheMissSummary.totalCount))
+          ? activeModelSource.cacheMissSummary
+          : summarizeStepListCacheMisses(chronoSteps);
+    const hasAnomalies = sumAnomalyCount > 0;
+    const hasCacheMisses = Boolean(
+      effectiveCacheMissSummary && Number(effectiveCacheMissSummary.totalCount) > 0
+    );
+
+    if (hasAnomalies || hasCacheMisses) {
       patchAttr(modelsAnomalyStripEl, 'hidden', false);
-      const sortedKinds = Object.entries(sumAnomalyByKind)
-        .filter(([, v]) => v > 0)
-        .sort((a, b) => b[1] - a[1]);
+      patchAttr(modelsAnomalyMetaEl, 'hidden', !hasAnomalies);
+      const sortedKinds = hasAnomalies
+        ? Object.entries(sumAnomalyByKind)
+            .filter(([, v]) => v > 0)
+            .sort((a, b) => b[1] - a[1])
+        : [];
       const hasDangerKind = sortedKinds.some(
         ([kind]) => kind === 'rate_limit' || kind === 'auth_or_model'
       );
       patchClasses(modelsAnomalyStripEl, { 'has-danger': hasDangerKind });
-      const stripSig = `${locale}:${sumAnomalyCount}:${sumAnomalySteps}:${sortedKinds.map(([k, v]) => `${k}=${v}`).join(',')}`;
+      const cacheReasonsSig = hasCacheMisses && Array.isArray(effectiveCacheMissSummary.byReason)
+        ? effectiveCacheMissSummary.byReason
+            .map((r) => `${r.kind}=${r.count}:${r.penaltyUsd}:${r.missedTokens}`)
+            .join(',')
+        : '';
+      const cacheSig = hasCacheMisses
+        ? `${effectiveCacheMissSummary.totalCount}:${effectiveCacheMissSummary.totalPenaltyUsd}:${effectiveCacheMissSummary.totalMissedTokens}:${cacheReasonsSig}:${currencyOpts?.displayCurrency || ''}:${currencyOpts?.fxStatus?.fetchedAtMs || 0}`
+        : '';
+      const stripSig = `${locale}:${sumAnomalyCount}:${sumAnomalySteps}:${sortedKinds.map(([k, v]) => `${k}=${v}`).join(',')}|${cacheSig}`;
       if (stripSig !== lastAnomalyStripSig) {
         lastAnomalyStripSig = stripSig;
-        patchText(
-          modelsAnomalyMetaEl,
-          t('steps.anomalySummaryMeta', { count: sumAnomalyCount, steps: sumAnomalySteps })
-        );
+        if (hasAnomalies) {
+          patchText(
+            modelsAnomalyMetaEl,
+            t('steps.anomalySummaryMeta', { count: sumAnomalyCount, steps: sumAnomalySteps })
+          );
+        }
         while (modelsAnomalyTagsEl.firstChild) {
           modelsAnomalyTagsEl.removeChild(modelsAnomalyTagsEl.firstChild);
         }
@@ -416,6 +447,26 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
             },
           });
           modelsAnomalyTagsEl.appendChild(btn);
+        }
+        if (hasCacheMisses) {
+          const cacheMissBtn = h('button', {
+            type: 'button',
+            className: 'step-anomaly-tag smodel-anomaly-tag is-cache-miss text-mono',
+            text: formatAnomalyTagText('cache_miss', effectiveCacheMissSummary.totalCount),
+            onclick: () => {
+              hideAnomalyTip();
+              onFilterSteps(['__all__'], 'cache_miss');
+            },
+          });
+          const showCacheMissTip = () => {
+            const diag = buildCacheMissSummaryDiagnostic(effectiveCacheMissSummary, currencyOpts);
+            if (diag) showAnomalyTip(cacheMissBtn, diag);
+          };
+          cacheMissBtn.onmouseenter = showCacheMissTip;
+          cacheMissBtn.onfocus = showCacheMissTip;
+          cacheMissBtn.onmouseleave = hideAnomalyTip;
+          cacheMissBtn.onblur = hideAnomalyTip;
+          modelsAnomalyTagsEl.appendChild(cacheMissBtn);
         }
       }
     } else {
@@ -778,5 +829,5 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
     modelsScroll.destroy();
   }
 
-  return { render, syncConversation, refreshLocale, releasePin, suspendAutomaticPin, destroy, refs: { modelsScroll, modelsAnomalyStripEl, modelsListEl, lineModelSelect, lineMetricSwitch, fitModelSelect, fitMetricSwitch } };
+  return { render, syncConversation, refreshLocale, releasePin, suspendAutomaticPin, destroy, refs: { modelsScroll, modelsAnomalyStripEl, modelsAnomalyTagsEl, modelsListEl, lineModelSelect, lineMetricSwitch, fitModelSelect, fitMetricSwitch } };
 }

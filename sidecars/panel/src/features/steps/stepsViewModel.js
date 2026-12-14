@@ -4,13 +4,38 @@
 
 import { t } from '../../i18n/index.js';
 import { getStepModelGroupKey } from '../../components/charts/stepChartMath.js';
+import { CACHE_MISS_REASON_ORDER } from '../../domain/stepDiagnostics.js';
 
 export function mergeSelectedAgentUnits(units) {
   const combinedSteps = [];
   const modelMap = new Map();
+  const cacheMissByReason = new Map();
+  let cacheMissTotalCount = 0;
+  let cacheMissTotalPenaltyUsd = 0;
+  let cacheMissTotalMissedTokens = 0;
 
   for (const ag of units) {
     if (!ag || typeof ag !== 'object') continue;
+    const cms = ag.cacheMissSummary;
+    if (cms && Number(cms.totalCount) > 0) {
+      cacheMissTotalCount += Math.max(0, Math.floor(Number(cms.totalCount) || 0));
+      cacheMissTotalPenaltyUsd += Math.max(0, Number(cms.totalPenaltyUsd) || 0);
+      cacheMissTotalMissedTokens += Math.max(0, Math.floor(Number(cms.totalMissedTokens) || 0));
+      if (Array.isArray(cms.byReason)) {
+        for (const r of cms.byReason) {
+          if (!r?.kind || !(Number(r.count) > 0)) continue;
+          const kind = CACHE_MISS_REASON_ORDER.includes(r.kind) ? r.kind : 'upstream_miss';
+          let acc = cacheMissByReason.get(kind);
+          if (!acc) {
+            acc = { kind, count: 0, penaltyUsd: 0, missedTokens: 0 };
+            cacheMissByReason.set(kind, acc);
+          }
+          acc.count += Math.max(0, Math.floor(Number(r.count) || 0));
+          acc.penaltyUsd += Math.max(0, Number(r.penaltyUsd) || 0);
+          acc.missedTokens += Math.max(0, Math.floor(Number(r.missedTokens) || 0));
+        }
+      }
+    }
     if (Array.isArray(ag.recentSteps)) {
       for (const step of ag.recentSteps) combinedSteps.push(step);
     }
@@ -214,7 +239,38 @@ export function mergeSelectedAgentUnits(units) {
     })
     .sort((a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls);
 
-  return { steps: combinedSteps, models: mergedModels };
+  const cacheMissSummary =
+    cacheMissTotalCount > 0
+      ? {
+          totalCount: cacheMissTotalCount,
+          totalPenaltyUsd: +cacheMissTotalPenaltyUsd.toFixed(4),
+          totalMissedTokens: cacheMissTotalMissedTokens,
+          byReason: Array.from(cacheMissByReason.values())
+            .sort((a, b) => {
+              if (b.penaltyUsd !== a.penaltyUsd) return b.penaltyUsd - a.penaltyUsd;
+              if (b.missedTokens !== a.missedTokens) return b.missedTokens - a.missedTokens;
+              if (b.count !== a.count) return b.count - a.count;
+              return CACHE_MISS_REASON_ORDER.indexOf(a.kind) - CACHE_MISS_REASON_ORDER.indexOf(b.kind);
+            })
+            .map((item) => {
+              const share =
+                cacheMissTotalPenaltyUsd > 0
+                  ? (item.penaltyUsd / cacheMissTotalPenaltyUsd) * 100
+                  : cacheMissTotalMissedTokens > 0
+                    ? (item.missedTokens / cacheMissTotalMissedTokens) * 100
+                    : (item.count / cacheMissTotalCount) * 100;
+              return {
+                kind: item.kind,
+                count: item.count,
+                penaltyUsd: +item.penaltyUsd.toFixed(4),
+                missedTokens: item.missedTokens,
+                sharePct: +Math.max(0, Math.min(100, share)).toFixed(1),
+              };
+            }),
+        }
+      : { totalCount: 0, totalPenaltyUsd: 0, totalMissedTokens: 0, byReason: [] };
+
+  return { steps: combinedSteps, models: mergedModels, cacheMissSummary };
 }
 
 export function resolveDefaultActiveModelKey(scopedConv, chronoSteps, models, availableModelKeys) {

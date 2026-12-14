@@ -30,6 +30,7 @@ import {
   normalizeStepTableColumns as normalizeClientStepColumns,
   normalizeStepTokenComboFormat as normalizeClientStepTokenComboFormat,
 } from '../../shared/settings-normalization.mjs';
+import { normalizeDisplayCurrency } from '../../shared/currency-catalog.mjs';
 import {
   computeStepQuickChipCounts,
   filterStepsBySearchAndChip,
@@ -269,7 +270,7 @@ export const StepsDetailView = defineComponent({
     const QUICK_CHIP_DEFS = [
       { key: 'anomaly', i18nKey: 'steps.chipAnomaly' },
       { key: 'compaction', i18nKey: 'steps.chipCompaction' },
-      { key: 'low_cache', i18nKey: 'steps.chipLowCache', tipKey: 'steps.chipLowCacheTip' },
+      { key: 'cache_miss', i18nKey: 'steps.chipCacheAnomaly', tipKey: 'steps.chipCacheAnomalyTip' },
       { key: 'slow_ttft', i18nKey: 'steps.chipSlowTtft', tipKey: 'steps.chipSlowTtftTip' },
     ];
     const stepQuickFilterSwitch = SegmentedControl({
@@ -460,6 +461,7 @@ export const StepsDetailView = defineComponent({
       let steps = [];
       let models = [];
       let activeModelSource = baseScope.scopedConv;
+      let scopeCacheMissSummary = activeModelSource?.cacheMissSummary ?? null;
 
       patchAttr(inlineScopeSelect.el, 'hidden', !hasSubagents);
       if (hasSubagents) {
@@ -505,6 +507,7 @@ export const StepsDetailView = defineComponent({
           models = aggregated?.modelBreakdown || [];
           isMergedMultiAgents = true;
           activeModelSource = aggregated;
+          scopeCacheMissSummary = aggregated?.cacheMissSummary ?? null;
         } else if (effectiveScopes.length === 1) {
           const targetId = effectiveScopes[0];
           const unit =
@@ -515,6 +518,7 @@ export const StepsDetailView = defineComponent({
           models = unit?.modelBreakdown || [];
           isMergedMultiAgents = false;
           activeModelSource = unit;
+          scopeCacheMissSummary = unit?.cacheMissSummary ?? null;
         } else {
           const scopeSet = new Set(effectiveScopes);
           const selectedUnits = agents.filter((a) =>
@@ -526,11 +530,13 @@ export const StepsDetailView = defineComponent({
           isMergedMultiAgents = true;
           activeModelSource =
             selectedUnits.find((a) => a.isRunning) || selectedUnits[0] || aggregated;
+          scopeCacheMissSummary = merged.cacheMissSummary;
         }
       } else {
         inlineScopeSelect.close();
         steps = slice.recentSteps || [];
         models = slice.sessionModelBreakdown || [];
+        scopeCacheMissSummary = slice.activeConversation?.cacheMissSummary ?? null;
       }
 
       const displaySettings = {
@@ -663,7 +669,9 @@ export const StepsDetailView = defineComponent({
         }
       }
       const effectiveQuickChip = onlyAnomalies
-        ? 'anomaly'
+        ? anomalyKindFilter === 'cache_miss'
+          ? 'cache_miss'
+          : 'anomaly'
         : filterToolbarEnabled
           ? stepQuickChip
           : '';
@@ -781,7 +789,9 @@ export const StepsDetailView = defineComponent({
         }
       }
 
-      const showAnomalyFilterBar = !showModels && onlyAnomalies;
+      const isToolbarCoveredAnomalyFilter =
+        showFilterToolbar && (!anomalyKindFilter || anomalyKindFilter === 'cache_miss');
+      const showAnomalyFilterBar = !showModels && onlyAnomalies && !isToolbarCoveredAnomalyFilter;
       patchAttr(anomalyFilterBarEl, 'hidden', !showAnomalyFilterBar);
       if (showAnomalyFilterBar) {
         const baseLabel = t('steps.anomalyFilterLabel', { count: tableSteps.length });
@@ -815,6 +825,11 @@ export const StepsDetailView = defineComponent({
       currentTableSteps = tableSteps;
       currentAllConvSteps = allConversationSteps;
       currentDisplaySettings = displaySettings;
+      const currencyOpts = {
+        displayCurrency: slice.displayCurrency,
+        locale,
+        fxStatus: slice.fxStatus,
+      };
       const shouldAnimateNewRows = Boolean(allowNewRowFade && !showModels);
       if (!showModels) {
         const colKeys = normalizeClientStepColumns(slice.stepTableColumns);
@@ -833,13 +848,14 @@ export const StepsDetailView = defineComponent({
           fontScale: slice.fontScale,
           sortKey,
           sortDir,
+          currencyOpts,
         };
         if (isTurnsMode) {
           const fxStatus = slice.fxStatus || null;
           const fxStatusSig = fxStatus
             ? `${fxStatus.source || 'builtin'}|${fxStatus.date || ''}|${Number(fxStatus.fetchedAtMs || 0)}`
             : '';
-          const tableOptsSig = `${colKeys.join(',')}|${effectiveScopes.join(',')}|${hasSubagents ? 1 : 0}|${isMergedMultiAgents ? 1 : 0}|${slice.showStepAgentBadge !== false ? 1 : 0}|${slice.showStepSpeedColor === true ? 1 : 0}|${slice.showStepSafetyReview === true ? 1 : 0}|${normTokenFmt}|${displaySettings.modelDisplayMode}|${displaySettings.showUpstreamModel ? 1 : 0}|${displaySettings.hideModelVendorPrefix ? 1 : 0}|${displaySettings.hideModelReasoningTier ? 1 : 0}|${displaySettings.hideModelDateSuffix ? 1 : 0}|${slice.fontScale || ''}|${sortKey}|${sortDir}`;
+          const tableOptsSig = `${colKeys.join(',')}|${effectiveScopes.join(',')}|${hasSubagents ? 1 : 0}|${isMergedMultiAgents ? 1 : 0}|${slice.showStepAgentBadge !== false ? 1 : 0}|${slice.showStepSpeedColor === true ? 1 : 0}|${slice.showStepSafetyReview === true ? 1 : 0}|${normTokenFmt}|${buildModelDisplaySettingsSig(displaySettings)}|${slice.fontScale || ''}|${sortKey}|${sortDir}|${currencyOpts?.currency || ''}|${fxStatusSig}`;
           const didUpdateTurns = turnsList.render(turnGroups || [], {
             cascadeId: slice.cascadeId,
             colKeys,
@@ -863,7 +879,7 @@ export const StepsDetailView = defineComponent({
         return;
       }
 
-      summaryPanel.render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale, skipChartMorph });
+      summaryPanel.render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale, cacheMissSummary: scopeCacheMissSummary, currencyOpts, skipChartMorph });
     }
 
     const unsubUi = uiStore.subscribe(

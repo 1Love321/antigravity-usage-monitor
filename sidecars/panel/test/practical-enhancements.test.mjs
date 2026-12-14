@@ -1352,6 +1352,8 @@ test('Feature 10: StepsDetailView live search, dynamic diagnostic chips, and cli
       turnPrompt: 'Debug SQLite migrator lock contention',
       anomaly: { count: 1, severity: 'danger', primaryKind: 'rate_limit', kinds: { rate_limit: 1 } },
       anomalySig: 'rate_limit:1',
+      cacheDiagnosis: { kind: 'ttl_expired', idleGapSec: 420, ttlSec: 300, missedTokens: 12_000, penaltyUsd: 0.04, prevHitPct: 95 },
+      cacheDiagnosisSig: 'ttl_expired:12000:0.04:420:300::::',
     },
     {
       stepIndex: 3,
@@ -1391,7 +1393,7 @@ test('Feature 10: StepsDetailView live search, dynamic diagnostic chips, and cli
 
   // 1. Pure O(N) chip counts, filtering, waterfall math, and diagnostic Markdown
   const counts = computeStepQuickChipCounts(steps);
-  assert.deepEqual(counts, { anomaly: 1, compaction: 1, low_cache: 1, slow_ttft: 1 });
+  assert.deepEqual(counts, { anomaly: 1, compaction: 1, cache_miss: 1, slow_ttft: 1 });
   assert.deepEqual(
     filterStepsBySearchAndChip(steps, { query: 'sqlite neon' }).map((s) => s.stepIndex),
     [4]
@@ -1401,7 +1403,7 @@ test('Feature 10: StepsDetailView live search, dynamic diagnostic chips, and cli
     [3]
   );
   assert.deepEqual(
-    filterStepsBySearchAndChip(steps, { quickChip: 'low_cache' }).map((s) => s.stepIndex),
+    filterStepsBySearchAndChip(steps, { quickChip: 'cache_miss' }).map((s) => s.stepIndex),
     [4]
   );
   assert.deepEqual(
@@ -1504,15 +1506,29 @@ test('Feature 10: StepsDetailView live search, dynamic diagnostic chips, and cli
   assert.equal(chipBtns[0].getAttribute('data-seg-value'), '');
   assert.equal(chipBtns[0].classList.contains('is-active'), true);
 
-  // Click Low Cache segment -> narrows table to step #4
-  const lowCacheBtn = chipBtns.find((b) => b.getAttribute('data-seg-value') === 'low_cache');
-  lowCacheBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+  // Click Anomaly segment -> narrows table to step #4 WITHOUT popping redundant anomaly filterbar
+  const anomalyBtn = chipBtns.find((b) => b.getAttribute('data-seg-value') === 'anomaly');
+  anomalyBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
   let rows = view.el.querySelectorAll('tbody tr');
   assert.equal(rows.length, 1);
   assert.equal(rows[0].children[0].textContent, '#4');
+  assert.equal(
+    view.el.querySelector('.steps-anomaly-filterbar')?.hasAttribute('hidden'),
+    true,
+    'Redundant anomaly filterbar stays hidden when filtering anomalies from the visible quick-filter bar'
+  );
+
+  // Click Cache Anomaly segment -> narrows table to step #4 without redundant filterbar
+  const cacheAnomalyBtn = chipBtns.find((b) => b.getAttribute('data-seg-value') === 'cache_miss');
+  assert.match(cacheAnomalyBtn.textContent, /缓存异常 1/);
+  cacheAnomalyBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+  rows = view.el.querySelectorAll('tbody tr');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].children[0].textContent, '#4');
+  assert.equal(view.el.querySelector('.steps-anomaly-filterbar')?.hasAttribute('hidden'), true);
 
   // Toggle active segment off -> returns to All and restores all 3 rows
-  lowCacheBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+  cacheAnomalyBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
   rows = view.el.querySelectorAll('tbody tr');
   assert.equal(rows.length, 3);
   assert.equal(chipBtns[0].classList.contains('is-active'), true);

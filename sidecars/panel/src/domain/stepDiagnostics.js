@@ -3,7 +3,14 @@
  */
 
 import { t } from '../i18n/index.js';
-import { formatTokens, getTtftToneClass } from '../core/formatters.js';
+import {
+  formatPctNumber,
+  formatSecondaryCostApprox,
+  formatTokens,
+  formatTokensPrecise,
+  formatUsd,
+  getTtftToneClass,
+} from '../core/formatters.js';
 import { resolveModelDisplayInfo } from './modelPresentation.js';
 
 const SPEED_REASON_LABELS = {
@@ -587,4 +594,280 @@ export function sampleSummary(summary) {
   const valid = summary?.sampleCount || 0;
   const excluded = summary?.excludedCount || 0;
   return t('fmt.sampleSteps', { valid, total: valid + excluded });
+}
+
+export const CACHE_MISS_REASON_ORDER = Object.freeze([
+  'ttl_expired',
+  'compaction',
+  'model_switch',
+  'prefix_changed',
+  'upstream_miss',
+]);
+
+export function hasStepCacheDiagnosis(st) {
+  return Boolean(
+    st &&
+      typeof st === 'object' &&
+      st.cacheDiagnosis &&
+      typeof st.cacheDiagnosis === 'object' &&
+      st.cacheDiagnosis.kind
+  );
+}
+
+export function formatCacheMissKindLabel(kind) {
+  const k = String(kind || 'upstream_miss');
+  const key = `steps.cacheMissKind.${k}`;
+  const text = t(key);
+  return text === key ? t('steps.cacheMissKind.upstream_miss') : text;
+}
+
+export function formatCacheMissDuration(seconds) {
+  const totalSec = Math.max(0, Math.round(Number(seconds) || 0));
+  if (totalSec < 60) {
+    return t('steps.cacheDurSec', { s: totalSec });
+  }
+  if (totalSec < 3600) {
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return s > 0 ? t('steps.cacheDurMinSec', { m, s }) : t('steps.cacheDurMin', { m });
+  }
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  return m > 0 ? t('steps.cacheDurHourMin', { h, m }) : t('steps.cacheDurHour', { h });
+}
+
+export function formatCacheStaticChannelLabel(channel) {
+  const clean = String(channel || '').trim();
+  if (!clean) return '';
+  const key = `ctx.ch.${clean}`;
+  const text = t(key);
+  return text === key ? clean : text;
+}
+
+export function formatCachePenaltyCost(
+  penaltyUsd,
+  currencyOpts = null,
+  { includeSecondary = true } = {}
+) {
+  if (penaltyUsd == null || !Number.isFinite(Number(penaltyUsd))) return '';
+  const val = Number(penaltyUsd);
+  if (!(val > 0)) return '';
+  const usdText = formatUsd(val, { precise: val < 0.1 });
+  const primary = `+${usdText}`;
+  if (includeSecondary && currencyOpts && typeof currencyOpts === 'object') {
+    const sec = formatSecondaryCostApprox(val, currencyOpts);
+    if (sec) return `${primary} (${sec})`;
+  }
+  return primary;
+}
+
+export function formatCacheDiagnosisReasonDetail(diag) {
+  if (!diag || typeof diag !== 'object') return '';
+  const kind = String(diag.kind || 'upstream_miss');
+  if (kind === 'ttl_expired') {
+    const hasGap = diag.idleGapSec != null && Number.isFinite(Number(diag.idleGapSec));
+    const hasTtl = Number(diag.ttlSec) > 0;
+    if (hasGap && hasTtl) {
+      return t('steps.cacheCause.ttl_expired', {
+        gap: formatCacheMissDuration(diag.idleGapSec),
+        ttl: formatCacheMissDuration(diag.ttlSec),
+      });
+    }
+    if (hasGap) {
+      return t('steps.cacheCause.ttl_expiredNoTtl', {
+        gap: formatCacheMissDuration(diag.idleGapSec),
+      });
+    }
+    return t('steps.cacheCause.ttl_expiredGeneric');
+  }
+  if (kind === 'compaction') {
+    return t('steps.cacheCause.compaction');
+  }
+  if (kind === 'model_switch') {
+    const from = String(diag.fromModel || '').trim();
+    const to = String(diag.toModel || '').trim();
+    if (from && to) {
+      return t('steps.cacheCause.model_switch', { from, to });
+    }
+    return t('steps.cacheCause.model_switchGeneric');
+  }
+  if (kind === 'prefix_changed') {
+    const chLabel = formatCacheStaticChannelLabel(diag.changedStaticChannel);
+    const deltaNum = Number(diag.staticDeltaTokens || 0);
+    if (chLabel && Number.isFinite(deltaNum) && deltaNum !== 0) {
+      const sign = deltaNum > 0 ? '+' : '-';
+      return t('steps.cacheCause.prefix_changedDelta', {
+        channel: chLabel,
+        delta: `${sign}${formatTokens(Math.abs(deltaNum))}`,
+      });
+    }
+    if (chLabel) {
+      return t('steps.cacheCause.prefix_changed', { channel: chLabel });
+    }
+    return t('steps.cacheCause.prefix_changedGeneric');
+  }
+  if (diag.idleGapSec != null && Number.isFinite(Number(diag.idleGapSec)) && Number(diag.idleGapSec) >= 0) {
+    return t('steps.cacheCause.upstream_missGap', {
+      gap: formatCacheMissDuration(diag.idleGapSec),
+    });
+  }
+  return t('steps.cacheCause.upstream_miss');
+}
+
+export function buildStepCacheDiagnostic(st, currencyOpts = null) {
+  if (!hasStepCacheDiagnosis(st)) return null;
+  const diag = st.cacheDiagnosis;
+  const kindLabel = formatCacheMissKindLabel(diag.kind);
+  const penaltyNum =
+    diag.penaltyUsd != null && Number.isFinite(Number(diag.penaltyUsd))
+      ? Number(diag.penaltyUsd)
+      : null;
+  const hasPenalty = penaltyNum !== null && penaltyNum > 0;
+  const sub = hasPenalty
+    ? formatCachePenaltyCost(penaltyNum, null, { includeSecondary: false })
+    : kindLabel;
+
+  const rows = [
+    {
+      text: t('steps.cacheDiagCauseLabel'),
+      value: kindLabel,
+      detail: formatCacheDiagnosisReasonDetail(diag),
+      mono: false,
+      expanded: true,
+    },
+    {
+      text: t('steps.cacheDiagMissedLabel'),
+      value: formatTokensPrecise(diag.missedTokens || 0),
+    },
+  ];
+  if (
+    diag.prevHitPct != null &&
+    Number.isFinite(Number(diag.prevHitPct)) &&
+    st.cacheHitPct != null &&
+    Number.isFinite(Number(st.cacheHitPct))
+  ) {
+    rows.push({
+      text: t('steps.cacheDiagHitDropLabel'),
+      value: `${formatPctNumber(diag.prevHitPct, { withSymbol: true })} → ${formatPctNumber(
+        st.cacheHitPct,
+        { withSymbol: true }
+      )}`,
+    });
+  }
+  rows.push({
+    text: t('steps.cacheDiagPenaltyLabel'),
+    value: hasPenalty
+      ? formatCachePenaltyCost(penaltyNum, currencyOpts, { includeSecondary: true })
+      : t('fmt.pending'),
+    danger: hasPenalty,
+  });
+
+  return {
+    title: t('steps.cacheDiagTitle', { step: Number(st.stepIndex ?? 0) }),
+    sub,
+    rows,
+    hint: '',
+    severity: 'cache-miss',
+  };
+}
+
+export function summarizeStepListCacheMisses(steps = []) {
+  const byKind = new Map();
+  let totalCount = 0;
+  let totalPenaltyUsd = 0;
+  let totalMissedTokens = 0;
+  if (Array.isArray(steps)) {
+    for (let i = 0; i < steps.length; i += 1) {
+      const diag = steps[i]?.cacheDiagnosis;
+      if (!diag || typeof diag !== 'object' || !diag.kind) continue;
+      const kind = CACHE_MISS_REASON_ORDER.includes(diag.kind) ? diag.kind : 'upstream_miss';
+      const missed = Math.max(0, Math.floor(Number(diag.missedTokens) || 0));
+      const pen =
+        diag.penaltyUsd != null && Number.isFinite(Number(diag.penaltyUsd))
+          ? Math.max(0, Number(diag.penaltyUsd))
+          : 0;
+      totalCount += 1;
+      totalMissedTokens += missed;
+      totalPenaltyUsd += pen;
+      let acc = byKind.get(kind);
+      if (!acc) {
+        acc = { kind, count: 0, penaltyUsd: 0, missedTokens: 0 };
+        byKind.set(kind, acc);
+      }
+      acc.count += 1;
+      acc.missedTokens += missed;
+      acc.penaltyUsd += pen;
+    }
+  }
+  if (totalCount === 0) {
+    return { totalCount: 0, totalPenaltyUsd: 0, totalMissedTokens: 0, byReason: [] };
+  }
+  const byReason = Array.from(byKind.values())
+    .sort((a, b) => {
+      if (b.penaltyUsd !== a.penaltyUsd) return b.penaltyUsd - a.penaltyUsd;
+      if (b.missedTokens !== a.missedTokens) return b.missedTokens - a.missedTokens;
+      if (b.count !== a.count) return b.count - a.count;
+      return CACHE_MISS_REASON_ORDER.indexOf(a.kind) - CACHE_MISS_REASON_ORDER.indexOf(b.kind);
+    })
+    .map((item) => {
+      const share =
+        totalPenaltyUsd > 0
+          ? (item.penaltyUsd / totalPenaltyUsd) * 100
+          : totalMissedTokens > 0
+            ? (item.missedTokens / totalMissedTokens) * 100
+            : (item.count / totalCount) * 100;
+      return {
+        kind: item.kind,
+        count: item.count,
+        penaltyUsd: +item.penaltyUsd.toFixed(4),
+        missedTokens: item.missedTokens,
+        sharePct: +Math.max(0, Math.min(100, share)).toFixed(1),
+      };
+    });
+  return {
+    totalCount,
+    totalPenaltyUsd: +totalPenaltyUsd.toFixed(4),
+    totalMissedTokens,
+    byReason,
+  };
+}
+
+export function buildCacheMissSummaryDiagnostic(summary, currencyOpts = null) {
+  if (!summary || !(Number(summary.totalCount) > 0)) return null;
+  const totalCount = Math.max(0, Math.floor(Number(summary.totalCount) || 0));
+  const totalPenaltyUsd = Math.max(0, Number(summary.totalPenaltyUsd) || 0);
+  const totalMissedTokens = Math.max(0, Math.floor(Number(summary.totalMissedTokens) || 0));
+  const reasons = Array.isArray(summary.byReason) ? summary.byReason : [];
+  const rows = [];
+  if (totalPenaltyUsd > 0) {
+    rows.push({
+      text: t('steps.cacheDiagPenaltyLabel'),
+      value: formatCachePenaltyCost(totalPenaltyUsd, currencyOpts, { includeSecondary: true }),
+      danger: true,
+    });
+  }
+  for (let i = 0; i < reasons.length; i += 1) {
+    const item = reasons[i];
+    if (!item || !(Number(item.count) > 0)) continue;
+    const itemPen = Math.max(0, Number(item.penaltyUsd) || 0);
+    const shareText = formatPctNumber(item.sharePct ?? 0, { withSymbol: true });
+    const valPart =
+      itemPen > 0
+        ? `${formatCachePenaltyCost(itemPen, null, { includeSecondary: false })} · ${shareText}`
+        : `${formatTokensPrecise(item.missedTokens || 0)} · ${shareText}`;
+    rows.push({
+      text: `${formatCacheMissKindLabel(item.kind)} (×${item.count})`,
+      value: valPart,
+    });
+  }
+  return {
+    title: t('steps.cacheSummaryTitle'),
+    sub: t('steps.cacheSummaryMeta', {
+      count: totalCount,
+      tokens: formatTokensPrecise(totalMissedTokens),
+    }),
+    rows,
+    hint: t('steps.anomalyModelClickHint'),
+    severity: 'cache-miss',
+  };
 }

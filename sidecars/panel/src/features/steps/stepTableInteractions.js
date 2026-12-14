@@ -94,6 +94,7 @@ export function createStepTableInteractions({ getBoundsEl }) {
       'is-compaction': diag.severity === 'compaction',
       'is-timing': diag.severity === 'timing',
       'is-reverted': diag.severity === 'reverted',
+      'is-cache-miss': diag.severity === 'cache-miss',
       'is-rich': Boolean(diag.rich || rows.some((r) => r?.expanded)),
     });
     patchText(anomalyTipTitleEl, diag.title);

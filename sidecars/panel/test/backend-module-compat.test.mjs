@@ -36,7 +36,7 @@ function fixture(t) {
 
 test('backend Wave 13 exact graph, original VM injection and native-only boundaries pass', () => {
   const result = checkBackend();
-  assert.deepEqual(result, { wave: 13, modules: 157, vmModules: 115, nativeModules: 36, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
+  assert.deepEqual(result, { wave: 13, modules: 158, vmModules: 115, nativeModules: 37, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
   const harness = readFileSync(new URL('./backend-harness.mjs', import.meta.url), 'utf8');
   const files = readHarnessModuleFiles(harness);
   assert.ok(files.includes('backend/core/paths.mjs'));
@@ -284,7 +284,12 @@ test('metrics VM bindings contain the original public API plus roundMetric and s
     'inferCompactionStepModels', 'normalizeCachedStep', 'speedMetric', 'streamSpeedMetric', 'createSpeedAccumulator',
     'accumulateSpeed', 'finishSpeed', 'summarizeSpeed', 'summarizeTtft', 'extractLatestTaskSteps', 'summarizeToolCall',
     'getMaxMeaningfulStepIndex', 'isDaemonBackgroundTaskStep', 'extractActiveBackgroundTasks', 'extractLiveActivity',
-    'parseSwarmWorkerRole', 'isParkedOnSwarmWait', 'extractSwarmMetaFromSteps', 'roundMetric'];
+    'parseSwarmWorkerRole', 'isParkedOnSwarmWait', 'extractSwarmMetaFromSteps', 'roundMetric',
+    'CACHE_MISS_REASON_KEYS', 'CACHE_MISS_MIN_PROMPT_TOKENS', 'CACHE_MISS_MIN_UNCACHED_INPUT_TOKENS',
+    'CACHE_MISS_LOW_HIT_RATE_PCT', 'CACHE_MISS_DROP_PP', 'CACHE_STATIC_CHANNEL_FIELDS',
+    'formatCacheDiagnosisSig', 'diagnoseStepCacheMiss', 'createCacheAttributionTracker',
+    'createCacheMissAccumulator', 'accumulateCacheDiagnosis', 'finalizeCacheMissSummary',
+    'mergeCacheMissSummaries', 'annotateStepsWithCacheDiagnosis'];
   assert.deepEqual(Object.keys(DEFAULT_METRICS_BINDINGS).sort(), names.sort());
   let calls = 0;
   const now = Date.now(), createdAt = new Date(now - 4000).toISOString(), completedAt = new Date(now - 2000).toISOString();

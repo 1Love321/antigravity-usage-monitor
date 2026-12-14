@@ -12,6 +12,7 @@ import {
   readTrajectoryModelFacts,
 } from './steps.mjs';
 import { extractLiveActivity, parseSwarmWorkerRole } from '../metrics/activity.mjs';
+import { mergeCacheMissSummaries } from '../metrics/cache-attribution.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import {
   roundMetric,
@@ -136,6 +137,7 @@ function prepareAgentSteps(
       isDeepStrictEqual(previous.agentFields, agentFields) &&
       previous.catalogRevision === reuseInputs.catalogRevision &&
       previous.phaseEpoch === reuseInputs.phaseEpoch &&
+      (previous.promptCacheTtlSig || '') === (reuseInputs.promptCacheTtlSig || '') &&
       isDeepStrictEqual(previous.dynamicModelMap, reuseInputs.dynamicModelMap) &&
       isDeepStrictEqual(previous.fallbackStaticContext || null, fallbackStaticContext || null) &&
       sameFallbackUpstreams(previous.fallbackUpstreams, facts.fallbackModelKeys, upstream)
@@ -144,7 +146,13 @@ function prepareAgentSteps(
       return previous.prepared;
     }
   }
-  const enrichedRes = enrichActiveConversationSteps(rawSteps, resolveStepModel, upstream, agentFields);
+  const enrichedRes = enrichActiveConversationSteps(
+    rawSteps,
+    resolveStepModel,
+    upstream,
+    agentFields,
+    reuseInputs?.promptCacheTtlSettings || null
+  );
   const taggedSteps = enrichedRes.enrichedActiveSteps;
   const liveTaggedSteps = taggedSteps.filter((st) => !st?.isReverted);
   const latestLiveEnriched =
@@ -167,6 +175,7 @@ function prepareAgentSteps(
       agentFields,
       catalogRevision: reuseInputs.catalogRevision,
       phaseEpoch: reuseInputs.phaseEpoch,
+      promptCacheTtlSig: reuseInputs.promptCacheTtlSig || '',
       dynamicModelMap: reuseInputs.dynamicModelMap,
       fallbackStaticContext: fallbackStaticContext || null,
       fallbackUpstreams: snapshotFallbackUpstreams(facts.fallbackModelKeys, upstream),
@@ -293,6 +302,7 @@ export function buildAgentUnitTelemetry({
         : 0,
       latestCacheHitPct: ctxRes.latestCacheHitPct,
       sessionCacheHitPct: ctxRes.sessionCacheHitPct,
+      cacheMissSummary: enrichedRes.cacheMissSummary,
       hasKnownModel: Boolean(latestModel?.hasKnownModel),
       activeModelKey: latestModel?.modelKey || '',
       latestModelKey: latestModel?.modelKey || '',
@@ -492,6 +502,7 @@ export function buildActiveConversationAssembly({
     cachedAssembly.subRawStepsList.every((s, idx) => s === subRawStepsList[idx]) &&
     cachedAssembly.catalogRevision === modelInputs.catalogRevision &&
     cachedAssembly.phaseEpoch === modelInputs.phaseEpoch &&
+    (cachedAssembly.promptCacheTtlSig || '') === (modelInputs.promptCacheTtlSig || '') &&
     isDeepStrictEqual(cachedAssembly.dynamicModelMap, modelInputs.dynamicModelMap) &&
     sameFallbackUpstreams(
       cachedAssembly.fallbackUpstreams,
@@ -856,6 +867,7 @@ export function buildActiveConversationAssembly({
       latestPromptTokens: latestMetricAgent.latestPromptTokens ?? 0,
       latestCacheHitPct: latestMetricAgent.latestCacheHitPct,
       sessionCacheHitPct: combinedSessionCacheHitPct,
+      cacheMissSummary: mergeCacheMissSummaries(allAgents.map((a) => a.cacheMissSummary)),
       hasKnownModel: Boolean(latestMetricAgent.hasKnownModel),
       activeModelKey: latestMetricAgent.activeModelKey || '',
       latestModelKey: latestMetricAgent.latestModelKey || latestMetricAgent.activeModelKey || '',
@@ -927,6 +939,7 @@ export function buildActiveConversationAssembly({
     latestPromptTokens: mainAgentTelemetry.latestPromptTokens,
     latestCacheHitPct,
     sessionCacheHitPct,
+    cacheMissSummary: mainAgentTelemetry.cacheMissSummary,
     hasKnownModel: mainAgentTelemetry.hasKnownModel,
     activeModelKey: mainAgentTelemetry.activeModelKey || '',
     latestModelKey: mainAgentTelemetry.latestModelKey || mainAgentTelemetry.activeModelKey || '',
@@ -960,6 +973,7 @@ export function buildActiveConversationAssembly({
     assemblyMetaSig,
     catalogRevision: modelInputs.catalogRevision,
     phaseEpoch: modelInputs.phaseEpoch,
+    promptCacheTtlSig: modelInputs.promptCacheTtlSig || '',
     dynamicModelMap: modelInputs.dynamicModelMap,
     fallbackUpstreams: snapshotFallbackUpstreams(combinedFallbackKeys, knownUpstreamByModelKey),
     stepBudget: assemblyStepBudget,
