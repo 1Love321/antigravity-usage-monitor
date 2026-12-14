@@ -3,8 +3,20 @@
 import {
   accumulateStepIntoModelMap,
   finalizeModelBreakdownMap,
+  normalizeUsageOwnerAccount,
+  resolvePrimaryShortName,
+  resolveStepPoolAssignment,
   resolveStepQuotaBillingMs,
 } from './calculation.mjs';
+import {
+  MEASUREMENT_VERSION,
+  accumulateSpeed,
+  createSpeedAccumulator,
+  finishSpeed,
+  roundMetric,
+} from '../metrics/measurement.mjs';
+import { formatUpstreamModelId } from '../pricing/model-pricing.mjs';
+import { computeModelHourlyCongestionScore } from '../../shared/telemetry-display-rules.mjs';
 import { normalizeWorkspaceBucket } from '../../shared/workspace-uri.mjs';
 import { getEndpointCacheStore } from '../upstream/endpoints.mjs';
 import { loadExternalDeepStatsCache } from '../sources/external-stats.mjs';
@@ -394,4 +406,384 @@ export function sameUsageWindows(previous, current, dates, quotaDates = dates) {
 
 export function nextUsageSnapshotRevision() {
   return ++usageSnapshotRevisionSeq;
+}
+
+export const CONGESTION_MODEL_TTFT_SAMPLES = 256;
+export const CONGESTION_HOUR_TTFT_SAMPLES = 64;
+const CONGESTION_MAX_MODEL_KEYS = 16;
+const CONGESTION_SEVERE_ANOMALY_KINDS = new Set([
+  'rate_limit',
+  'timeout',
+  'capacity',
+  'disconnect',
+  'upstream',
+  'auth_or_model',
+  'error',
+]);
+
+function roundCongestionSec(value) {
+  return Number.isFinite(value) ? +value.toFixed(2) : null;
+}
+
+export function createTtftReservoir(maxSamples = CONGESTION_MODEL_TTFT_SAMPLES) {
+  const cap = Math.max(1, Math.floor(Number(maxSamples) || CONGESTION_MODEL_TTFT_SAMPLES));
+  return {
+    cap,
+    samples: [],
+    count: 0,
+    sum: 0,
+    rngState: 0x9e3779b9,
+  };
+}
+
+export function pushTtftSample(reservoir, value) {
+  if (!reservoir || !Number.isFinite(value) || value < 0) return;
+  const idx = reservoir.count;
+  reservoir.count += 1;
+  reservoir.sum += value;
+  if (reservoir.samples.length < reservoir.cap) {
+    reservoir.samples.push(value);
+    return;
+  }
+  // 确定性 Algorithm R 水塘采样：严格将样本缓冲锁定在 O(cap)，且跨次聚合结果可复现
+  reservoir.rngState = (Math.imul(reservoir.rngState, 1664525) + 1013904223) >>> 0;
+  const slot = reservoir.rngState % (idx + 1);
+  if (slot < reservoir.cap) {
+    reservoir.samples[slot] = value;
+  }
+}
+
+export function computeSortedQuantile(sortedValues, q) {
+  if (!Array.isArray(sortedValues) || sortedValues.length === 0) return null;
+  const n = sortedValues.length;
+  const clampedQ = Math.max(0, Math.min(1, Number(q) || 0));
+  const pos = (n - 1) * clampedQ;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  const val =
+    lo === hi
+      ? sortedValues[lo]
+      : sortedValues[lo] + (sortedValues[hi] - sortedValues[lo]) * (pos - lo);
+  return roundCongestionSec(val);
+}
+
+export function computeReservoirQuantiles(reservoir) {
+  if (!reservoir || reservoir.count <= 0 || reservoir.samples.length === 0) {
+    return { p50: null, p90: null, avg: null, count: 0 };
+  }
+  const sorted = reservoir.samples.slice().sort((a, b) => a - b);
+  return {
+    p50: computeSortedQuantile(sorted, 0.5),
+    p90: computeSortedQuantile(sorted, 0.9),
+    avg: roundCongestionSec(reservoir.sum / reservoir.count),
+    count: reservoir.count,
+  };
+}
+
+function isValidCongestionTtftStep(st) {
+  return Boolean(
+    st &&
+      !st.isCompactionStep &&
+      !st.isImageGenStep &&
+      !st.isFailedAttemptStep &&
+      st.measurementVersion === MEASUREMENT_VERSION &&
+      st.isComplete &&
+      Number.isFinite(st.totalDurationSec) &&
+      Number.isFinite(st.nativeTtftSec) &&
+      st.nativeTtftSec >= 0 &&
+      st.nativeTtftSec <= st.totalDurationSec + 0.01
+  );
+}
+
+function extractCongestionAnomalyStats(st) {
+  const anomaly = st?.anomaly;
+  if (!anomaly || !(Number(anomaly.count) > 0)) {
+    const failedByReason = st?.speedReason === 'error' || st?.speedReason === 'interrupted';
+    if (failedByReason) {
+      return { severeAnomalyCount: 1, rateLimitCount: 0 };
+    }
+    return { severeAnomalyCount: 0, rateLimitCount: 0 };
+  }
+
+  const totalCount = Math.max(0, Math.floor(Number(anomaly.count)));
+  let rateLimitCount = 0;
+  let severeAnomalyCount = 0;
+
+  if (anomaly.kinds && typeof anomaly.kinds === 'object') {
+    rateLimitCount = Math.max(0, Math.floor(Number(anomaly.kinds.rate_limit || 0)));
+    for (const [k, v] of Object.entries(anomaly.kinds)) {
+      const n = Math.max(0, Math.floor(Number(v || 0)));
+      if (n > 0 && CONGESTION_SEVERE_ANOMALY_KINDS.has(k)) {
+        severeAnomalyCount += n;
+      }
+    }
+    if (
+      severeAnomalyCount === 0 &&
+      (st?.isFailedAttemptStep || anomaly.severity === 'danger') &&
+      anomaly.primaryKind !== 'canceled'
+    ) {
+      severeAnomalyCount = totalCount;
+    }
+  } else {
+    if (anomaly.primaryKind === 'rate_limit') {
+      rateLimitCount = totalCount;
+    }
+    if (
+      CONGESTION_SEVERE_ANOMALY_KINDS.has(anomaly.primaryKind) ||
+      ((st?.isFailedAttemptStep || anomaly.severity === 'danger') &&
+        anomaly.primaryKind !== 'canceled')
+    ) {
+      severeAnomalyCount = totalCount;
+    }
+  }
+
+  return { severeAnomalyCount, rateLimitCount };
+}
+
+export { computeModelHourlyCongestionScore };
+
+export function createModelCongestionAccumulator() {
+  return {
+    perModel: new Map(),
+  };
+}
+
+export function accumulateStepIntoCongestion(acc, st, mInfo, tMs = 0) {
+  if (!acc || !st || typeof st !== 'object') return;
+  if (st.isCompactionStep || st.isImageGenStep) return;
+
+  const stepMs =
+    Number(tMs) > 0 ? Number(tMs) : Number(st.createdAtMs) > 0 ? Number(st.createdAtMs) : 0;
+  if (!(stepMs > 0)) return;
+
+  const anomalyStats = extractCongestionAnomalyStats(st);
+  const isFailed = Boolean(st.isFailedAttemptStep);
+  if (isFailed && anomalyStats.severeAnomalyCount <= 0 && anomalyStats.rateLimitCount <= 0) return;
+
+  const rawKey = typeof st.modelKey === 'string' ? st.modelKey.trim() : '';
+  const hasKnownModel = Boolean(
+    (rawKey && rawKey !== 'unknown') || (mInfo?.modelId && mInfo.modelId !== 'unknown')
+  );
+  if (isFailed && !hasKnownModel) return;
+
+  const baseLabel = String(mInfo?.baseLabel || mInfo?.label || rawKey || 'Unknown').trim();
+  let mAgg = acc.perModel.get(baseLabel);
+  if (!mAgg) {
+    mAgg = {
+      label: baseLabel,
+      baseLabel,
+      shortName: mInfo?.shortName || baseLabel,
+      shortNameCounts: new Map(),
+      fallbackModelId:
+        mInfo?.modelId && mInfo.modelId !== 'unknown'
+          ? formatUpstreamModelId(mInfo.modelId, mInfo)
+          : '',
+      upstreamModelCounts: new Map(),
+      family: mInfo?.family || 'Other',
+      modelKeyCounts: new Map(),
+      calls: 0,
+      ttftReservoir: createTtftReservoir(CONGESTION_MODEL_TTFT_SAMPLES),
+      severeAnomalyCount: 0,
+      rateLimitCount: 0,
+      hourlyBuckets: new Map(),
+    };
+    acc.perModel.set(baseLabel, mAgg);
+  }
+
+  if (mInfo?.shortName) {
+    mAgg.shortNameCounts.set(mInfo.shortName, (mAgg.shortNameCounts.get(mInfo.shortName) || 0) + 1);
+  }
+  if (st.responseModel) {
+    const formattedResp = formatUpstreamModelId(st.responseModel, mInfo);
+    if (formattedResp) {
+      mAgg.upstreamModelCounts.set(
+        formattedResp,
+        (mAgg.upstreamModelCounts.get(formattedResp) || 0) + 1
+      );
+    }
+  }
+  const effectiveKey = rawKey && rawKey !== 'unknown' ? rawKey : mInfo?.modelId || '';
+  if (
+    effectiveKey &&
+    effectiveKey !== 'unknown' &&
+    (mAgg.modelKeyCounts.has(effectiveKey) || mAgg.modelKeyCounts.size < CONGESTION_MAX_MODEL_KEYS)
+  ) {
+    mAgg.modelKeyCounts.set(effectiveKey, (mAgg.modelKeyCounts.get(effectiveKey) || 0) + 1);
+  }
+
+  const validTtft = isValidCongestionTtftStep(st);
+  const hourIdx = new Date(stepMs).getHours();
+  let hBucket = mAgg.hourlyBuckets.get(hourIdx);
+  if (!hBucket) {
+    hBucket = {
+      hour: hourIdx,
+      calls: 0,
+      ttftReservoir: createTtftReservoir(CONGESTION_HOUR_TTFT_SAMPLES),
+      speedAccumulator: createSpeedAccumulator(),
+      rateLimitCount: 0,
+      severeAnomalyCount: 0,
+    };
+    mAgg.hourlyBuckets.set(hourIdx, hBucket);
+  }
+
+  mAgg.calls += 1;
+  hBucket.calls += 1;
+
+  if (anomalyStats.severeAnomalyCount > 0) {
+    mAgg.severeAnomalyCount += anomalyStats.severeAnomalyCount;
+    hBucket.severeAnomalyCount += anomalyStats.severeAnomalyCount;
+  }
+  if (anomalyStats.rateLimitCount > 0) {
+    mAgg.rateLimitCount += anomalyStats.rateLimitCount;
+    hBucket.rateLimitCount += anomalyStats.rateLimitCount;
+  }
+  if (isFailed) return;
+
+  if (validTtft) {
+    pushTtftSample(mAgg.ttftReservoir, st.nativeTtftSec);
+    pushTtftSample(hBucket.ttftReservoir, st.nativeTtftSec);
+  }
+  accumulateSpeed(hBucket.speedAccumulator, st);
+}
+
+export function finalizeModelCongestion(acc) {
+  if (!acc || !acc.perModel) {
+    return { modelCongestion: [] };
+  }
+
+  const modelCongestion = Array.from(acc.perModel.values())
+    .filter((m) => m.calls > 0 && m.hourlyBuckets.size > 0)
+    .sort((a, b) => b.calls - a.calls || String(a.label).localeCompare(String(b.label)))
+    .map((m) => {
+      const primaryShortName = resolvePrimaryShortName(m.shortNameCounts, m.shortName);
+      const sortedUpstream = Array.from(m.upstreamModelCounts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([name]) => name);
+      const primaryUpstream =
+        sortedUpstream.length > 0
+          ? sortedUpstream[0]
+          : m.fallbackModelId || primaryShortName || m.label;
+      const sortedKeys = Array.from(m.modelKeyCounts.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([k]) => k);
+
+      const modelQ = computeReservoirQuantiles(m.ttftReservoir);
+      const baselineTtftSec = modelQ.p50 ?? modelQ.avg;
+      const baselineP90TtftSec = modelQ.p90;
+      const baselineSamples = modelQ.count;
+
+      const hourly = Array.from(m.hourlyBuckets.values())
+        .filter((b) => b.calls > 0)
+        .sort((a, b) => a.hour - b.hour)
+        .map((b) => {
+          const hq = computeReservoirQuantiles(b.ttftReservoir);
+          const finishedSpeed = finishSpeed(b.speedAccumulator);
+          const avgTps = roundMetric(finishedSpeed.avgTokPerSec);
+          const anomalyRatePct =
+            b.calls > 0 ? +((b.severeAnomalyCount / b.calls) * 100).toFixed(1) : 0;
+          const congestionScore = computeModelHourlyCongestionScore({
+            calls: b.calls,
+            ttftSamples: hq.count,
+            p50TtftSec: hq.p50,
+            avgTtftSec: hq.avg,
+            p90TtftSec: hq.p90,
+            baselineTtftSec,
+            baselineSamples,
+            rateLimitCount: b.rateLimitCount,
+            severeAnomalyCount: b.severeAnomalyCount,
+          });
+          return {
+            hour: b.hour,
+            calls: b.calls,
+            ttftSamples: hq.count,
+            p50TtftSec: hq.p50,
+            p90TtftSec: hq.p90,
+            avgTtftSec: hq.avg,
+            avgTps,
+            speedTokens: finishedSpeed.tokens,
+            speedSeconds: +finishedSpeed.seconds.toFixed(6),
+            rateLimitCount: b.rateLimitCount,
+            severeAnomalyCount: b.severeAnomalyCount,
+            anomalyRatePct,
+            congestionScore,
+          };
+        });
+
+      return {
+        label: m.label,
+        baseLabel: m.baseLabel,
+        shortName: primaryShortName,
+        upstreamName: primaryUpstream,
+        upstreamModels: sortedUpstream,
+        family: m.family,
+        modelKey: sortedKeys[0] || '',
+        modelKeys: sortedKeys,
+        calls: m.calls,
+        baselineTtftSec,
+        baselineP90TtftSec,
+        baselineSamples,
+        rateLimitCount: m.rateLimitCount,
+        severeAnomalyCount: m.severeAnomalyCount,
+        hourly,
+      };
+    });
+
+  return { modelCongestion };
+}
+
+export function accumulateFailedAttemptIntoCongestionIfInWindow({
+  congestionAcc,
+  st,
+  entryOwner,
+  selectedWindow,
+  weekStartMs,
+  cycleStartFallbackMs,
+  effectiveCyclePool,
+  isCustomWeeklyMode,
+  normalizedQuotaAccount,
+  nowMs,
+  resolveStepModel,
+  poolCycleBuckets,
+  poolByModel,
+  hasDedicatedCarbonPool,
+  hasDedicatedArgonPool,
+  entryBillingCtx,
+}) {
+  if (!st?.anomaly || !(Number(st.anomaly.count) > 0)) return;
+  const fMs = Number(st.createdAtMs) > 0 ? Number(st.createdAtMs) : 0;
+  if (!(fMs > 0)) return;
+  let inSelFailed = false;
+  let fInfo = null;
+  if (selectedWindow.key === 'all') {
+    inSelFailed = true;
+  } else if (selectedWindow.key === 'cycle') {
+    if (fMs <= nowMs) {
+      const fOwner = normalizeUsageOwnerAccount(st.accountName) || entryOwner;
+      const incQuota =
+        normalizedQuotaAccount === null
+          ? false
+          : normalizedQuotaAccount === '' || fOwner === ''
+            ? true
+            : fOwner === normalizedQuotaAccount;
+      fInfo = resolveStepModel(st);
+      const fPool = resolveStepPoolAssignment(
+        st,
+        fInfo,
+        poolCycleBuckets,
+        poolByModel,
+        hasDedicatedCarbonPool,
+        hasDedicatedArgonPool,
+        entryBillingCtx
+      );
+      const effStart = fPool.bucket ? fPool.bucket.startWkMs : cycleStartFallbackMs;
+      const inCyc = isCustomWeeklyMode ? fMs >= weekStartMs : incQuota && fMs >= effStart;
+      inSelFailed = inCyc && (effectiveCyclePool === 'all' || fPool.poolKey === effectiveCyclePool);
+    }
+  } else {
+    inSelFailed = fMs >= selectedWindow.startMs && fMs <= selectedWindow.endMs;
+  }
+  if (inSelFailed) {
+    fInfo ??= resolveStepModel(st);
+    accumulateStepIntoCongestion(congestionAcc, st, fInfo, fMs);
+  }
 }

@@ -1694,3 +1694,342 @@
   gap: var(--space-3);
   padding-bottom: var(--space-3);
 }
+
+/* --- 7. 个人实测：分模型 24h 时段拥堵雷达 (.model-congestion-panel / .mcr-*) --- */
+.model-congestion-panel {
+  position: relative;
+}
+
+.model-congestion-panel[hidden],
+.mcr-tooltip[hidden],
+.mcr-tip-meta[hidden],
+.mcr-tip-base[hidden],
+.mcr-tip-empty[hidden],
+.mcr-more-btn[hidden],
+.cons-more-btn[hidden] {
+  display: none !important;
+}
+
+.mcr-head {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mcr-title {
+  gap: 6px;
+}
+
+.mcr-legend {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+.mcr-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.mcr-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.mcr-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  user-select: none;
+}
+
+.mcr-axis-row,
+.mcr-row {
+  display: grid;
+  grid-template-columns: minmax(108px, 148px) minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mcr-axis-row {
+  padding: 0 2px 2px;
+}
+
+.mcr-col-label {
+  font-size: var(--fs-2xs);
+  line-height: 1.2;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mcr-col-base {
+  text-align: right;
+  cursor: help;
+}
+
+.mcr-axis-ticks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-2xs);
+  line-height: 1.2;
+  color: var(--text-muted);
+}
+
+.mcr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mcr-row {
+  padding: 4px 2px;
+  border-radius: var(--radius-xs);
+  transition: background-color var(--dur-instant) var(--ease-fast);
+}
+
+.mcr-row.is-hovered-row {
+  background: var(--modern-surface-subtle);
+}
+
+.mcr-model-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mcr-model-name {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.mcr-strip {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+}
+
+.mcr-cell {
+  display: block;
+  width: 100%;
+  height: 15px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease-out,
+    box-shadow var(--dur-instant) var(--ease-fast),
+    filter var(--dur-instant) var(--ease-fast);
+}
+
+.mcr-cell.is-lv-empty,
+.mcr-swatch.is-lv-empty {
+  background: color-mix(in srgb, var(--text-primary) 5.5%, var(--surface-panel));
+}
+
+.mcr-cell.is-lv-empty.has-calls {
+  background: color-mix(in srgb, var(--text-primary) 16%, var(--surface-panel));
+}
+
+.mcr-cell.is-lv-low,
+.mcr-swatch.is-lv-low {
+  background: color-mix(in srgb, var(--metric-ok) 68%, var(--surface-panel));
+}
+
+.mcr-cell.is-lv-moderate,
+.mcr-swatch.is-lv-moderate {
+  background: color-mix(in srgb, var(--metric-warn) 48%, var(--surface-panel));
+}
+
+.mcr-cell.is-lv-warn,
+.mcr-swatch.is-lv-warn {
+  background: color-mix(in srgb, var(--metric-warn) 86%, var(--surface-panel));
+}
+
+.mcr-cell.is-lv-danger,
+.mcr-swatch.is-lv-danger {
+  background: color-mix(in srgb, var(--metric-danger) 86%, var(--surface-panel));
+}
+
+.mcr-cell.is-hovered,
+.mcr-cell:focus-visible {
+  box-shadow: 0 0 0 1.5px var(--text-primary);
+  filter: brightness(1.08);
+  outline: none;
+  position: relative;
+  z-index: 2;
+}
+
+.mcr-baseline {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mcr-more-btn,
+.cons-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  align-self: center;
+  margin-top: 2px;
+  padding: 2px 10px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color var(--dur-instant) var(--ease-fast),
+    background-color var(--dur-instant) var(--ease-fast);
+}
+
+.mcr-more-btn:hover,
+.mcr-more-btn:focus-visible,
+.cons-more-btn:hover,
+.cons-more-btn:focus-visible {
+  color: var(--text-primary);
+  background: var(--modern-surface-hover);
+  outline: none;
+}
+
+.mcr-tooltip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate3d(var(--tip-x, 0px), var(--tip-y, 0px), 0)
+    translateX(var(--tip-shift, 0px));
+  will-change: transform;
+  contain: layout style;
+  width: max-content;
+  min-width: 238px;
+  max-width: min(316px, calc(100% - 8px));
+  padding: 8px 10px;
+  background: var(--modern-surface-card);
+  border: none;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  z-index: 28;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  animation: anim-modern-tip-fade 150ms var(--ease-modern);
+}
+
+.mcr-tooltip.is-tracking {
+  transition: transform 150ms var(--ease-modern);
+}
+
+.mcr-tip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mcr-tip-model {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+  max-width: 136px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcr-tip-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mcr-tip-score {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--modern-surface-subtle);
+}
+
+.mcr-tip-score.is-lv-low {
+  color: var(--metric-ok);
+  background: var(--metric-ok-soft);
+}
+
+.mcr-tip-score.is-lv-moderate,
+.mcr-tip-score.is-lv-warn {
+  color: var(--metric-warn);
+  background: var(--metric-warn-soft);
+}
+
+.mcr-tip-score.is-lv-danger {
+  color: var(--metric-danger);
+  background: var(--metric-danger-soft);
+}
+
+.mcr-tip-base {
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.mcr-tip-empty {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+@media (max-width: 400px) {
+  .mcr-axis-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .mcr-col-label {
+    display: none;
+  }
+  .mcr-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+    column-gap: 8px;
+  }
+  .mcr-strip {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcr-cell,
+  .mcr-row,
+  .mcr-tooltip.is-tracking {
+    transition: none !important;
+  }
+}

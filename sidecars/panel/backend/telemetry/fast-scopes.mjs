@@ -262,6 +262,7 @@ export function tryBuildFastConsumptionPayload(filterOpts = {}) {
         snap.sessions?.conversations
       ),
       topWorkspaces: enrichTopWorkspaces(agg.topWorkspaces, snap.sessions?.conversations),
+      modelCongestion: agg.modelCongestion || [],
       ...(safetyRange ? { safetyRange } : {}),
     },
     modelBreakdown: appendSafetyModelsToBreakdown(
@@ -306,6 +307,7 @@ export function tryBuildConsumptionPresetsPayload(filterOpts = {}) {
         snap.sessions?.conversations
       ),
       topWorkspaces: enrichTopWorkspaces(entry?.topWorkspaces, snap.sessions?.conversations),
+      modelCongestion: entry?.modelCongestion || [],
       ...(safetyRange ? { safetyRange } : {}),
     };
   }

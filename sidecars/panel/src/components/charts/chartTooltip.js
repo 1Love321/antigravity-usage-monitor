@@ -26,6 +26,7 @@ export function createFloatingChartTooltipController({
 
   let cachedWrapRect = null;
   let cachedClipRect = undefined;
+  let boundScrollEl = null;
   let cachedTipW = 0;
   let cachedTipH = 0;
   let lastSizeKey = null;
@@ -49,6 +50,14 @@ export function createFloatingChartTooltipController({
     cachedTipW = 0;
     cachedTipH = 0;
     lastSizeKey = null;
+  }
+
+  function ensureScrollBinding() {
+    if (boundScrollEl) return;
+    const scrollEl = containerEl.closest?.('.custom-scroll-content') || null;
+    if (!scrollEl || typeof scrollEl.addEventListener !== 'function') return;
+    boundScrollEl = scrollEl;
+    boundScrollEl.addEventListener('scroll', invalidateRects, { passive: true });
   }
 
   function getWrapRect() {
@@ -183,6 +192,7 @@ export function createFloatingChartTooltipController({
     viewHeight = defaultViewHeight,
     sizeKey = '',
   }) {
+    ensureScrollBinding();
     const wasHidden = tooltipEl.hasAttribute('hidden');
     if (wasHidden) {
       patchAttr(tooltipEl, 'hidden', false);
@@ -218,6 +228,10 @@ export function createFloatingChartTooltipController({
   }
 
   function destroy() {
+    if (boundScrollEl && typeof boundScrollEl.removeEventListener === 'function') {
+      boundScrollEl.removeEventListener('scroll', invalidateRects);
+    }
+    boundScrollEl = null;
     cancelTrackRaf();
     invalidateRects();
     activeTrackedDots = [];

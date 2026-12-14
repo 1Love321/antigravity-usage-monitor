@@ -604,7 +604,7 @@ export async function buildTelemetryPayloadInternal(
     usageRevision, selectedWindow, trendStartMs, trendEndMs, finalizedSelectedSession,
     finalizedSelectedAccount, finalizedPresets, trendSeries, sourcesBreakdown, currentYear,
     monthlySeries, weekBucket, quotaWeekBucket, modelBreakdown, topConversations,
-    topWorkspaces, poolCycleStats, poolsWeeklySummary, externalChannelStats,
+    topWorkspaces, modelCongestion, poolCycleStats, poolsWeeklySummary, externalChannelStats,
   } = aggregateMultiWindowUsage({
     filterOpts,
     cycleAnchors,
@@ -949,6 +949,7 @@ export async function buildTelemetryPayloadInternal(
       sourcesBreakdown,
       topConversations: enrichTopConversationTitles(topConversations, conversations),
       topWorkspaces: enrichTopWorkspaces(topWorkspaces, conversations),
+      modelCongestion,
       ...(selectedSafetyRange ? { safetyRange: selectedSafetyRange } : {}),
       monthlyYear: currentYear,
       monthlySeries,

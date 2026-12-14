@@ -354,6 +354,7 @@ async function requestTelemetry(params, force) {
             sourcesBreakdown: latestSt.telemetry.consumption.sourcesBreakdown,
             topConversations: latestSt.telemetry.consumption.topConversations,
             topWorkspaces: latestSt.telemetry.consumption.topWorkspaces,
+            modelCongestion: latestSt.telemetry.consumption.modelCongestion,
             ...(latestSt.telemetry.consumption.safetyRange !== undefined
               ? { safetyRange: latestSt.telemetry.consumption.safetyRange }
               : {}),

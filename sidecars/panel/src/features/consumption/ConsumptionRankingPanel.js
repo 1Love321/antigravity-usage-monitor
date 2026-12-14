@@ -5,14 +5,18 @@
 import { h, patchAttr, patchKeyedList, patchText } from '../../core/domPatch.js';
 import { getCanonicalModelColorSeed } from '../../domain/modelPresentation.js';
 import { t } from '../../i18n/index.js';
+import { createSvgIcon, patchSvgIcon } from '../../icons/SvgIcon.js';
 import { SegmentedControl } from '../../components/ui/SegmentedControl.js';
 import { createBreakdownItemRow, updateBreakdownItemRow } from '../../components/widgets/ConsumptionBreakdownRows.js';
+
+export const DEFAULT_VISIBLE_RANKING_MODELS = 5;
 
 export function createConsumptionRankingPanel({ onChange, onInitialDraw, conversationRows }) {
   const { createTopConversationRow, updateTopConversationRow } = conversationRows;
   let activeRankingTab = 'models';
   let modelsSortBy = 'tokens';
   let topConvsSortBy = 'cost';
+  let modelsShowAll = false;
   let lastModelsCount = 0;
   let lastWorkspacesCount = 0;
   let lastConvsCount = 0;
@@ -149,6 +153,22 @@ export function createConsumptionRankingPanel({ onChange, onInitialDraw, convers
     topConvsSortSwitch.el,
   ]);
   const modelsListEl = h('div', { className: 'cons-item-list' });
+  const modelsMoreLabelEl = h('span');
+  const modelsMoreIconEl = createSvgIcon('chevron-down', { size: 12 });
+  const modelsMoreBtnEl = h(
+    'button',
+    {
+      type: 'button',
+      className: 'cons-more-btn',
+      hidden: true,
+      'aria-expanded': 'false',
+      onClick: () => {
+        modelsShowAll = !modelsShowAll;
+        onChange();
+      },
+    },
+    [modelsMoreLabelEl, modelsMoreIconEl]
+  );
   const topConvsListEl = h('div', { className: 'cons-item-list', hidden: true });
   const workspacesListEl = h('div', { className: 'cons-item-list', hidden: true });
   const topConvsEmptyEl = h('div', {
@@ -162,13 +182,16 @@ export function createConsumptionRankingPanel({ onChange, onInitialDraw, convers
       rankingSortWrap,
     ]),
     modelsListEl,
+    modelsMoreBtnEl,
     topConvsListEl,
     workspacesListEl,
     topConvsEmptyEl,
   ]);
 
 
-  function getSelection() { return { activeRankingTab, modelsSortBy, topConvsSortBy }; }
+  function getSelection() {
+    return { activeRankingTab, modelsSortBy, topConvsSortBy, modelsShowAll };
+  }
   function render(model, { slice, activePoolFilter, totalTokens, costUsd }) {
     const { models, modelsTotalTok, modelsTotalCost, modelsTotalCalls, modelsMaxAvgTps, modelsTotalsCtx, modelsCurrencySig, topConvsWithModels, topWorkspacesWithModels, localeSig, modelColorMap } = model;
     // 3. 同步统一排行卡片（分段切换「模型排行 | 项目排行 | 会话排行」及对应排序控制）
@@ -209,10 +232,40 @@ export function createConsumptionRankingPanel({ onChange, onInitialDraw, convers
         (showWorkspacesTab && sortedTopWorkspaces.length === 0)
     );
     patchAttr(modelsListEl, 'hidden', !showModelsTab);
+    if (models.length <= DEFAULT_VISIBLE_RANKING_MODELS) {
+      modelsShowAll = false;
+    }
+    const visibleModels = modelsShowAll
+      ? models
+      : models.slice(0, DEFAULT_VISIBLE_RANKING_MODELS);
+    const hiddenModelsCount = Math.max(0, models.length - visibleModels.length);
+    const hasModelsOverflow = showModelsTab && models.length > DEFAULT_VISIBLE_RANKING_MODELS;
+    patchAttr(modelsMoreBtnEl, 'hidden', !hasModelsOverflow);
+    if (hasModelsOverflow) {
+      patchAttr(modelsMoreBtnEl, 'aria-expanded', modelsShowAll ? 'true' : 'false');
+      patchText(
+        modelsMoreLabelEl,
+        modelsShowAll
+          ? t('bench.showLessModels')
+          : t('bench.showMoreModels', { count: hiddenModelsCount })
+      );
+      patchSvgIcon(modelsMoreIconEl, modelsShowAll ? 'chevron-up' : 'chevron-down');
+    }
     patchAttr(topConvsListEl, 'hidden', !showSessionsTab || sortedTopConvs.length === 0);
     patchAttr(workspacesListEl, 'hidden', !showWorkspacesTab);
     patchAttr(topConvsEmptyEl, 'hidden', !showSessionsTab || sortedTopConvs.length > 0);
     patchText(topConvsEmptyEl, t('cons.topConvsEmpty'));
+    if (lastModelsCount > DEFAULT_VISIBLE_RANKING_MODELS) {
+      const hiddenCount = modelsShowAll
+        ? 0
+        : Math.max(0, lastModelsCount - DEFAULT_VISIBLE_RANKING_MODELS);
+      patchText(
+        modelsMoreLabelEl,
+        modelsShowAll
+          ? t('bench.showLessModels')
+          : t('bench.showMoreModels', { count: hiddenCount })
+      );
+    }
 
     const nextRangeSig = `${slice.range || ''}:${activePoolFilter || 'all'}:${slice.customStartMs || 0}:${slice.customEndMs || 0}`;
     const nextRankingKey = showWorkspacesTab
@@ -238,7 +291,7 @@ export function createConsumptionRankingPanel({ onChange, onInitialDraw, convers
       !tabSwitched &&
       nextSortSig !== lastAnimatedSortSig;
 
-    patchKeyedList(modelsListEl, models, {
+    patchKeyedList(modelsListEl, visibleModels, {
       keyFn: (m) => m.displayText || m.label || m.shortName,
       sigFn: (m) =>
         `${localeSig}:${modelsCurrencySig}:${modelsSortBy}:${m.displayText}:${m.displayTitle}:${m.totalTokens}:${m.inputTokens}:${m.cacheReadTokens}:${m.responseTokens}:${m.thinkingTokens}:${m.costUsd}:${m.unpricedCalls}:${m.calls}:${m.avgTokPerSec ?? ''}:${m.avgTtftSec ?? ''}:${m.cacheHitPct ?? ''}:${m.isSafetyMonitor ? 1 : 0}:${m.safetyBlockedMs || 0}:${m.estInputTokensUpper || 0}:${m.estOutputTokensUpper || 0}:${modelsTotalTok}:${modelsTotalCost.toFixed(4)}:${modelsTotalCalls}:${modelsMaxAvgTps}`,
@@ -330,6 +383,17 @@ export function createConsumptionRankingPanel({ onChange, onInitialDraw, convers
       options: getTopConvsSortOptions(),
     });
     patchText(topConvsEmptyEl, t('cons.topConvsEmpty'));
+    if (lastModelsCount > DEFAULT_VISIBLE_RANKING_MODELS) {
+      const hiddenCount = modelsShowAll
+        ? 0
+        : Math.max(0, lastModelsCount - DEFAULT_VISIBLE_RANKING_MODELS);
+      patchText(
+        modelsMoreLabelEl,
+        modelsShowAll
+          ? t('bench.showLessModels')
+          : t('bench.showMoreModels', { count: hiddenCount })
+      );
+    }
   }
   function destroy() {
     clearConsAnimTimers();
