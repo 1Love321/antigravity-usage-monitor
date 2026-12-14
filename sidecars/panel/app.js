@@ -22715,7 +22715,7 @@ return { h, patchText, patchAttr, patchClasses, patchStyleVar, applyStageColorVa
 })();
 
 // --- src/core/geometry.js ---
-const { getElementContentWidth, getVisualTransformScale, resolvePopupBoundaryRect, positionAnchoredPopup, positionFloatingPopup } = (() => {
+const { POPOVER_WIDTH_SETTLED_EVENT, findWidthMorphingPopover, resolvePopoverMorphWidthDelta, getElementContentWidth, getVisualTransformScale, resolvePopupBoundaryRect, positionAnchoredPopup, positionFloatingPopup } = (() => {
 function parseCssTransformScale(transformStr){
 const raw = String(transformStr || '').trim();
 if(!raw || raw === 'none')return null;
@@ -22747,6 +22747,33 @@ return{scaleX,scaleY};
 }
 }
 return null;
+}
+const POPOVER_WIDTH_SETTLED_EVENT = 'wm:popover-width-settled';
+
+function findWidthMorphingPopover(el){
+let cur = el;
+for(let depth = 0;cur && depth < 24;depth += 1){
+if(cur.classList?.contains?.('wm-popover-panel')){
+return cur.classList.contains('is-width-morphing')? cur : null;
+}
+cur =
+cur.parentElement ||
+(cur.parentNode && cur.parentNode.nodeType === 1 ? cur.parentNode : null);
+}
+return null;
+}
+
+function resolvePopoverMorphWidthDelta(el){
+const popEl = findWidthMorphingPopover(el);
+if(!popEl)return 0;
+const targetW = Number(popEl.getAttribute?.('data-target-popover-w')|| 0);
+const currentW = Number(
+popEl.offsetWidth || popEl.getBoundingClientRect?.()?.width || 0
+);
+if(targetW > 0 && currentW > 0){
+return targetW - currentW;
+}
+return 0;
 }
 
 function getElementContentWidth(el){
@@ -23101,7 +23128,7 @@ const targetTop = shouldOpenAbove
 : anchorRect.bottom + gap;
 popupEl.style.top = `${Math.round(targetTop - hostRect.top)}px`;
 }
-return { getElementContentWidth, getVisualTransformScale, resolvePopupBoundaryRect, positionAnchoredPopup, positionFloatingPopup };
+return { POPOVER_WIDTH_SETTLED_EVENT, findWidthMorphingPopover, resolvePopoverMorphWidthDelta, getElementContentWidth, getVisualTransformScale, resolvePopupBoundaryRect, positionAnchoredPopup, positionFloatingPopup };
 })();
 
 // --- src/core/drag.js ---
@@ -33612,7 +33639,10 @@ contentEl.addEventListener('scroll',onContentScroll,{passive: true});
 hostEl.addEventListener('mouseenter',syncThumb);
 let resizeObserver = null;
 if(typeof ResizeObserver !== 'undefined'){
-resizeObserver = new ResizeObserver(()=> syncThumb());
+resizeObserver = new ResizeObserver(()=>{
+if(findWidthMorphingPopover(hostEl))return;
+syncThumb();
+});
 resizeObserver.observe(hostEl);
 resizeObserver.observe(contentEl);
 }
@@ -40113,12 +40143,17 @@ let hoveredIdx = -1;
 let lastPointer = null;
 let tickElsByIdx = new Map();
 let lastSig = '';
-let lastPreSig = '';
+let lastDataPreSig = '';
+let lastLegendDataSig = '';
+let cachedPrepared = null;
+let lastRenderedViewW = 0;
 let lastSummaryBadge = '';
 let lastUpdateParams = null;
 let cachedPlotSvgRect = null;
 let lastLineMode = '';
 let lastSingleLineKey = '';
+let morphPopoverEl = null;
+let morphPendingResize = false;
 const multiSeriesNodesByKey = new Map();
 const anomalyDotElsByKey = new Map();
 const singleCurveMorphCtrl = createCubicCurveMorphController();
@@ -40136,13 +40171,20 @@ function invalidatePlotSvgRect(){
 cachedPlotSvgRect = null;
 lineTooltipCtrl.invalidateRects();
 }
-function syncViewWidth(){
-const measured = Math.round(
+function syncViewWidth({preferTargetMorphWidth = false} ={}){
+const rawMeasured = Math.round(
 plotStage.clientWidth ||
 svg.clientWidth ||
 plotStage.getBoundingClientRect?.()?.width ||
 0
 );
+let measured = rawMeasured;
+if(preferTargetMorphWidth && rawMeasured >= 160){
+const delta = resolvePopoverMorphWidthDelta(plotStage);
+if(delta !== 0){
+measured = Math.max(160,Math.round(rawMeasured + delta));
+}
+}
 if(measured >= 160 && measured !== viewW){
 viewW = measured;
 svg.setAttribute('viewBox',`0 0 ${viewW} ${VIEW_H}`);
@@ -40153,6 +40195,105 @@ line.setAttribute('x2',String(viewW));
 return true;
 }
 return false;
+}
+function clearMorphStretch(){
+if(svg.hasAttribute('preserveAspectRatio')){
+svg.removeAttribute('preserveAspectRatio');
+}
+if(morphPopoverEl){
+morphPopoverEl.removeEventListener?.(POPOVER_WIDTH_SETTLED_EVENT,onPopoverWidthSettled);
+morphPopoverEl = null;
+}
+morphPendingResize = false;
+}
+function onPopoverWidthSettled(){
+const hadPending = morphPendingResize;
+clearMorphStretch();
+invalidatePlotSvgRect();
+const widthChanged = syncViewWidth();
+if((widthChanged || hadPending)&& cachedPrepared && lastRenderedViewW !== viewW){
+renderProjectedFromPrepared(cachedPrepared,{skipMorph: true});
+} else if(widthChanged && lastUpdateParams){
+lastSig = '';
+lastDataPreSig = '';
+update({...lastUpdateParams,_skipMorph: true});
+}
+}
+function bindPopoverWidthMorph(popEl){
+if(!popEl)return;
+if(morphPopoverEl !== popEl){
+if(morphPopoverEl){
+morphPopoverEl.removeEventListener?.(POPOVER_WIDTH_SETTLED_EVENT,onPopoverWidthSettled);
+}
+morphPopoverEl = popEl;
+popEl.addEventListener?.(POPOVER_WIDTH_SETTLED_EVENT,onPopoverWidthSettled);
+}
+patchAttr(svg,'preserveAspectRatio','none');
+}
+function ensurePointTooltipFields(pt){
+if(pt._tipReady)return;
+pt._tipReady = true;
+const st = pt.st;
+const metric = pt._metric;
+let secondaryRight = '';
+let subDetail = '';
+let ioParts = null;
+if(metric === 'totalTokens'){
+secondaryRight = t('chart.step.stepAdd',{tokens: formatTokens(pt._stepTotalTok)});
+ioParts ={
+inTok: formatTokens(pt._inTok),
+cacheTok: formatTokens(pt._cacheTok),
+outTok: formatTokens(pt._outTok),
+};
+subDetail = t('chart.step.ioSplit',ioParts);
+} else if(metric === 'context'){
+if(pt._hasPrevCtx){
+const sign = pt._ctxDelta >= 0 ? '+' : '-';
+secondaryRight = `${sign}${formatTokens(Math.abs(pt._ctxDelta))}`;
+} else{
+secondaryRight = t('chart.step.cacheShort',{pct: Number(st.cacheHitPct ?? 0)});
+}
+subDetail = st.isCompactionStep
+? t('chart.step.compactionCheckpoint')
+: t('chart.step.cacheHitOut',{
+pct: Number(st.cacheHitPct ?? 0),
+outTok: formatTokens(pt._outTok),
+});
+} else if(metric === 'tps'){
+secondaryRight = Number.isFinite(st.ttftSec)
+? t('chart.step.ttftShort',{sec: formatMetric(st.ttftSec,'')})
+: '';
+subDetail = pt.valid
+? t('chart.step.outAndCtx',{
+outTok: formatTokens(pt._outTok),
+ctxTok: formatTokens(pt._ctxTok),
+})
+: speedReasonText(st.selectedSpeedReason)||
+(st.isCompactionStep ? t('chart.step.compactionStep'): t('chart.step.noSpeedSample'));
+} else if(metric === 'ttft'){
+secondaryRight = Number.isFinite(st.tokPerSec)? formatSpeedMetric(st.tokPerSec,' tok/s'): '';
+subDetail = pt.valid
+? t('chart.step.ctxAndCache',{
+ctxTok: formatTokens(pt._ctxTok),
+pct: Number(st.cacheHitPct ?? 0),
+})
+: st.isCompactionStep
+? t('chart.step.compactionStep')
+: t('chart.step.noTtftSample');
+} else if(metric === 'cost'){
+secondaryRight = t('chart.step.cumCost',{
+cost: formatUsd(pt._shownCumCost,{
+precise: pt._shownCumCost > 0 && pt._shownCumCost < 0.1,
+}),
+});
+subDetail = t('chart.step.cacheAndStepTok',{
+pct: Number(st.cacheHitPct ?? 0),
+tokens: formatTokens(pt._stepTotalTok),
+});
+}
+pt.secondaryRight = secondaryRight;
+pt.subDetail = subDetail;
+pt.ioParts = ioParts;
 }
 function showHoverAt(idx,pointer = null,{forceRefresh = false} ={}){
 if(idx < 0 || idx >= currentPoints.length){
@@ -40166,6 +40307,7 @@ if(pointer){
 lastPointer = pointer;
 }
 const pt = currentPoints[idx];
+ensurePointTooltipFields(pt);
 const hasIoParts = Boolean(pt.ioParts);
 if(changedIdx){
 patchAttr(hoverLine,'hidden',false);
@@ -40273,29 +40415,51 @@ let onWinResize = null;
 if(typeof ResizeObserver === 'function'){
 resizeObs = new ResizeObserver(()=>{
 invalidatePlotSvgRect();
-if(syncViewWidth()&& lastUpdateParams){
+const morphPop = findWidthMorphingPopover(plotStage);
+if(morphPop){
+bindPopoverWidthMorph(morphPop);
+morphPendingResize = true;
+return;
+}
+if(syncViewWidth()){
+if(cachedPrepared){
+renderProjectedFromPrepared(cachedPrepared,{skipMorph: true});
+} else if(lastUpdateParams){
 lastSig = '';
-lastPreSig = '';
+lastDataPreSig = '';
 update({...lastUpdateParams,_skipMorph: true});
+}
 }
 });
 resizeObs.observe(plotStage);
 } else if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
 onWinResize =()=>{
-if(syncViewWidth()&& lastUpdateParams){
+const morphPop = findWidthMorphingPopover(plotStage);
+if(morphPop){
+bindPopoverWidthMorph(morphPop);
+morphPendingResize = true;
+return;
+}
+if(syncViewWidth()){
+if(cachedPrepared){
+renderProjectedFromPrepared(cachedPrepared,{skipMorph: true});
+} else if(lastUpdateParams){
 lastSig = '';
 update({...lastUpdateParams,_skipMorph: true});
+}
 }
 };
 window.addEventListener('resize',onWinResize);
 }
 function destroy(){
+clearMorphStretch();
 singleCurveMorphCtrl.cancel();
 multiCurveMorphCtrl.cancel();
 peakReadyArmer.cancel();
 lineTooltipCtrl.destroy();
 resizeObs?.disconnect();
 resizeObs = null;
+cachedPrepared = null;
 if(onWinResize && typeof window !== 'undefined' && typeof window.removeEventListener === 'function'){
 window.removeEventListener('resize',onWinResize);
 onWinResize = null;
@@ -40322,7 +40486,13 @@ showAgentPrefix,
 displaySettings,
 };
 currentMetric = metric;
-syncViewWidth();
+const morphPop = findWidthMorphingPopover(plotStage);
+if(morphPop){
+bindPopoverWidthMorph(morphPop);
+} else{
+clearMorphStretch();
+}
+syncViewWidth({preferTargetMorphWidth: Boolean(morphPop)});
 const accentColor = 'var(--ctx-cached)';
 patchAttr(stop1,'stop-color',accentColor);
 patchAttr(stop2,'stop-color',accentColor);
@@ -40346,9 +40516,12 @@ st &&
 patchText(emptyHintEl,t('chart.step.empty'));
 if(!matchedSteps.length){
 currentPoints =[];
+cachedPrepared = null;
+lastRenderedViewW = 0;
 patchClasses(rootEl,{'is-dense': false});
 lastSig = 'empty';
-lastPreSig = '';
+lastDataPreSig = '';
+lastLegendDataSig = '';
 lastLineMode = '';
 lastSingleLineKey = '';
 singleCurveMorphCtrl.reset();
@@ -40380,9 +40553,12 @@ for(let i = 0;i < matchedSteps.length;i += 1){
 const s = matchedSteps[i];
 preStepParts += `${s.stepIndex ?? i},${s.agentIndex ?? 0},${s.modelKey || s.modelShort || ''},${s.inputTokens || 0},${s.cacheReadTokens || 0},${s.outputTokens || 0},${s.contextTokens || 0},${s.tokPerSec ?? ''},${s.ttftSec ?? ''},${s.costUsd ?? ''},${s.anomalySig || ''};`;
 }
-const preSig = `${locale}|${viewW}|${metric}|${showAgentPrefix}|${displaySettings?.modelDisplayMode || ''}|${Boolean(displaySettings?.showUpstreamModel)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
-if(preSig === lastPreSig && lastSummaryBadge){
-return{summaryBadge: lastSummaryBadge};
+const dataPreSig = `${locale}|${metric}|${showAgentPrefix}|${displaySettings?.modelDisplayMode || ''}|${Boolean(displaySettings?.showUpstreamModel)}|${Boolean(displaySettings?.hideModelVendorPrefix)}|${Boolean(displaySettings?.hideModelReasoningTier)}|${Boolean(displaySettings?.hideModelDateSuffix)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
+if(dataPreSig === lastDataPreSig && cachedPrepared){
+if(lastRenderedViewW !== viewW){
+renderProjectedFromPrepared(cachedPrepared,{skipMorph: _skipMorph});
+}
+return{summaryBadge: cachedPrepared.summaryBadge};
 }
 const modelColorMap = new Map();
 const modelLabelByGroup = new Map();
@@ -40419,6 +40595,7 @@ const perModelRunningTokens = new Map();
 const perModelRunningCost = new Map();
 const perModelPrevCtx = new Map();
 const perModelStats = new Map();
+const modelDispCache = new Map();
 const rawItems = matchedSteps.map((st,idx)=>{
 const gk = getStepModelGroupKey(st);
 const inTok = Math.max(0,Number(st.inputTokens || 0));
@@ -40452,72 +40629,29 @@ Number(matchedSteps[idx - 1].outputTokens || 0)
 : ctxTok;
 const hasPrevCtx = isMultiCompare ? hasPrevModelCtx : idx > 0;
 const ctxDelta = isMultiCompare ? ctxTok - prevSameModelCtx : idx > 0 ? ctxTok - prevGlobalCtx : 0;
-const disp = resolveModelDisplayInfo(st,displaySettings,{fallback: '—'});
+const dispKey = `${st.modelKey || ''}|${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.baseModelUpstream || st.modelUpstream || st.upstreamModel || ''}|${st.responseModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+let disp = modelDispCache.get(dispKey);
+if(!disp){
+disp = resolveModelDisplayInfo(st,displaySettings,{fallback: '—'});
+modelDispCache.set(dispKey,disp);
+}
 const stepTag = formatStepAxisTag(st,showAgentPrefix);
 let valid = true;
 let value = 0;
-let secondaryRight = '';
-let subDetail = '';
-let ioParts = null;
+const shownCumCost = isMultiCompare ? modelCumCost : runningCost;
 if(metric === 'totalTokens'){
 value = isMultiCompare ? modelCumTok : runningTokens;
-secondaryRight = t('chart.step.stepAdd',{tokens: formatTokens(stepTotalTok)});
-ioParts ={
-inTok: formatTokens(inTok),
-cacheTok: formatTokens(cacheTok),
-outTok: formatTokens(outTok),
-};
-subDetail = t('chart.step.ioSplit',ioParts);
 } else if(metric === 'context'){
 value = ctxTok;
-if(hasPrevCtx){
-const sign = ctxDelta >= 0 ? '+' : '-';
-secondaryRight = `${sign}${formatTokens(Math.abs(ctxDelta))}`;
-} else{
-secondaryRight = t('chart.step.cacheShort',{pct: Number(st.cacheHitPct ?? 0)});
-}
-subDetail = st.isCompactionStep
-? t('chart.step.compactionCheckpoint')
-: t('chart.step.cacheHitOut',{
-pct: Number(st.cacheHitPct ?? 0),
-outTok: formatTokens(outTok),
-});
 } else if(metric === 'tps'){
 valid = !st.isCompactionStep && Number.isFinite(st.tokPerSec)&& st.tokPerSec > 0;
 value = valid ? Number(st.tokPerSec): 0;
-secondaryRight = Number.isFinite(st.ttftSec)
-? t('chart.step.ttftShort',{sec: formatMetric(st.ttftSec,'')})
-: '';
-subDetail = valid
-? t('chart.step.outAndCtx',{
-outTok: formatTokens(outTok),
-ctxTok: formatTokens(ctxTok),
-})
-: speedReasonText(st.selectedSpeedReason)||
-(st.isCompactionStep ? t('chart.step.compactionStep'): t('chart.step.noSpeedSample'));
 } else if(metric === 'ttft'){
 valid = !st.isCompactionStep && Number.isFinite(st.ttftSec)&& st.ttftSec >= 0;
 value = valid ? Number(st.ttftSec): 0;
-secondaryRight = Number.isFinite(st.tokPerSec)? formatSpeedMetric(st.tokPerSec,' tok/s'): '';
-subDetail = valid
-? t('chart.step.ctxAndCache',{
-ctxTok: formatTokens(ctxTok),
-pct: Number(st.cacheHitPct ?? 0),
-})
-: st.isCompactionStep
-? t('chart.step.compactionStep')
-: t('chart.step.noTtftSample');
 } else if(metric === 'cost'){
 valid = stepCost !== null;
 value = valid ? stepCost : 0;
-const shownCumCost = isMultiCompare ? modelCumCost : runningCost;
-secondaryRight = t('chart.step.cumCost',{
-cost: formatUsd(shownCumCost,{precise: shownCumCost > 0 && shownCumCost < 0.1}),
-});
-subDetail = t('chart.step.cacheAndStepTok',{
-pct: Number(st.cacheHitPct ?? 0),
-tokens: formatTokens(stepTotalTok),
-});
 }
 if(valid){
 validSum += value;
@@ -40535,7 +40669,7 @@ stStat.cumTok = modelCumTok;
 stStat.cumCost = modelCumCost;
 }
 const dotColor = modelColorMap.get(gk)|| accentColor;
-const anomalySummary = formatStepAnomalyInlineSummary(st.anomaly);
+const anomalySummary = st.anomaly ? formatStepAnomalyInlineSummary(st.anomaly): '';
 return{
 idx,
 st,
@@ -40546,9 +40680,19 @@ dotColor,
 hoverColor: isMultiCompare ? dotColor : accentColor,
 valid,
 value,
-secondaryRight,
-subDetail,
-ioParts,
+secondaryRight: '',
+subDetail: '',
+ioParts: null,
+_tipReady: false,
+_metric: metric,
+_inTok: inTok,
+_cacheTok: cacheTok,
+_outTok: outTok,
+_stepTotalTok: stepTotalTok,
+_ctxTok: ctxTok,
+_hasPrevCtx: hasPrevCtx,
+_ctxDelta: ctxDelta,
+_shownCumCost: shownCumCost,
 anomalySummary,
 anomalySeverity: st.anomaly?.severity || '',
 };
@@ -40561,20 +40705,107 @@ maxVal = rawItems[i].value;
 peakIdx = i;
 }
 }
+const denom = maxVal > 0 ? maxVal : 1;
+for(let i = 0;i < rawItems.length;i += 1){
+const item = rawItems[i];
+const ratio = item.valid && maxVal > 0 ? item.value / denom : 0;
+item.y = item.valid ? BOTTOM_Y - ratio * SPAN_Y : BOTTOM_Y;
+}
+const colorSig = Array.from(modelColorMap.entries())
+.map(([k,v])=> `${k}=${v}`)
+.join(',');
+const dataSig =
+`${locale}|${metric}|${showAgentPrefix}|${isMultiCompare ? 'multi' : 'single'}:${targetKeys.join(',')}|${colorSig}|` +
+rawItems
+.map(
+(p)=>
+`${p.stepTag}:${p.modelText}:${p.valid ? p.value.toFixed(4): 'x'}:${p.st?.anomalySig || ''}`
+)
+.join('|');
+let summaryBadge = t('chart.step.stepsCount',{count: matchedSteps.length});
+const activeCompareCount = isMultiCompare ? targetKeys.length : 1;
+const multiPrefix = isMultiCompare
+? t('chart.step.multiPrefix',{count: activeCompareCount})
+: '';
+if(metric === 'totalTokens'){
+summaryBadge = t('chart.step.sumTokens',{
+prefix: multiPrefix,
+tokens: formatTokens(runningTokens),
+});
+} else if(metric === 'context'){
+const lastCtx = rawItems[rawItems.length - 1]?.value || 0;
+summaryBadge = isMultiCompare
+? t('chart.step.peakTokens',{prefix: multiPrefix,tokens: formatTokens(maxVal)})
+: t('chart.step.currentCtx',{tokens: formatTokens(lastCtx)});
+} else if(metric === 'tps'){
+summaryBadge =
+validCount > 0
+? t('chart.step.meanTps',{
+prefix: multiPrefix,
+val:(validSum / validCount).toFixed(1),
+})
+: t('chart.step.noValidSamples');
+} else if(metric === 'ttft'){
+summaryBadge =
+validCount > 0
+? t('chart.step.meanSec',{
+prefix: multiPrefix,
+val:(validSum / validCount).toFixed(1),
+})
+: t('chart.step.noValidSamples');
+} else if(metric === 'cost'){
+summaryBadge = t('chart.step.sumCost',{
+prefix: multiPrefix,
+cost: formatUsd(runningCost,{precise: runningCost > 0 && runningCost < 0.1}),
+});
+}
+cachedPrepared ={
+rawItems,
+maxVal,
+peakIdx,
+isMultiCompare,
+isPooledAll,
+targetKeys,
+modelColorMap,
+modelLabelByGroup,
+perModelStats,
+metric,
+accentColor,
+dataSig,
+summaryBadge,
+};
+lastDataPreSig = dataPreSig;
+lastSummaryBadge = summaryBadge;
+renderProjectedFromPrepared(cachedPrepared,{skipMorph: _skipMorph});
+return{summaryBadge};
+}
+function renderProjectedFromPrepared(prepared,{skipMorph = false} ={}){
+const{
+rawItems,
+maxVal,
+peakIdx,
+isMultiCompare,
+isPooledAll,
+targetKeys,
+modelColorMap,
+modelLabelByGroup,
+perModelStats,
+metric,
+accentColor,
+dataSig,
+} = prepared;
 currentMaxVal = maxVal;
 const{leftX,rightX,spanX} = resolvePlotBounds(viewW);
 const maxPlotPoints = Math.max(128,Math.min(256,Math.floor(spanX / 2.1)));
-const denom = maxVal > 0 ? maxVal : 1;
 const isSingle = rawItems.length === 1;
-const points = rawItems.map((item,i)=>{
-const x = isSingle
-?(leftX + rightX)/ 2
-: leftX +(i / Math.max(1,rawItems.length - 1))* spanX;
-const ratio = item.valid && maxVal > 0 ? item.value / denom : 0;
-const y = item.valid ? BOTTOM_Y - ratio * SPAN_Y : BOTTOM_Y;
-return{...item,x,y};
-});
-const validPoints = points.filter((p)=> p.valid);
+const xStep = rawItems.length > 1 ? spanX /(rawItems.length - 1): 0;
+const validPoints =[];
+for(let i = 0;i < rawItems.length;i += 1){
+const item = rawItems[i];
+item.x = isSingle ?(leftX + rightX)/ 2 : leftX + i * xStep;
+if(item.valid)validPoints.push(item);
+}
+const points = rawItems;
 let hoverPoints = points;
 if(isMultiCompare){
 if(points.length > maxPlotPoints * targetKeys.length){
@@ -40596,17 +40827,7 @@ patchClasses(rootEl,{
 : hoverPoints.length > 120,
 });
 patchAttr(emptyHintEl,'hidden',validPoints.length > 0);
-const colorSig = Array.from(modelColorMap.entries())
-.map(([k,v])=> `${k}=${v}`)
-.join(',');
-const sig =
-`${locale}|${viewW}|${metric}|${showAgentPrefix}|${isMultiCompare ? 'multi' : 'single'}:${targetKeys.join(',')}|${colorSig}|` +
-points
-.map(
-(p)=>
-`${p.stepTag}:${p.modelText}:${p.valid ? p.value.toFixed(4): 'x'}:${p.st?.anomalySig || ''}`
-)
-.join('|');
+const sig = `${viewW}|${dataSig}`;
 if(sig !== lastSig){
 lastSig = sig;
 while(dotsGroup.firstChild)dotsGroup.removeChild(dotsGroup.firstChild);
@@ -40699,7 +40920,7 @@ items: morphItems,
 leftX,
 spanX,
 bottomY: BOTTOM_Y,
-skipMorph: _skipMorph,
+skipMorph,
 allowBaselineEntry: true,
 });
 } else{
@@ -40743,7 +40964,7 @@ linePath,
 areaPath,
 finalLineD: lineD,
 finalAreaD: areaD,
-skipMorph: _skipMorph,
+skipMorph,
 });
 } else{
 const lineD = buildSplinePath(plotValidPoints);
@@ -40759,7 +40980,7 @@ linePath,
 areaPath,
 finalLineD: lineD,
 finalAreaD: areaD,
-skipMorph: _skipMorph,
+skipMorph,
 });
 }
 }
@@ -40844,6 +41065,8 @@ showHoverAt(tIdx,null);
 xAxisEl.appendChild(tickEl);
 tickElsByIdx.set(tIdx,tickEl);
 }
+if(dataSig !== lastLegendDataSig){
+lastLegendDataSig = dataSig;
 while(modelLegendEl.firstChild)modelLegendEl.removeChild(modelLegendEl.firstChild);
 if(isMultiCompare){
 patchAttr(modelLegendEl,'hidden',false);
@@ -40891,6 +41114,7 @@ h('span',{text: modelLabelByGroup.get(gk)|| gk}),
 }
 }
 }
+}
 if(peakIdx >= 0 && validPoints.length > 0 && maxVal > 0){
 const peakPt = points[peakIdx];
 patchText(
@@ -40913,46 +41137,7 @@ clearHover();
 } else if(hoveredIdx >= 0){
 showHoverAt(hoveredIdx,lastPointer,{forceRefresh: true});
 }
-let summaryBadge = t('chart.step.stepsCount',{count: matchedSteps.length});
-const activeCompareCount = isMultiCompare ? targetKeys.length : 1;
-const multiPrefix = isMultiCompare
-? t('chart.step.multiPrefix',{count: activeCompareCount})
-: '';
-if(metric === 'totalTokens'){
-summaryBadge = t('chart.step.sumTokens',{
-prefix: multiPrefix,
-tokens: formatTokens(runningTokens),
-});
-} else if(metric === 'context'){
-const lastCtx = points[points.length - 1]?.value || 0;
-summaryBadge = isMultiCompare
-? t('chart.step.peakTokens',{prefix: multiPrefix,tokens: formatTokens(maxVal)})
-: t('chart.step.currentCtx',{tokens: formatTokens(lastCtx)});
-} else if(metric === 'tps'){
-summaryBadge =
-validCount > 0
-? t('chart.step.meanTps',{
-prefix: multiPrefix,
-val:(validSum / validCount).toFixed(1),
-})
-: t('chart.step.noValidSamples');
-} else if(metric === 'ttft'){
-summaryBadge =
-validCount > 0
-? t('chart.step.meanSec',{
-prefix: multiPrefix,
-val:(validSum / validCount).toFixed(1),
-})
-: t('chart.step.noValidSamples');
-} else if(metric === 'cost'){
-summaryBadge = t('chart.step.sumCost',{
-prefix: multiPrefix,
-cost: formatUsd(runningCost,{precise: runningCost > 0 && runningCost < 0.1}),
-});
-}
-lastPreSig = preSig;
-lastSummaryBadge = summaryBadge;
-return{summaryBadge};
+lastRenderedViewW = viewW;
 }
 return{el: rootEl,update,destroy};
 }
@@ -41066,10 +41251,18 @@ let currentMetric = 'tps';
 let hoveredIdx = -1;
 let lastFitPointer = null;
 let lastSig = '';
+let lastDataPreSig = '';
+let lastLegendDataSig = '';
+let cachedPrepared = null;
+let lastRenderedViewW = 0;
 let lastUpdateParams = null;
 let fitCacheMetric = '';
+let morphPopoverEl = null;
+let morphPendingResize = false;
 const fitCache = new Map();
 const multiFitNodesByKey = new Map();
+const scatterDotPool =[];
+let activeScatterDotCount = 0;
 const fitMorphCtrl = createFitGridMorphController();
 let lastFitMode = '';
 let lastSingleFitKey = '';
@@ -41098,19 +41291,143 @@ span: 0.5,
 fitCache.set(key,{xs,ys,result});
 return result;
 }
-function syncViewWidth(){
-const measured = Math.round(
+function clearScatterCircles(){
+for(let i = 0;i < activeScatterDotCount;i += 1){
+const dot = scatterDotPool[i];
+if(dot.parentNode === scatterGroup){
+scatterGroup.removeChild(dot);
+}
+}
+activeScatterDotCount = 0;
+while(scatterGroup.firstChild){
+scatterGroup.removeChild(scatterGroup.firstChild);
+}
+}
+function syncScatterCircles(specs,dotRadius){
+const needed = specs.length;
+const frag =
+needed > activeScatterDotCount && typeof document.createDocumentFragment === 'function'
+? document.createDocumentFragment()
+: null;
+let appendedToFrag = 0;
+for(let i = 0;i < needed;i += 1){
+const spec = specs[i];
+let dot = scatterDotPool[i];
+if(!dot){
+dot = document.createElementNS(SVG_NS,'circle');
+scatterDotPool.push(dot);
+}
+patchAttr(dot,'cx',spec.cx);
+patchAttr(dot,'cy',spec.cy);
+patchAttr(dot,'r',dotRadius);
+patchAttr(dot,'class',spec.className);
+if(spec.colorVar){
+patchStyleVar(dot,'--sstep-fit-accent',spec.colorVar);
+} else if(dot.style?.getPropertyValue?.('--sstep-fit-accent')){
+dot.style.removeProperty?.('--sstep-fit-accent');
+}
+if(dot.parentNode !== scatterGroup){
+if(frag){
+frag.appendChild(dot);
+appendedToFrag += 1;
+} else{
+scatterGroup.appendChild(dot);
+}
+}
+}
+if(frag && appendedToFrag > 0){
+scatterGroup.appendChild(frag);
+}
+for(let i = needed;i < activeScatterDotCount;i += 1){
+const extra = scatterDotPool[i];
+if(extra.parentNode === scatterGroup){
+scatterGroup.removeChild(extra);
+}
+}
+activeScatterDotCount = needed;
+const maxRetained = Math.max(256,needed * 2);
+if(scatterDotPool.length > maxRetained){
+scatterDotPool.length = maxRetained;
+}
+}
+function syncViewWidth({preferTargetMorphWidth = false} ={}){
+const rawMeasured = Math.round(
 plotStage.clientWidth ||
 svg.clientWidth ||
 plotStage.getBoundingClientRect?.()?.width ||
 0
 );
+let measured = rawMeasured;
+if(preferTargetMorphWidth && rawMeasured >= 160){
+const delta = resolvePopoverMorphWidthDelta(plotStage);
+if(delta !== 0){
+measured = Math.max(160,Math.round(rawMeasured + delta));
+}
+}
 if(measured >= 160 && measured !== viewW){
 viewW = measured;
 svg.setAttribute('viewBox',`0 0 ${viewW} ${VIEW_H}`);
 return true;
 }
 return false;
+}
+function clearMorphStretch(){
+if(svg.hasAttribute('preserveAspectRatio')){
+svg.removeAttribute('preserveAspectRatio');
+}
+if(morphPopoverEl){
+morphPopoverEl.removeEventListener?.(POPOVER_WIDTH_SETTLED_EVENT,onPopoverWidthSettled);
+morphPopoverEl = null;
+}
+morphPendingResize = false;
+}
+function onPopoverWidthSettled(){
+const hadPending = morphPendingResize;
+clearMorphStretch();
+cachedFitSvgRect = null;
+fitTooltipCtrl.invalidateRects();
+const widthChanged = syncViewWidth();
+if((widthChanged || hadPending)&& cachedPrepared && lastRenderedViewW !== viewW){
+renderProjectedFromPrepared(cachedPrepared,{skipMorph: true});
+} else if(widthChanged && lastUpdateParams){
+lastSig = '';
+lastDataPreSig = '';
+update({...lastUpdateParams,_skipMorph: true});
+}
+}
+function bindPopoverWidthMorph(popEl){
+if(!popEl)return;
+if(morphPopoverEl !== popEl){
+if(morphPopoverEl){
+morphPopoverEl.removeEventListener?.(POPOVER_WIDTH_SETTLED_EVENT,onPopoverWidthSettled);
+}
+morphPopoverEl = popEl;
+popEl.addEventListener?.(POPOVER_WIDTH_SETTLED_EVENT,onPopoverWidthSettled);
+}
+patchAttr(svg,'preserveAspectRatio','none');
+}
+function ensureSampleCompareHint(sp){
+if(sp._compareHintReady)return;
+sp._compareHintReady = true;
+const seriesList = sp._peerSeriesList;
+if(!seriesList || seriesList.length < 2)return;
+const peerParts =[];
+for(const other of seriesList){
+if(other.key === sp._seriesKey)continue;
+const interp = interpolateSeriesGridFit(other.pubFit.grid,sp.xVal);
+if(interp !== null){
+peerParts.push(`${other.label} ${formatChartMetricCompact(sp._metric,interp)}`);
+} else{
+peerParts.push(
+t('chart.fit.peerMean',{
+label: other.label,
+val: formatChartMetricCompact(sp._metric,other.pubFit.mean),
+})
+);
+}
+}
+sp.compareHint =
+peerParts.length > 0 ? t('chart.fit.peerCompare',{peers: peerParts.join(' · ')}): '';
 }
 function showHoverAt(idx,pointer = null,{forceRefresh = false} ={}){
 if(idx < 0 || idx >= currentSamples.length){
@@ -41124,6 +41441,7 @@ if(pointer){
 lastFitPointer = pointer;
 }
 const sp = currentSamples[idx];
+ensureSampleCompareHint(sp);
 if(changedIdx){
 patchAttr(hoverLine,'hidden',false);
 patchAttr(hoverLine,'x1',sp.x.toFixed(1));
@@ -41243,26 +41561,51 @@ if(typeof ResizeObserver === 'function'){
 resizeObs = new ResizeObserver(()=>{
 cachedFitSvgRect = null;
 fitTooltipCtrl.invalidateRects();
-if(syncViewWidth()&& lastUpdateParams){
+const morphPop = findWidthMorphingPopover(plotStage);
+if(morphPop){
+bindPopoverWidthMorph(morphPop);
+morphPendingResize = true;
+return;
+}
+if(syncViewWidth()){
+if(cachedPrepared){
+renderProjectedFromPrepared(cachedPrepared,{skipMorph: true});
+} else if(lastUpdateParams){
 lastSig = '';
+lastDataPreSig = '';
 update({...lastUpdateParams,_skipMorph: true});
+}
 }
 });
 resizeObs.observe(plotStage);
 } else if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
 onWinResize =()=>{
-if(syncViewWidth()&& lastUpdateParams){
+const morphPop = findWidthMorphingPopover(plotStage);
+if(morphPop){
+bindPopoverWidthMorph(morphPop);
+morphPendingResize = true;
+return;
+}
+if(syncViewWidth()){
+if(cachedPrepared){
+renderProjectedFromPrepared(cachedPrepared,{skipMorph: true});
+} else if(lastUpdateParams){
 lastSig = '';
 update({...lastUpdateParams,_skipMorph: true});
+}
 }
 };
 window.addEventListener('resize',onWinResize);
 }
 function destroy(){
+clearMorphStretch();
 fitMorphCtrl.cancel();
 fitTooltipCtrl.destroy();
 resizeObs?.disconnect();
 resizeObs = null;
+cachedPrepared = null;
+scatterDotPool.length = 0;
+activeScatterDotCount = 0;
 if(onWinResize && typeof window !== 'undefined' && typeof window.removeEventListener === 'function'){
 window.removeEventListener('resize',onWinResize);
 onWinResize = null;
@@ -41393,7 +41736,13 @@ showAgentPrefix,
 displaySettings,
 };
 currentMetric = metric;
-syncViewWidth();
+const morphPop = findWidthMorphingPopover(plotStage);
+if(morphPop){
+bindPopoverWidthMorph(morphPop);
+} else{
+clearMorphStretch();
+}
+syncViewWidth({preferTargetMorphWidth: Boolean(morphPop)});
 patchStyleVar(rootEl,'--sstep-fit-accent','var(--ctx-cached)');
 const rawKeys =
 Array.isArray(modelGroupKeys)&& modelGroupKeys.length > 0
@@ -41405,7 +41754,41 @@ const targetKeys = isPooledAll
 : Array.from(new Set(rawKeys.map((k)=> String(k || '')).filter(Boolean)));
 const targetKeySet = new Set(targetKeys);
 const isMultiCompare = !isPooledAll && targetKeys.length >= 2;
+const locale = getEffectiveLocale();
+patchText(emptyHintEl,t('chart.fit.empty'));
+patchText(obsLegendTextEl,t('chart.fit.observed'));
+patchText(olsLegendTextEl,t('chart.fit.olsLinear'));
+const extColorSig = modelColorByGroup
+? Array.from(modelColorByGroup.entries())
+.map(([k,v])=> `${k}=${v}`)
+.join(',')
+: '';
+let preStepParts = `${steps.length}:`;
+for(let i = 0;i < steps.length;i += 1){
+const s = steps[i];
+if(!s || typeof s !== 'object')continue;
+const metricRaw =
+metric === 'tps'
+? s.tokPerSec ?? ''
+: metric === 'ttft'
+? s.ttftSec ?? ''
+: metric === 'cache'
+? s.cacheHitPct ?? ''
+: s.costUsd ?? '';
+preStepParts += `${s.stepIndex ?? i},${s.agentIndex ?? 0},${s.isFailedAttemptStep ? 1 : 0},${s.isCompactionStep ? 1 : 0},${s.modelKey || s.modelShort || s.modelLabel || ''},${metricRaw},${s.contextTokens || 0},${s.cacheHitPct ?? ''},${s.anomalySig || ''};`;
+}
+const dataPreSig = `${locale}|${metric}|${showAgentPrefix}|${displaySettings?.modelDisplayMode || ''}|${Boolean(displaySettings?.showUpstreamModel)}|${Boolean(displaySettings?.hideModelVendorPrefix)}|${Boolean(displaySettings?.hideModelReasoningTier)}|${Boolean(displaySettings?.hideModelDateSuffix)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
+if(dataPreSig === lastDataPreSig && cachedPrepared){
+if(lastRenderedViewW !== viewW){
+renderProjectedFromPrepared(cachedPrepared,{skipMorph: _skipMorph});
+}
+return{
+sampleCount: cachedPrepared.sampleCount,
+summaryBadge: cachedPrepared.summaryBadge,
+};
+}
 const matchedItems =[];
+const modelDispCache = new Map();
 let prevXVal = -Infinity;
 for(let idx = 0;idx < steps.length;idx++){
 const st = steps[idx];
@@ -41435,7 +41818,12 @@ valid = Number.isFinite(Number(st.costUsd))&& Number(st.costUsd)>= 0;
 rawVal = valid ? Number(st.costUsd): 0;
 }
 if(valid){
-const disp = resolveModelDisplayInfo(st,displaySettings,{fallback: '—'});
+const dispKey = `${st.modelKey || ''}|${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.baseModelUpstream || st.modelUpstream || st.upstreamModel || ''}|${st.responseModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+let disp = modelDispCache.get(dispKey);
+if(!disp){
+disp = resolveModelDisplayInfo(st,displaySettings,{fallback: '—'});
+modelDispCache.set(dispKey,disp);
+}
 matchedItems.push({
 st,
 gk,
@@ -41443,15 +41831,11 @@ xVal: globalX,
 rawVal,
 stepTag: formatStepAxisTag(st,showAgentPrefix),
 modelText: disp.baseText || disp.text,
-anomalySummary: formatStepAnomalyInlineSummary(st.anomaly),
+anomalySummary: st.anomaly ? formatStepAnomalyInlineSummary(st.anomaly): '',
 anomalySeverity: st.anomaly?.severity || '',
 });
 }
 }
-const locale = getEffectiveLocale();
-patchText(emptyHintEl,t('chart.fit.empty'));
-patchText(obsLegendTextEl,t('chart.fit.observed'));
-patchText(olsLegendTextEl,t('chart.fit.olsLinear'));
 if(fitCacheMetric !== metric){
 fitCache.clear();
 fitCacheMetric = metric;
@@ -41462,6 +41846,10 @@ if(isMultiCompare ? !targetKeySet.has(key): key !== null)fitCache.delete(key);
 if(matchedItems.length === 0){
 fitCache.clear();
 fitMorphCtrl.reset();
+cachedPrepared = null;
+lastDataPreSig = '';
+lastLegendDataSig = '';
+lastRenderedViewW = 0;
 lastFitMode = '';
 lastSingleFitKey = '';
 currentSamples =[];
@@ -41475,7 +41863,7 @@ nodes.curveEl.remove();
 }
 while(gridGroup.firstChild)gridGroup.removeChild(gridGroup.firstChild);
 while(axesGroup.firstChild)axesGroup.removeChild(axesGroup.firstChild);
-while(scatterGroup.firstChild)scatterGroup.removeChild(scatterGroup.firstChild);
+clearScatterCircles();
 patchAttr(singleLegendEl,'hidden',false);
 patchAttr(multiLegendEl,'hidden',true);
 patchAttr(emptyHintEl,'hidden',false);
@@ -41509,11 +41897,6 @@ rawYs,
 pubFit,
 });
 }
-patchAttr(singleLegendEl,'hidden',true);
-patchAttr(multiLegendEl,'hidden',false);
-patchAttr(ciBandPath,'d','');
-patchAttr(fitPath,'d','');
-patchAttr(olsLine,'hidden',true);
 const allXs = matchedItems.map((d)=> d.xVal);
 let dataMin = Infinity;
 let dataMax = -Infinity;
@@ -41535,39 +41918,18 @@ tickCount: 4,
 const yRange = Math.max(1e-9,yScale.max - yScale.min);
 const mapY =(v)=>
 BOTTOM_Y -((clampValue(v,yScale.min,yScale.max)- yScale.min)/ yRange)* SPAN_Y;
-const{plotLeft,plotRight,plotSpanX} = resolveFitBounds(viewW);
 const xMin = allXs[0];
 const xMax = allXs[allXs.length - 1];
 const isSingle = matchedItems.length === 1 || xMax - xMin <= 1e-9;
-const mapX =(xv)=>
-isSingle
-?(plotLeft + plotRight)/ 2
-: plotLeft +((xv - xMin)/(xMax - xMin))* plotSpanX;
-const combinedSamples =[];
+let totalSampleCount = 0;
 for(const s of seriesList){
-const sSamples = s.items.map((item,i)=>{
-const x = mapX(item.xVal);
+const baseSamples = s.items.map((item,i)=>{
 const rawY = mapY(item.rawVal);
 const fitVal = s.pubFit.sampleFits[i];
 const fitY = mapY(fitVal);
-const peerParts =[];
-for(const other of seriesList){
-if(other.key === s.key)continue;
-const interp = interpolateSeriesGridFit(other.pubFit.grid,item.xVal);
-if(interp !== null){
-peerParts.push(`${other.label} ${formatChartMetricCompact(metric,interp)}`);
-} else{
-peerParts.push(
-t('chart.fit.peerMean',{
-label: other.label,
-val: formatChartMetricCompact(metric,other.pubFit.mean),
-})
-);
-}
-}
 return{
 ...item,
-x,
+x: 0,
 rawY,
 fitVal,
 fitY,
@@ -41575,24 +41937,23 @@ ciLow: s.pubFit.sampleCiLow[i],
 ciHigh: s.pubFit.sampleCiHigh[i],
 ciHalf: s.pubFit.sampleCiHalf[i],
 seriesColor: s.colorVar,
-compareHint:
-peerParts.length > 0
-? t('chart.fit.peerCompare',{peers: peerParts.join(' · ')})
-: '',
+compareHint: '',
+_compareHintReady: false,
+_peerSeriesList: seriesList,
+_seriesKey: s.key,
+_metric: metric,
 };
 });
-s.samples = sSamples;
-combinedSamples.push(...sSamples);
+s.baseSamples = baseSamples;
+totalSampleCount += baseSamples.length;
 }
-combinedSamples.sort((a,b)=> a.x - b.x || a.xVal - b.xVal);
-currentSamples = combinedSamples;
-const sig =
-`multi|${locale}|${viewW}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+const dataSig =
+`multi|${locale}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
 seriesList
 .map(
 (s)=>
 `${s.key}:${s.colorVar}:` +
-s.samples
+s.baseSamples
 .map(
 (p)=>
 `${p.xVal}:${p.rawVal.toFixed(3)}:${p.fitVal.toFixed(3)}:${p.st?.anomalySig || ''}`
@@ -41600,6 +41961,181 @@ s.samples
 .join(',')
 )
 .join('||');
+const fitStatsTitle = seriesList
+.map((s)=>{
+const rSign = s.pubFit.r >= 0 ? '+' : '';
+return `${s.label}: n=${s.baseSamples.length}, r=${rSign}${s.pubFit.r.toFixed(2)}, R²=${s.pubFit.r2.toFixed(2)}`;
+})
+.join(' | ');
+const fitStatsText =
+seriesList.length <= 2
+? seriesList.map((s)=> `R²=${s.pubFit.r2.toFixed(2)}`).join(' · ')
+: t('chart.fit.curvesCount',{count: seriesList.length});
+const summaryBadge = t('chart.fit.multiBadge',{
+steps: totalSampleCount,
+models: seriesList.length,
+});
+cachedPrepared ={
+isMultiCompare: true,
+locale,
+metric,
+showAgentPrefix,
+minBound,
+maxBound,
+yScale,
+yRange,
+allXs,
+xMin,
+xMax,
+isSingle,
+seriesList,
+dataSig,
+fitStatsText,
+fitStatsTitle,
+sampleCount: totalSampleCount,
+summaryBadge,
+};
+lastDataPreSig = dataPreSig;
+renderProjectedFromPrepared(cachedPrepared,{skipMorph: _skipMorph});
+return{sampleCount: totalSampleCount,summaryBadge};
+}
+
+const nextSingleFitKey = isPooledAll ? '__all__' : targetKeys[0]|| '__all__';
+const filtered = matchedItems;
+const xs = filtered.map((d)=> d.xVal);
+const rawYs = filtered.map((d)=> d.rawVal);
+const pubFit = reusePublicationFit(null,xs,rawYs,maxBound,false);
+let dataMin = Infinity;
+let dataMax = -Infinity;
+for(let i = 0;i < filtered.length;i++){
+if(rawYs[i]< dataMin)dataMin = rawYs[i];
+if(rawYs[i]> dataMax)dataMax = rawYs[i];
+}
+for(const g of pubFit.grid){
+if(g.ciLow < dataMin)dataMin = g.ciLow;
+if(g.ciHigh > dataMax)dataMax = g.ciHigh;
+}
+const yScale = computeNiceYScale(dataMin,dataMax,{
+minBound,
+maxBound,
+tickCount: 4,
+});
+const yRange = Math.max(1e-9,yScale.max - yScale.min);
+const mapY =(v)=>
+BOTTOM_Y -((clampValue(v,yScale.min,yScale.max)- yScale.min)/ yRange)* SPAN_Y;
+const xMin = xs[0];
+const xMax = xs[xs.length - 1];
+const isSingle = filtered.length === 1 || xMax - xMin <= 1e-9;
+const baseSamples = filtered.map((item,i)=>{
+const rawY = mapY(item.rawVal);
+const fitVal = pubFit.sampleFits[i];
+const fitY = mapY(fitVal);
+return{
+...item,
+x: 0,
+rawY,
+fitVal,
+fitY,
+ciLow: pubFit.sampleCiLow[i],
+ciHigh: pubFit.sampleCiHigh[i],
+ciHalf: pubFit.sampleCiHalf[i],
+seriesColor: 'var(--accent-primary)',
+compareHint: '',
+};
+});
+const dataSig =
+`single|${locale}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+baseSamples
+.map(
+(s)=> `${s.xVal}:${s.rawVal.toFixed(4)}:${s.fitVal.toFixed(4)}:${s.st?.anomalySig || ''}`
+)
+.join('|');
+const summaryBadge = t('chart.fit.singleBadge',{
+steps: baseSamples.length,
+mean: formatChartMetricCompact(metric,pubFit.mean),
+});
+let fitStatsText = `n = ${baseSamples.length}`;
+let fitStatsTitle = '';
+if(baseSamples.length >= 2){
+const rSign = pubFit.r >= 0 ? '+' : '';
+const slopeSign = pubFit.slope >= 0 ? '+' : '';
+fitStatsText = `r = ${rSign}${pubFit.r.toFixed(2)} · R² = ${pubFit.r2.toFixed(2)}`;
+fitStatsTitle = t('chart.fit.olsTitle',{
+slope: `${slopeSign}${pubFit.slope.toFixed(3)}`,
+intercept: pubFit.intercept.toFixed(2),
+sd: pubFit.sd.toFixed(2),
+});
+}
+cachedPrepared ={
+isMultiCompare: false,
+locale,
+metric,
+showAgentPrefix,
+minBound,
+maxBound,
+yScale,
+yRange,
+allXs: xs,
+xMin,
+xMax,
+isSingle,
+nextSingleFitKey,
+pubFit,
+baseSamples,
+fitMethodLabel: pubFit.method === 'LOESS' ? t('chart.fit.loess'): t('chart.fit.olsReg'),
+hideOlsLegend: filtered.length < 6,
+dataSig,
+fitStatsText,
+fitStatsTitle,
+sampleCount: baseSamples.length,
+summaryBadge,
+};
+lastDataPreSig = dataPreSig;
+renderProjectedFromPrepared(cachedPrepared,{skipMorph: _skipMorph});
+return{sampleCount: baseSamples.length,summaryBadge};
+}
+function renderProjectedFromPrepared(prepared,{skipMorph = false} ={}){
+const{
+isMultiCompare,
+metric,
+showAgentPrefix,
+minBound,
+maxBound,
+yScale,
+yRange,
+allXs,
+xMin,
+xMax,
+isSingle,
+dataSig,
+fitStatsText,
+fitStatsTitle,
+} = prepared;
+const mapY =(v)=>
+BOTTOM_Y -((clampValue(v,yScale.min,yScale.max)- yScale.min)/ yRange)* SPAN_Y;
+const{plotLeft,plotRight,plotSpanX} = resolveFitBounds(viewW);
+const xSpan = xMax - xMin;
+const mapX =(xv)=>
+isSingle ?(plotLeft + plotRight)/ 2 : plotLeft +((xv - xMin)/ xSpan)* plotSpanX;
+if(isMultiCompare){
+const{seriesList} = prepared;
+patchAttr(singleLegendEl,'hidden',true);
+patchAttr(multiLegendEl,'hidden',false);
+patchAttr(ciBandPath,'d','');
+patchAttr(fitPath,'d','');
+patchAttr(olsLine,'hidden',true);
+const combinedSamples =[];
+for(const s of seriesList){
+const sSamples = s.baseSamples;
+for(let i = 0;i < sSamples.length;i += 1){
+const sp = sSamples[i];
+sp.x = mapX(sp.xVal);
+combinedSamples.push(sp);
+}
+}
+combinedSamples.sort((a,b)=> a.x - b.x || a.xVal - b.xVal);
+currentSamples = combinedSamples;
+const sig = `${viewW}|${dataSig}`;
 if(sig !== lastSig){
 lastSig = sig;
 renderFitAxesAndGrid({
@@ -41613,20 +42149,16 @@ plotRight,
 metric,
 showAgentPrefix,
 });
-while(scatterGroup.firstChild)scatterGroup.removeChild(scatterGroup.firstChild);
 const dotRadius =
 combinedSamples.length > 80 ? '1.8' : combinedSamples.length > 36 ? '2.1' : '2.4';
 const dedupOverdraw = combinedSamples.length > 200;
-const scatterTarget =
-typeof document.createDocumentFragment === 'function'
-? document.createDocumentFragment()
-: scatterGroup;
+const scatterSpecs =[];
 const anomalyOverlayDots =[];
 const activeFitKeys = new Set();
 const fitMorphItems =[];
 for(const s of seriesList){
 const binCounts = dedupOverdraw ? new Map(): null;
-for(const sp of s.samples){
+for(const sp of s.baseSamples){
 if(sp.anomalySummary){
 anomalyOverlayDots.push(sp);
 continue;
@@ -41637,13 +42169,12 @@ const prevCnt = binCounts.get(binKey)|| 0;
 if(prevCnt >= 6)continue;
 binCounts.set(binKey,prevCnt + 1);
 }
-const dot = document.createElementNS(SVG_NS,'circle');
-dot.setAttribute('cx',sp.x.toFixed(1));
-dot.setAttribute('cy',sp.rawY.toFixed(1));
-dot.setAttribute('r',dotRadius);
-dot.setAttribute('class','sstep-scatter-dot is-multi');
-patchStyleVar(dot,'--sstep-fit-accent',s.colorVar);
-scatterTarget.appendChild(dot);
+scatterSpecs.push({
+cx: sp.x.toFixed(1),
+cy: sp.rawY.toFixed(1),
+className: 'sstep-scatter-dot is-multi',
+colorVar: s.colorVar,
+});
 }
 activeFitKeys.add(s.key);
 let nodes = multiFitNodesByKey.get(s.key);
@@ -41658,8 +42189,8 @@ multiFitNodesByKey.set(s.key,nodes);
 }
 patchStyleVar(nodes.bandEl,'--sstep-fit-accent',s.colorVar);
 patchStyleVar(nodes.curveEl,'--sstep-fit-accent',s.colorVar);
-if(s.samples.length === 1){
-const sp = s.samples[0];
+if(s.baseSamples.length === 1){
+const sp = s.baseSamples[0];
 const segHalf = Math.min(12,plotSpanX * 0.04);
 const x1 = Math.max(plotLeft,sp.x - segHalf);
 const x2 = Math.min(plotRight,sp.x + segHalf);
@@ -41689,7 +42220,7 @@ lowY: mapY(g.ciLow),
 highY: mapY(g.ciHigh),
 }));
 let bandD = '';
-if(s.samples.length >= 3){
+if(s.baseSamples.length >= 3){
 bandD = `M ${gridPts[0].x.toFixed(1)} ${gridPts[0].highY.toFixed(1)}`;
 for(let i = 1;i < gridPts.length;i++){
 bandD += ` L ${gridPts[i].x.toFixed(1)} ${gridPts[i].highY.toFixed(1)}`;
@@ -41739,7 +42270,7 @@ lastFitMode = 'multi';
 lastSingleFitKey = '';
 fitMorphCtrl.morphFits({
 items: fitMorphItems,
-skipMorph: _skipMorph,
+skipMorph,
 allowBaselineEntry: true,
 bottomY: BOTTOM_Y,
 });
@@ -41747,19 +42278,16 @@ anomalyOverlayDots.sort((a,b)=>
 a.anomalySeverity === 'danger' ? 1 : b.anomalySeverity === 'danger' ? -1 : 0
 );
 for(const sp of anomalyOverlayDots){
-const aDot = document.createElementNS(SVG_NS,'circle');
-aDot.setAttribute('cx',sp.x.toFixed(1));
-aDot.setAttribute('cy',sp.rawY.toFixed(1));
-aDot.setAttribute('r',dotRadius);
-aDot.setAttribute(
-'class',
-`sstep-scatter-dot is-anomaly${sp.anomalySeverity === 'danger' ? ' is-danger' : ''}`
-);
-scatterTarget.appendChild(aDot);
+scatterSpecs.push({
+cx: sp.x.toFixed(1),
+cy: sp.rawY.toFixed(1),
+className: `sstep-scatter-dot is-anomaly${sp.anomalySeverity === 'danger' ? ' is-danger' : ''}`,
+colorVar: '',
+});
 }
-if(scatterTarget !== scatterGroup){
-scatterGroup.appendChild(scatterTarget);
-}
+syncScatterCircles(scatterSpecs,dotRadius);
+if(dataSig !== lastLegendDataSig){
+lastLegendDataSig = dataSig;
 while(multiLegendEl.firstChild)multiLegendEl.removeChild(multiLegendEl.firstChild);
 for(const s of seriesList){
 const swatch = h('span',{className: 'sstep-legend-line'});
@@ -41774,34 +42302,18 @@ text: `${s.label} (${formatChartMetricCompact(metric,s.pubFit.mean)})`,
 );
 }
 }
-const r2SummaryTitle = seriesList
-.map((s)=>{
-const rSign = s.pubFit.r >= 0 ? '+' : '';
-return `${s.label}: n=${s.samples.length}, r=${rSign}${s.pubFit.r.toFixed(2)}, R²=${s.pubFit.r2.toFixed(2)}`;
-})
-.join(' | ');
-patchText(
-fitStatsEl,
-seriesList.length <= 2
-? seriesList.map((s)=> `R²=${s.pubFit.r2.toFixed(2)}`).join(' · ')
-: t('chart.fit.curvesCount',{count: seriesList.length})
-);
-patchAttr(fitStatsEl,'title',r2SummaryTitle);
+}
+patchText(fitStatsEl,fitStatsText);
+patchAttr(fitStatsEl,'title',fitStatsTitle);
 if(hoveredIdx >= currentSamples.length){
 clearHover();
 } else if(hoveredIdx >= 0){
 showHoverAt(hoveredIdx,lastFitPointer,{forceRefresh: true});
 }
-return{
-sampleCount: combinedSamples.length,
-summaryBadge: t('chart.fit.multiBadge',{
-steps: combinedSamples.length,
-models: seriesList.length,
-}),
-};
+lastRenderedViewW = viewW;
+return;
 }
-
-const nextSingleFitKey = isPooledAll ? '__all__' : targetKeys[0]|| '__all__';
+const{nextSingleFitKey,pubFit,baseSamples,fitMethodLabel,hideOlsLegend} = prepared;
 if(lastFitMode === 'multi'){
 const seedGrid =
 fitMorphCtrl.getGrid(`multi:${nextSingleFitKey}`)|| fitMorphCtrl.getFirstGrid();
@@ -41817,74 +42329,21 @@ nodes.curveEl.remove();
 }
 patchAttr(singleLegendEl,'hidden',false);
 patchAttr(multiLegendEl,'hidden',true);
-const filtered = matchedItems;
-const xs = filtered.map((d)=> d.xVal);
-const rawYs = filtered.map((d)=> d.rawVal);
-const pubFit = reusePublicationFit(null,xs,rawYs,maxBound,false);
-patchText(
-fitMethodLabelEl,
-pubFit.method === 'LOESS' ? t('chart.fit.loess'): t('chart.fit.olsReg')
-);
-patchAttr(olsLegendWrapEl,'hidden',filtered.length < 6);
-let dataMin = Infinity;
-let dataMax = -Infinity;
-for(let i = 0;i < filtered.length;i++){
-if(rawYs[i]< dataMin)dataMin = rawYs[i];
-if(rawYs[i]> dataMax)dataMax = rawYs[i];
+patchText(fitMethodLabelEl,fitMethodLabel);
+patchAttr(olsLegendWrapEl,'hidden',hideOlsLegend);
+for(let i = 0;i < baseSamples.length;i += 1){
+baseSamples[i].x = mapX(baseSamples[i].xVal);
 }
-for(const g of pubFit.grid){
-if(g.ciLow < dataMin)dataMin = g.ciLow;
-if(g.ciHigh > dataMax)dataMax = g.ciHigh;
-}
-const yScale = computeNiceYScale(dataMin,dataMax,{
-minBound,
-maxBound,
-tickCount: 4,
-});
-const yRange = Math.max(1e-9,yScale.max - yScale.min);
-const mapY =(v)=>
-BOTTOM_Y -((clampValue(v,yScale.min,yScale.max)- yScale.min)/ yRange)* SPAN_Y;
-const{plotLeft,plotRight,plotSpanX} = resolveFitBounds(viewW);
-const xMin = xs[0];
-const xMax = xs[xs.length - 1];
-const isSingle = filtered.length === 1 || xMax - xMin <= 1e-9;
-const mapX =(xv)=>
-isSingle
-?(plotLeft + plotRight)/ 2
-: plotLeft +((xv - xMin)/(xMax - xMin))* plotSpanX;
-const samples = filtered.map((item,i)=>{
-const x = mapX(item.xVal);
-const rawY = mapY(item.rawVal);
-const fitVal = pubFit.sampleFits[i];
-const fitY = mapY(fitVal);
-return{
-...item,
-x,
-rawY,
-fitVal,
-fitY,
-ciLow: pubFit.sampleCiLow[i],
-ciHigh: pubFit.sampleCiHigh[i],
-ciHalf: pubFit.sampleCiHalf[i],
-seriesColor: 'var(--accent-primary)',
-compareHint: '',
-};
-});
+const samples = baseSamples;
 currentSamples = samples;
-const sig =
-`single|${locale}|${viewW}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
-samples
-.map(
-(s)=> `${s.xVal}:${s.rawVal.toFixed(4)}:${s.fitVal.toFixed(4)}:${s.st?.anomalySig || ''}`
-)
-.join('|');
+const sig = `${viewW}|${dataSig}`;
 if(sig !== lastSig){
 lastSig = sig;
 renderFitAxesAndGrid({
 yScale,
 mapY,
 mapX,
-xs,
+xs: allXs,
 isSingle,
 plotLeft,
 plotRight,
@@ -41892,13 +42351,9 @@ metric,
 showAgentPrefix,
 });
 
-while(scatterGroup.firstChild)scatterGroup.removeChild(scatterGroup.firstChild);
 const dotRadius = samples.length > 80 ? '1.8' : samples.length > 36 ? '2.1' : '2.4';
 const binCounts = samples.length > 200 ? new Map(): null;
-const scatterTarget =
-typeof document.createDocumentFragment === 'function'
-? document.createDocumentFragment()
-: scatterGroup;
+const scatterSpecs =[];
 const singleAnomalyDots =[];
 for(const s of samples){
 if(s.anomalySummary){
@@ -41911,30 +42366,25 @@ const prevCnt = binCounts.get(binKey)|| 0;
 if(prevCnt >= 6)continue;
 binCounts.set(binKey,prevCnt + 1);
 }
-const dot = document.createElementNS(SVG_NS,'circle');
-dot.setAttribute('cx',s.x.toFixed(1));
-dot.setAttribute('cy',s.rawY.toFixed(1));
-dot.setAttribute('r',dotRadius);
-dot.setAttribute('class','sstep-scatter-dot');
-scatterTarget.appendChild(dot);
+scatterSpecs.push({
+cx: s.x.toFixed(1),
+cy: s.rawY.toFixed(1),
+className: 'sstep-scatter-dot',
+colorVar: '',
+});
 }
 singleAnomalyDots.sort((a,b)=>
 a.anomalySeverity === 'danger' ? 1 : b.anomalySeverity === 'danger' ? -1 : 0
 );
 for(const s of singleAnomalyDots){
-const aDot = document.createElementNS(SVG_NS,'circle');
-aDot.setAttribute('cx',s.x.toFixed(1));
-aDot.setAttribute('cy',s.rawY.toFixed(1));
-aDot.setAttribute('r',dotRadius);
-aDot.setAttribute(
-'class',
-`sstep-scatter-dot is-anomaly${s.anomalySeverity === 'danger' ? ' is-danger' : ''}`
-);
-scatterTarget.appendChild(aDot);
+scatterSpecs.push({
+cx: s.x.toFixed(1),
+cy: s.rawY.toFixed(1),
+className: `sstep-scatter-dot is-anomaly${s.anomalySeverity === 'danger' ? ' is-danger' : ''}`,
+colorVar: '',
+});
 }
-if(scatterTarget !== scatterGroup){
-scatterGroup.appendChild(scatterTarget);
-}
+syncScatterCircles(scatterSpecs,dotRadius);
 
 if(isSingle){
 const yVal = samples[0].fitY;
@@ -41961,7 +42411,7 @@ finalCurveD: flatCurveD,
 finalBandD: '',
 },
 ],
-skipMorph: _skipMorph,
+skipMorph,
 });
 } else{
 const gridPts = pubFit.grid.map((g)=>({
@@ -42010,37 +42460,18 @@ finalCurveD: curveD,
 finalBandD: bandD,
 },
 ],
-skipMorph: _skipMorph,
+skipMorph,
 });
 }
 }
-const summaryBadge = t('chart.fit.singleBadge',{
-steps: samples.length,
-mean: formatChartMetricCompact(metric,pubFit.mean),
-});
-if(samples.length >= 2){
-const rSign = pubFit.r >= 0 ? '+' : '';
-const slopeSign = pubFit.slope >= 0 ? '+' : '';
-patchText(fitStatsEl,`r = ${rSign}${pubFit.r.toFixed(2)} · R² = ${pubFit.r2.toFixed(2)}`);
-patchAttr(
-fitStatsEl,
-'title',
-t('chart.fit.olsTitle',{
-slope: `${slopeSign}${pubFit.slope.toFixed(3)}`,
-intercept: pubFit.intercept.toFixed(2),
-sd: pubFit.sd.toFixed(2),
-})
-);
-} else{
-patchText(fitStatsEl,`n = ${samples.length}`);
-patchAttr(fitStatsEl,'title','');
-}
+patchText(fitStatsEl,fitStatsText);
+patchAttr(fitStatsEl,'title',fitStatsTitle);
 if(hoveredIdx >= samples.length){
 clearHover();
 } else if(hoveredIdx >= 0){
 showHoverAt(hoveredIdx,lastFitPointer,{forceRefresh: true});
 }
-return{sampleCount: samples.length,summaryBadge};
+lastRenderedViewW = viewW;
 }
 return{el: rootEl,update,destroy};
 }
@@ -55793,7 +56224,7 @@ stepsTbody.addEventListener('mouseleave',onTbodyLeave);
 let paneResizeObs = null;
 if(typeof ResizeObserver === 'function'){
 paneResizeObs = new ResizeObserver(()=>{
-if(!activeDataset?.isVirtualized)return;
+if(!activeDataset?.isVirtualized || findWidthMorphingPopover(stepsTablePane))return;
 refreshViewport();
 });
 paneResizeObs.observe(stepsTablePane);
@@ -81501,6 +81932,7 @@ rootEl.addEventListener('scroll',onViewportScroll,{passive: true});
 let resizeObs = null;
 if(typeof ResizeObserver === 'function'){
 resizeObs = new ResizeObserver(()=>{
+if(findWidthMorphingPopover(rootEl))return;
 scheduleScrollSync({fromScroll: false});
 });
 resizeObs.observe(rootEl);
@@ -81795,7 +82227,7 @@ cachedChronoMerged = isMergedMultiAgents;
 cachedChronoOut = toChronologicalSteps(steps,isMergedMultiAgents);
 return cachedChronoOut;
 }
-function render({steps,isMergedMultiAgents,models,activeModelSource,availableModelKeys,hasMultipleModels,modelSelectOptions,modelColorByGroup,showAgentPrefix,displaySettings,locale}){
+function render({steps,isMergedMultiAgents,models,activeModelSource,availableModelKeys,hasMultipleModels,modelSelectOptions,modelColorByGroup,showAgentPrefix,displaySettings,locale,skipChartMorph = false}){
 const chronoSteps = getMemoizedChronoSteps(steps,isMergedMultiAgents);
 const stepTtftFallbackMap = new Map();
 const needTtftFallback = models.some((m)=> m && m.avgTtftSec == null);
@@ -81850,6 +82282,7 @@ modelColorByGroup,
 metric: selectedLineMetric,
 showAgentPrefix,
 displaySettings,
+_skipMorph: Boolean(skipChartMorph),
 });
 patchText(lineSummaryBadge,lineRes.summaryBadge);
 const effectiveFitModelKeys =
@@ -81879,6 +82312,7 @@ modelColorByGroup,
 metric: selectedFitMetric,
 showAgentPrefix,
 displaySettings,
+_skipMorph: Boolean(skipChartMorph),
 });
 patchText(fitSummaryBadge,fitRes.summaryBadge);
 
@@ -82308,8 +82742,10 @@ onChange();
 };
 },
 });
+if(!findWidthMorphingPopover(modelsScroll.el)){
 modelsScroll.refresh();
 onLayoutChange?.();
+}
 }
 function syncConversation(cascadeId){
 if(cascadeId === fitLockedCascadeId)return false;
@@ -82709,7 +83145,7 @@ options:[
 });
 }
 }
-function renderStepsData(slice,{allowNewRowFade = false} ={}){
+function renderStepsData(slice,{allowNewRowFade = false,skipChartMorph = false} ={}){
 if(!slice)return;
 const uiSt = uiStore.getState();
 const locale = getEffectiveLocale();
@@ -82925,7 +83361,6 @@ if(stepQuickChip && stepQuickChip !== 'anomaly'){
 stepQuickChip = '';
 }
 }
-const chipCounts = computeStepQuickChipCounts(modelFilteredSteps,displaySettings);
 const effectiveQuickChip = onlyAnomalies
 ? 'anomaly'
 : filterToolbarEnabled
@@ -82936,6 +83371,7 @@ patchAttr(stepsFilterToolbarEl,'hidden',!showFilterToolbar);
 stepsExportMenu.refs.setHidden(showModels || steps.length === 0);
 syncHeaderRightVisibility();
 if(showFilterToolbar){
+const chipCounts = computeStepQuickChipCounts(modelFilteredSteps,displaySettings);
 const activeFilterOpts =[];
 for(const def of QUICK_CHIP_DEFS){
 const cnt = chipCounts[def.key]|| 0;
@@ -82965,7 +83401,17 @@ const activeQuery = filterToolbarEnabled ? stepSearchQuery : '';
 const activeAnomalyKind = onlyAnomalies ? anomalyKindFilter : '';
 let tableSteps =[];
 let turnGroups = null;
-if(isTurnsMode){
+if(showModels){
+tableSteps =
+activeQuery || effectiveQuickChip || activeAnomalyKind
+? filterStepsBySearchAndChip(modelFilteredSteps,{
+query: activeQuery,
+quickChip: effectiveQuickChip,
+anomalyKindFilter: activeAnomalyKind,
+displaySettings,
+})
+: modelFilteredSteps;
+} else if(isTurnsMode){
 const turnReverseOrder = !((sortKey === 'step' || sortKey === 'time')&& sortDir === 'asc');
 const turnsSig = `${sortSig}|${locale}|${activeQuery}|${effectiveQuickChip}|${activeAnomalyKind}|${useRootTurn ? 1 : 0}|${turnReverseOrder ? 1 : 0}|${displaySettings.hideModelVendorPrefix ? 1 : 0}|${displaySettings.hideModelReasoningTier ? 1 : 0}|${displaySettings.hideModelDateSuffix ? 1 : 0}`;
 const sameTurnsInput =
@@ -83109,7 +83555,7 @@ summaryPanel.releasePin();
 onLayoutChange?.();
 return;
 }
-summaryPanel.render({steps,isMergedMultiAgents,models,activeModelSource,availableModelKeys,hasMultipleModels,modelSelectOptions,modelColorByGroup,showAgentPrefix,displaySettings,locale});
+summaryPanel.render({steps,isMergedMultiAgents,models,activeModelSource,availableModelKeys,hasMultipleModels,modelSelectOptions,modelColorByGroup,showAgentPrefix,displaySettings,locale,skipChartMorph});
 }
 const unsubUi = uiStore.subscribe(
 (st)=> normalizeStepsSubTab(st.stepsSubTab),
@@ -83141,7 +83587,12 @@ patchAttr(turnsScroll.el,'hidden',tab !== 'turns');
 patchAttr(modelsScroll.el,'hidden',!isModelsTab);
 turnsList.setActive(tab === 'turns');
 if(getVisibleMonitorView()=== 'steps' && latestSlice){
-renderStepsData(latestSlice);
+if(isModelsTab){
+onLayoutChange?.({sync: true});
+}
+renderStepsData(latestSlice,{
+skipChartMorph: Boolean(isModelsTab && findWidthMorphingPopover(modelsScroll.el)),
+});
 } else if(tab === 'turns'){
 turnsList.refreshViewport();
 turnsScroll.refresh();
@@ -86038,7 +86489,7 @@ let lastStepsAutoWidth = 0;
 let lastStepsAutoWidthSig = '';
 let popoverWidthMorphTimer = 0;
 let popoverWidthMorphCleanup = null;
-function clearPopoverWidthMorph(){
+function clearPopoverWidthMorph({notifySettled = false} ={}){
 if(popoverWidthMorphTimer){
 clearTimeout(popoverWidthMorphTimer);
 popoverWidthMorphTimer = 0;
@@ -86047,9 +86498,18 @@ if(popoverWidthMorphCleanup){
 popoverWidthMorphCleanup();
 popoverWidthMorphCleanup = null;
 }
+const wasMorphing = Boolean(popoverEl.classList?.contains?.('is-width-morphing'));
 patchClasses(popoverEl,{'is-width-morphing': false});
+patchAttr(popoverEl,'data-target-popover-w',null);
+if(notifySettled && wasMorphing && typeof popoverEl.dispatchEvent === 'function'){
+const evt =
+typeof CustomEvent === 'function'
+? new CustomEvent(POPOVER_WIDTH_SETTLED_EVENT)
+:{type: POPOVER_WIDTH_SETTLED_EVENT};
+popoverEl.dispatchEvent(evt);
 }
-function startPopoverWidthMorph(){
+}
+function startPopoverWidthMorph(targetWidth = 0){
 if(popoverWidthMorphTimer){
 clearTimeout(popoverWidthMorphTimer);
 popoverWidthMorphTimer = 0;
@@ -86058,9 +86518,14 @@ if(popoverWidthMorphCleanup){
 popoverWidthMorphCleanup();
 popoverWidthMorphCleanup = null;
 }
+patchAttr(
+popoverEl,
+'data-target-popover-w',
+targetWidth > 0 ? String(Math.round(targetWidth)): null
+);
 patchClasses(popoverEl,{'is-width-morphing': true});
 const finishMorph =()=>{
-clearPopoverWidthMorph();
+clearPopoverWidthMorph({notifySettled: true});
 if(!isDisposed()&& panels.popoverOpen){
 refreshActiveViewScrollbars();
 }
@@ -86734,9 +87199,9 @@ prevPopWidthStyle !== nextPopWidthStyle &&
 !popoverEl.classList?.contains?.('is-instant')
 );
 if(isInitialPopoverOpen){
-clearPopoverWidthMorph();
+clearPopoverWidthMorph({notifySettled: true});
 } else if(shouldAnimateWidth){
-startPopoverWidthMorph();
+startPopoverWidthMorph(panelW);
 }
 popoverEl.style.setProperty?.('--wm-popover-w',nextPopWidthStyle);
 popoverEl.style.width = nextPopWidthStyle;
@@ -86770,7 +87235,7 @@ if(prevPopWidthStyle && prevPopWidthStyle !== nextPopWidthStyle){
 refreshActiveViewScrollbars();
 }
 } else{
-clearPopoverWidthMorph();
+clearPopoverWidthMorph({notifySettled: true});
 }
 if(panels.tooltipOpen && !panels.popoverOpen && !panels.multiOpen){
 if(panels.isHoverMorphing?.()){
@@ -88099,9 +88564,13 @@ Promise.resolve().then(run);
 function ensureAppMounted(){
 if(!appInstance){
 appInstance = App({
-onLayoutChange:()=>{
+onLayoutChange:(meta)=>{
 if(!isDisposed()&& popoverOpen){
+if(meta?.sync){
+positionFloatingElements();
+} else{
 schedulePopoverLayoutSync();
+}
 }
 },
 });
@@ -88125,11 +88594,16 @@ refs?.overviewView?.refs?.viewScrollbar?.refresh();
 } else if(activeView === 'consumption'){
 refs?.consumptionView?.refs?.viewScrollbar?.refresh();
 } else if(activeView === 'steps'){
-refs?.stepsView?.refs?.refreshStepTableViewport?.();
-refs?.stepsView?.refs?.turnsList?.refreshViewport?.();
-refs?.stepsView?.refs?.stepsScroll?.refresh();
-refs?.stepsView?.refs?.turnsScroll?.refresh?.();
+const subTab = uiStore.getState().stepsSubTab;
+if(subTab === 'models'){
 refs?.stepsView?.refs?.modelsScroll?.refresh();
+} else if(subTab === 'turns'){
+refs?.stepsView?.refs?.turnsList?.refreshViewport?.();
+refs?.stepsView?.refs?.turnsScroll?.refresh?.();
+} else{
+refs?.stepsView?.refs?.refreshStepTableViewport?.();
+refs?.stepsView?.refs?.stepsScroll?.refresh();
+}
 } else if(activeView === 'settings'){
 refs?.settingsView?.refs?.viewScrollbar?.refresh();
 }
@@ -88144,6 +88618,7 @@ let frameId = 0;
 frameId = requestAnimationFrame(()=>{
 layoutFrames.delete(frameId);
 if(isDisposed()||(refreshScrollbars && !popoverOpen))return;
+if(refreshScrollbars && popoverEl.classList?.contains?.('is-width-morphing'))return;
 positionFloatingElements();
 if(multiOpen)multiScrollbar.refresh();
 if(refreshScrollbars)refreshActiveViewScrollbars();
@@ -88367,7 +88842,16 @@ if(popoverOpen){
 positionFloatingElements({isInitialPopoverOpen: true});
 queueLayoutSync(true);
 } else{
+const wasMorphing = Boolean(popoverEl.classList?.contains?.('is-width-morphing'));
 patchClasses(popoverEl,{'is-width-morphing': false});
+patchAttr(popoverEl,'data-target-popover-w',null);
+if(wasMorphing && typeof popoverEl.dispatchEvent === 'function'){
+const evt =
+typeof CustomEvent === 'function'
+? new CustomEvent(POPOVER_WIDTH_SETTLED_EVENT)
+:{type: POPOVER_WIDTH_SETTLED_EVENT};
+popoverEl.dispatchEvent(evt);
+}
 }
 }
 function renderMultiRunningPanel(
@@ -89906,6 +90390,8 @@ schedulePopoverLayoutSync();
 }
 );
 scope.add(unsubStore);
+let prevUiAgentScope = uiStore.getState().selectedAgentScope;
+let prevUiCtxAgentId = uiStore.getState().ctxInspectorAgentId;
 const unsubUiScope = uiStore.subscribe(
 (st)=>({
 selectedAgentScope: st.selectedAgentScope,
@@ -89915,12 +90401,21 @@ stepsSubTab: st.stepsSubTab,
 settingsSubTab: st.settingsSubTab,
 settingsStructureTab: st.settingsStructureTab,
 }),
-()=>{
+(nextUiSlice)=>{
+const capsuleScopeChanged =
+nextUiSlice.selectedAgentScope !== prevUiAgentScope ||
+nextUiSlice.ctxInspectorAgentId !== prevUiCtxAgentId;
+prevUiAgentScope = nextUiSlice.selectedAgentScope;
+prevUiCtxAgentId = nextUiSlice.ctxInspectorAgentId;
+if(capsuleScopeChanged){
 renderCapsuleTelemetry();
+}
 if(panels.popoverOpen){
-positionFloatingElements();
 schedulePopoverLayoutSync();
-if(typeof requestAnimationFrame === 'function'){
+if(
+typeof requestAnimationFrame === 'function' &&
+!popoverEl.classList?.contains?.('is-width-morphing')
+){
 panels.queueLayoutSync(true);
 }
 }

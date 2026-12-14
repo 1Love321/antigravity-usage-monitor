@@ -986,6 +986,8 @@ export function mountWindowOverlay() {
     );
     scope.add(unsubStore);
 
+    let prevUiAgentScope = uiStore.getState().selectedAgentScope;
+    let prevUiCtxAgentId = uiStore.getState().ctxInspectorAgentId;
     const unsubUiScope = uiStore.subscribe(
       (st) => ({
         selectedAgentScope: st.selectedAgentScope,
@@ -995,12 +997,21 @@ export function mountWindowOverlay() {
         settingsSubTab: st.settingsSubTab,
         settingsStructureTab: st.settingsStructureTab,
       }),
-      () => {
-        renderCapsuleTelemetry();
+      (nextUiSlice) => {
+        const capsuleScopeChanged =
+          nextUiSlice.selectedAgentScope !== prevUiAgentScope ||
+          nextUiSlice.ctxInspectorAgentId !== prevUiCtxAgentId;
+        prevUiAgentScope = nextUiSlice.selectedAgentScope;
+        prevUiCtxAgentId = nextUiSlice.ctxInspectorAgentId;
+        if (capsuleScopeChanged) {
+          renderCapsuleTelemetry();
+        }
         if (panels.popoverOpen) {
-          positionFloatingElements();
           schedulePopoverLayoutSync();
-          if (typeof requestAnimationFrame === 'function') {
+          if (
+            typeof requestAnimationFrame === 'function' &&
+            !popoverEl.classList?.contains?.('is-width-morphing')
+          ) {
             panels.queueLayoutSync(true);
           }
         }

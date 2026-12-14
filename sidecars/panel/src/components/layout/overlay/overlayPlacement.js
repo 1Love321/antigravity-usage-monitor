@@ -4,7 +4,11 @@
 
 import { createDisposableScope } from '../../../core/disposableScope.js';
 import { PANEL_SCALE_FACTORS, normalizeClientFontScale } from '../../../core/appearance.js';
-import { getElementContentWidth, getVisualTransformScale } from '../../../core/geometry.js';
+import {
+  POPOVER_WIDTH_SETTLED_EVENT,
+  getElementContentWidth,
+  getVisualTransformScale,
+} from '../../../core/geometry.js';
 import { patchAttr, patchClasses } from '../../../core/domPatch.js';
 import { isComposerMountZone, normalizePopoverWidth as normalizeClientPopoverWidth, normalizePopoverWidthMode as normalizeClientPopoverWidthMode, normalizeTopbarCapsuleSlots as normalizeClientTopbarSlots, normalizePluginUpdateMode as normalizeClientUpdateMode } from '../../../../shared/settings-normalization.mjs';
 import { isForceTopbarOverlay, resolveClientEffectiveOverlayMountMode } from '../../../../shared/window-bridge-protocol.mjs';
@@ -35,7 +39,7 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
   let popoverWidthMorphTimer = 0;
   let popoverWidthMorphCleanup = null;
 
-  function clearPopoverWidthMorph() {
+  function clearPopoverWidthMorph({ notifySettled = false } = {}) {
     if (popoverWidthMorphTimer) {
       clearTimeout(popoverWidthMorphTimer);
       popoverWidthMorphTimer = 0;
@@ -44,10 +48,19 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
       popoverWidthMorphCleanup();
       popoverWidthMorphCleanup = null;
     }
+    const wasMorphing = Boolean(popoverEl.classList?.contains?.('is-width-morphing'));
     patchClasses(popoverEl, { 'is-width-morphing': false });
+    patchAttr(popoverEl, 'data-target-popover-w', null);
+    if (notifySettled && wasMorphing && typeof popoverEl.dispatchEvent === 'function') {
+      const evt =
+        typeof CustomEvent === 'function'
+          ? new CustomEvent(POPOVER_WIDTH_SETTLED_EVENT)
+          : { type: POPOVER_WIDTH_SETTLED_EVENT };
+      popoverEl.dispatchEvent(evt);
+    }
   }
 
-  function startPopoverWidthMorph() {
+  function startPopoverWidthMorph(targetWidth = 0) {
     if (popoverWidthMorphTimer) {
       clearTimeout(popoverWidthMorphTimer);
       popoverWidthMorphTimer = 0;
@@ -56,9 +69,14 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
       popoverWidthMorphCleanup();
       popoverWidthMorphCleanup = null;
     }
+    patchAttr(
+      popoverEl,
+      'data-target-popover-w',
+      targetWidth > 0 ? String(Math.round(targetWidth)) : null
+    );
     patchClasses(popoverEl, { 'is-width-morphing': true });
     const finishMorph = () => {
-      clearPopoverWidthMorph();
+      clearPopoverWidthMorph({ notifySettled: true });
       if (!isDisposed() && panels.popoverOpen) {
         refreshActiveViewScrollbars();
       }
@@ -764,9 +782,9 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
           !popoverEl.classList?.contains?.('is-instant')
       );
       if (isInitialPopoverOpen) {
-        clearPopoverWidthMorph();
+        clearPopoverWidthMorph({ notifySettled: true });
       } else if (shouldAnimateWidth) {
-        startPopoverWidthMorph();
+        startPopoverWidthMorph(panelW);
       }
       popoverEl.style.setProperty?.('--wm-popover-w', nextPopWidthStyle);
       popoverEl.style.width = nextPopWidthStyle;
@@ -802,7 +820,7 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
         refreshActiveViewScrollbars();
       }
     } else {
-      clearPopoverWidthMorph();
+      clearPopoverWidthMorph({ notifySettled: true });
     }
 
     if (panels.tooltipOpen && !panels.popoverOpen && !panels.multiOpen) {

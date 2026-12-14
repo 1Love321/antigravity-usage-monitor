@@ -17,6 +17,7 @@ import { createStepTurnRollupList } from '../features/steps/StepTurnRollupList.j
 import { createStepsSummaryPanel } from '../features/steps/StepsSummaryPanel.js';
 import { defineComponent } from '../core/component.js';
 import { h, patchAttr, patchText } from '../core/domPatch.js';
+import { findWidthMorphingPopover } from '../core/geometry.js';
 import { formatAnomalyKindLabel } from '../domain/stepDiagnostics.js';
 
 import { resolveModelDisplayInfo } from '../domain/modelPresentation.js';
@@ -421,7 +422,7 @@ export const StepsDetailView = defineComponent({
       }
     }
 
-    function renderStepsData(slice, { allowNewRowFade = false } = {}) {
+    function renderStepsData(slice, { allowNewRowFade = false, skipChartMorph = false } = {}) {
       if (!slice) return;
       const uiSt = uiStore.getState();
       const locale = getEffectiveLocale();
@@ -651,7 +652,6 @@ export const StepsDetailView = defineComponent({
           stepQuickChip = '';
         }
       }
-      const chipCounts = computeStepQuickChipCounts(modelFilteredSteps, displaySettings);
       const effectiveQuickChip = onlyAnomalies
         ? 'anomaly'
         : filterToolbarEnabled
@@ -662,6 +662,7 @@ export const StepsDetailView = defineComponent({
       stepsExportMenu.refs.setHidden(showModels || steps.length === 0);
       syncHeaderRightVisibility();
       if (showFilterToolbar) {
+        const chipCounts = computeStepQuickChipCounts(modelFilteredSteps, displaySettings);
         const activeFilterOpts = [];
         for (const def of QUICK_CHIP_DEFS) {
           const cnt = chipCounts[def.key] || 0;
@@ -693,7 +694,17 @@ export const StepsDetailView = defineComponent({
       let tableSteps = [];
       let turnGroups = null;
 
-      if (isTurnsMode) {
+      if (showModels) {
+        tableSteps =
+          activeQuery || effectiveQuickChip || activeAnomalyKind
+            ? filterStepsBySearchAndChip(modelFilteredSteps, {
+                query: activeQuery,
+                quickChip: effectiveQuickChip,
+                anomalyKindFilter: activeAnomalyKind,
+                displaySettings,
+              })
+            : modelFilteredSteps;
+      } else if (isTurnsMode) {
         const turnReverseOrder = !((sortKey === 'step' || sortKey === 'time') && sortDir === 'asc');
         const turnsSig = `${sortSig}|${locale}|${activeQuery}|${effectiveQuickChip}|${activeAnomalyKind}|${useRootTurn ? 1 : 0}|${turnReverseOrder ? 1 : 0}|${displaySettings.hideModelVendorPrefix ? 1 : 0}|${displaySettings.hideModelReasoningTier ? 1 : 0}|${displaySettings.hideModelDateSuffix ? 1 : 0}`;
         const sameTurnsInput =
@@ -842,7 +853,7 @@ export const StepsDetailView = defineComponent({
         return;
       }
 
-      summaryPanel.render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale });
+      summaryPanel.render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale, skipChartMorph });
     }
 
     const unsubUi = uiStore.subscribe(
@@ -875,7 +886,12 @@ export const StepsDetailView = defineComponent({
         patchAttr(modelsScroll.el, 'hidden', !isModelsTab);
         turnsList.setActive(tab === 'turns');
         if (getVisibleMonitorView() === 'steps' && latestSlice) {
-          renderStepsData(latestSlice);
+          if (isModelsTab) {
+            onLayoutChange?.({ sync: true });
+          }
+          renderStepsData(latestSlice, {
+            skipChartMorph: Boolean(isModelsTab && findWidthMorphingPopover(modelsScroll.el)),
+          });
         } else if (tab === 'turns') {
           turnsList.refreshViewport();
           turnsScroll.refresh();

@@ -907,6 +907,7 @@
   box-shadow: var(--shadow-overlay);
   pointer-events: auto;
   overflow: hidden;
+  contain: layout style;
   -webkit-app-region: no-drag;
   transform-origin: top right;
   animation: anim-modern-pop-in 200ms var(--ease-modern);

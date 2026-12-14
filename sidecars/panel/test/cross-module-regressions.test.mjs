@@ -3029,3 +3029,139 @@ test('frontend:F03: failed immediate subscriptions are removed and cancellation 
   assert.equal(failedCalls, 1);
   assert.equal(laterCalls, 0);
 });
+
+test('SessionLineChart & ModelFitChart project directly to target popover morph width, ignore mid-morph ResizeObserver frames, and pool scatter SVG circles across resizes', async () => {
+  const { createMockDom } = await import('./mock-dom.mjs');
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevRO = globalThis.ResizeObserver;
+  const { document: mockDoc, makeElement } = createMockDom();
+  const resizeCallbacks = [];
+  class MockResizeObserver {
+    constructor(cb) {
+      this.cb = cb;
+      resizeCallbacks.push(cb);
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {
+      const idx = resizeCallbacks.indexOf(this.cb);
+      if (idx >= 0) resizeCallbacks.splice(idx, 1);
+    }
+  }
+  globalThis.document = mockDoc;
+  globalThis.window = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    devicePixelRatio: 1,
+    document: mockDoc,
+    addEventListener() {},
+    removeEventListener() {},
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+  };
+  globalThis.ResizeObserver = MockResizeObserver;
+
+  try {
+    const { POPOVER_WIDTH_SETTLED_EVENT } = await import('../src/core/geometry.js');
+    const { createSessionLineChart } = await import('../src/components/charts/SessionLineChart.js');
+    const { createModelFitChart } = await import('../src/components/charts/ModelFitChart.js');
+
+    const popEl = makeElement('div');
+    popEl.classList.add('wm-popover-panel', 'is-width-morphing');
+    popEl.setAttribute('data-target-popover-w', '540');
+    popEl.offsetWidth = 780;
+
+    const lineChart = createSessionLineChart();
+    const fitChart = createModelFitChart();
+    popEl.appendChild(lineChart.el);
+    popEl.appendChild(fitChart.el);
+
+    const lineStage = lineChart.el.querySelector('.sstep-plot-stage');
+    const fitStage = fitChart.el.querySelector('.sstep-plot-stage');
+    const lineSvg = lineChart.el.querySelector('svg');
+    const fitSvg = fitChart.el.querySelector('svg');
+    lineStage.clientWidth = 732;
+    fitStage.clientWidth = 732;
+
+    const steps = Array.from({ length: 240 }, (_, i) => ({
+      stepIndex: i + 1,
+      modelKey: 'gemini-4-carbon',
+      modelShort: '4-carbon',
+      modelLabel: 'Gemini 4 Carbon',
+      inputTokens: 1200 + i * 10,
+      cacheReadTokens: 8000 + i * 25,
+      outputTokens: 320 + (i % 40),
+      contextTokens: 12000 + i * 60,
+      tokPerSec: 65 + (i % 15),
+      ttftSec: 0.9 + (i % 5) * 0.1,
+      cacheHitPct: 86 + (i % 10),
+      costUsd: 0.012,
+      ...(i === 120
+        ? {
+            anomaly: { severity: 'danger', kinds: ['slow_ttft'] },
+            anomalySig: 'slow_ttft:danger',
+          }
+        : {}),
+    }));
+
+    lineChart.update({ steps, metric: 'totalTokens', _skipMorph: true });
+    fitChart.update({ steps, metric: 'tps', _skipMorph: true });
+
+    // Frame 0 projects directly to target width: 732 + (540 - 780) = 492
+    assert.equal(lineSvg.getAttribute('viewBox'), '0 0 492 106');
+    assert.equal(fitSvg.getAttribute('viewBox'), '0 0 492 136');
+    assert.equal(lineSvg.getAttribute('preserveAspectRatio'), 'none');
+    assert.equal(fitSvg.getAttribute('preserveAspectRatio'), 'none');
+
+    const scatterGroup = fitSvg.querySelector('.sstep-scatter-group');
+    const initialDots = Array.from(scatterGroup.children);
+    assert.ok(initialDots.length > 0, 'ModelFitChart rendered scatter circles');
+
+    // Simulate 8 intermediate CSS transition frames: ResizeObserver must skip all rebuilds mid-morph
+    for (const midW of [710, 680, 650, 620, 590, 560, 530, 505]) {
+      lineStage.clientWidth = midW;
+      fitStage.clientWidth = midW;
+      for (const cb of [...resizeCallbacks]) cb();
+      assert.equal(lineSvg.getAttribute('viewBox'), '0 0 492 106');
+      assert.equal(fitSvg.getAttribute('viewBox'), '0 0 492 136');
+    }
+
+    // Settle morph at exact predicted 492px -> removes stretch with zero dot destruction
+    popEl.classList.remove('is-width-morphing');
+    popEl.removeAttribute('data-target-popover-w');
+    popEl.offsetWidth = 540;
+    lineStage.clientWidth = 492;
+    fitStage.clientWidth = 492;
+    popEl.dispatchEvent({ type: POPOVER_WIDTH_SETTLED_EVENT });
+
+    assert.equal(lineSvg.hasAttribute('preserveAspectRatio'), false);
+    assert.equal(fitSvg.hasAttribute('preserveAspectRatio'), false);
+    assert.equal(lineSvg.getAttribute('viewBox'), '0 0 492 106');
+    assert.equal(fitSvg.getAttribute('viewBox'), '0 0 492 136');
+    assert.strictEqual(scatterGroup.children[0], initialDots[0], 'Settling at predicted width reuses existing dots without rebuild');
+
+    // Non-morph manual resize to 620px updates viewBox cleanly AND pools scatter <circle> DOM nodes
+    lineStage.clientWidth = 620;
+    fitStage.clientWidth = 620;
+    for (const cb of [...resizeCallbacks]) cb();
+    assert.equal(lineSvg.getAttribute('viewBox'), '0 0 620 106');
+    assert.equal(fitSvg.getAttribute('viewBox'), '0 0 620 136');
+    const resizedDots = Array.from(scatterGroup.children);
+    const sharedCount = Math.min(initialDots.length, resizedDots.length);
+    assert.ok(sharedCount > 0);
+    for (let i = 0; i < sharedCount; i += 1) {
+      assert.strictEqual(
+        resizedDots[i],
+        initialDots[i],
+        `Scatter circle #${i} must be pooled and reused across width resizes`
+      );
+    }
+
+    lineChart.destroy();
+    fitChart.destroy();
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.ResizeObserver = prevRO;
+  }
+});

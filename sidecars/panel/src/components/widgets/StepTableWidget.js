@@ -17,7 +17,7 @@ import {
   createDropSettleAnimator,
   startLinearDragReorder,
 } from '../../core/drag.js';
-import { getVisualTransformScale } from '../../core/geometry.js';
+import { findWidthMorphingPopover, getVisualTransformScale } from '../../core/geometry.js';
 import { h, patchAttr, patchClasses, patchKeyedList, patchText } from '../../core/domPatch.js';
 
 
@@ -649,7 +649,7 @@ export const StepTableWidget = defineComponent({
     let paneResizeObs = null;
     if (typeof ResizeObserver === 'function') {
       paneResizeObs = new ResizeObserver(() => {
-        if (!activeDataset?.isVirtualized) return;
+        if (!activeDataset?.isVirtualized || findWidthMorphingPopover(stepsTablePane)) return;
         refreshViewport();
       });
       paneResizeObs.observe(stepsTablePane);

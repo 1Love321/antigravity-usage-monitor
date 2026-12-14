@@ -37,6 +37,47 @@ function parseCssTransformScale(transformStr) {
   return null;
 }
 
+export const POPOVER_WIDTH_SETTLED_EVENT = 'wm:popover-width-settled';
+
+/**
+ * 查找当前节点所属且正处于 150ms 宽度形变中的悬浮弹窗容器（`.wm-popover-panel.is-width-morphing`）。
+ *
+ * @param {Element|null|undefined} el
+ * @returns {Element|null}
+ */
+export function findWidthMorphingPopover(el) {
+  let cur = el;
+  for (let depth = 0; cur && depth < 24; depth += 1) {
+    if (cur.classList?.contains?.('wm-popover-panel')) {
+      return cur.classList.contains('is-width-morphing') ? cur : null;
+    }
+    cur =
+      cur.parentElement ||
+      (cur.parentNode && cur.parentNode.nodeType === 1 ? cur.parentNode : null);
+  }
+  return null;
+}
+
+/**
+ * 计算悬浮弹窗本次宽度形变的最终目标宽度差值（`targetW - currentW`），
+ * 让内部图表在形变起始帧就能直接按最终落点宽度绘制一次，避免中途重复重算与收尾跳变。
+ *
+ * @param {Element|null|undefined} el
+ * @returns {number}
+ */
+export function resolvePopoverMorphWidthDelta(el) {
+  const popEl = findWidthMorphingPopover(el);
+  if (!popEl) return 0;
+  const targetW = Number(popEl.getAttribute?.('data-target-popover-w') || 0);
+  const currentW = Number(
+    popEl.offsetWidth || popEl.getBoundingClientRect?.()?.width || 0
+  );
+  if (targetW > 0 && currentW > 0) {
+    return targetW - currentW;
+  }
+  return 0;
+}
+
 /**
  * 读取元素内容区可用宽度（`clientWidth` 扣除左右 `padding`，用于和子元素 `100%` 布局宽度精确对齐）。
  *

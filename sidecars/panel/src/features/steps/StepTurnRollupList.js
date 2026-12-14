@@ -15,6 +15,7 @@
 
 import { StepTableWidget } from '../../components/widgets/StepTableWidget.js';
 import { normalizeClientFontScale } from '../../core/appearance.js';
+import { findWidthMorphingPopover } from '../../core/geometry.js';
 import {
   h,
   patchAttr,
@@ -1135,6 +1136,7 @@ export function createStepTurnRollupList({
   let resizeObs = null;
   if (typeof ResizeObserver === 'function') {
     resizeObs = new ResizeObserver(() => {
+      if (findWidthMorphingPopover(rootEl)) return;
       scheduleScrollSync({ fromScroll: false });
     });
     resizeObs.observe(rootEl);

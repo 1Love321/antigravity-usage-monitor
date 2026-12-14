@@ -5901,9 +5901,54 @@ test('WindowOverlayShell adaptive popover width handles virtualized .is-cols-loc
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(popEl.style.width, '612px', 'Popover preserves exact 612px width after animationend');
 
+    // Switching from wide Steps (612px) to Summary ('models') synchronously starts the 150ms width morph,
+    // stretches chart SVGs cleanly via preserveAspectRatio="none", and clears stretch on transitionend
+    const stepsTabBtn = popEl.querySelector('.steps-panel-header .seg-btn[data-seg-value="steps"]');
+    const modelsTabBtn = popEl.querySelector('.steps-panel-header .seg-btn[data-seg-value="models"]');
+    assert.ok(stepsTabBtn && modelsTabBtn, 'Steps and Summary (models) sub-tab buttons exist in Steps header');
+    modelsTabBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(popEl.style.width, '540px', 'Switching to Summary shrinks popover width back to 540px');
+    assert.equal(
+      popEl.classList.contains('is-width-morphing'),
+      true,
+      'Shrinking from Steps to Summary activates .is-width-morphing'
+    );
+    assert.equal(
+      popEl.getAttribute('data-target-popover-w'),
+      '540',
+      'Popover exposes target width during width morph so charts project directly to final width'
+    );
+    const summarySvgs = popEl.querySelectorAll('.sstep-svg');
+    assert.ok(summarySvgs.length >= 2, 'Summary panel mounts both line and fit chart SVGs');
+    for (const chartSvg of summarySvgs) {
+      assert.equal(
+        chartSvg.getAttribute('preserveAspectRatio'),
+        'none',
+        'Chart SVGs use preserveAspectRatio="none" while popover width morph is active'
+      );
+    }
+    popEl.offsetWidth = 540;
+    popEl.dispatchEvent({ type: 'transitionend', target: popEl, propertyName: 'width' });
+    assert.equal(popEl.classList.contains('is-width-morphing'), false);
+    assert.equal(popEl.getAttribute('data-target-popover-w'), null);
+    for (const chartSvg of summarySvgs) {
+      assert.equal(
+        chartSvg.hasAttribute('preserveAspectRatio'),
+        false,
+        'Chart SVGs restore default aspect ratio once width morph settles'
+      );
+    }
+
+    // Switching back to Steps widens cleanly back to 612px before verifying turns follow Steps
+    stepsTabBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 30));
+    popEl.offsetWidth = 612;
+    popEl.dispatchEvent({ type: 'transitionend', target: popEl, propertyName: 'width' });
+    assert.equal(popEl.style.width, '612px', 'Returning to Steps restores 612px auto width');
+
     // Switching to 'turns' (按轮) follows '按步查看' width (612px -> zero jump!) and ignores huge prompt scrollWidth
     const turnsTabBtn = popEl.querySelector('.steps-panel-header .seg-btn[data-seg-value="turns"]');
-    const stepsTabBtn = popEl.querySelector('.steps-panel-header .seg-btn[data-seg-value="steps"]');
     assert.ok(turnsTabBtn && stepsTabBtn, 'Turns and Steps sub-tab buttons exist in Steps header');
     turnsTabBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
