@@ -15,10 +15,178 @@ import { existsSync } from 'node:fs';
 import { UUID_FILE_RE, pickReadOnlySqliteOpts } from './native-summary.mjs';
 import { toUint8Array } from '../proto-wire.mjs';
 import { decodeProtoGeneratorMeta, decodeProtoTrajectoryMetadataSlice } from './native-metadata.mjs';
+import { extractActiveBackgroundTasks } from '../../metrics/activity.mjs';
 
 export const ACTIVE_TASK_STEP_STATUS_NUMS = new Set([1, 2, 8, 9, 11]);
 
 const ACTIVE_TASK_STATUS_SQL = '1, 2, 8, 9, 11';
+
+const SQLITE_MANAGE_TASK_NEEDLE_LOWER = Buffer.from('manage_task');
+const SQLITE_MANAGE_TASK_NEEDLE_UPPER = Buffer.from('MANAGE_TASK');
+const SQLITE_RESTART_NEEDLE_LOWER = Buffer.from('server restart');
+const SQLITE_RESTART_NEEDLE_TITLE = Buffer.from('Server Restart');
+const SQLITE_RESTART_NEEDLE_UPPER = Buffer.from('SERVER RESTART');
+
+export function hasSqliteRestartPayloadHint(rawPayload) {
+  const bytes = toUint8Array(rawPayload);
+  if (!bytes || bytes.byteLength === 0) return false;
+  const buf = Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return (
+    buf.includes(SQLITE_RESTART_NEEDLE_LOWER) ||
+    buf.includes(SQLITE_RESTART_NEEDLE_TITLE) ||
+    buf.includes(SQLITE_RESTART_NEEDLE_UPPER)
+  );
+}
+
+export function fetchSqliteRestartSystemPayloads(db, candidateIndices) {
+  const out = new Map();
+  if (!db || !Array.isArray(candidateIndices) || candidateIndices.length === 0) {
+    return out;
+  }
+  try {
+    const chunkSize = Math.min(128, SQLITE_IN_CHUNK_SIZE);
+    for (let off = 0; off < candidateIndices.length; off += chunkSize) {
+      const batch = candidateIndices.slice(off, off + chunkSize);
+      const placeholders = batch.map(() => '?').join(',');
+      for (const row of db
+        .prepare(
+          `SELECT idx, step_payload
+           FROM steps
+           WHERE idx IN (${placeholders})
+             AND step_payload IS NOT NULL
+             AND length(step_payload) > 0
+             AND (
+               instr(step_payload, ?) > 0
+               OR instr(step_payload, ?) > 0
+               OR instr(step_payload, ?) > 0
+             )`
+        )
+        .iterate(
+          ...batch,
+          SQLITE_RESTART_NEEDLE_LOWER,
+          SQLITE_RESTART_NEEDLE_TITLE,
+          SQLITE_RESTART_NEEDLE_UPPER
+        )) {
+        if (!row?.step_payload || row.step_payload.byteLength <= 0) continue;
+        try {
+          const decoded = decodeProtoSelectiveStepPayload(row.step_payload, {
+            stepTypeNum: 101,
+            includeSystemMessage: true,
+          });
+          if (decoded?.systemMessage?.message) {
+            out.set(Number(row.idx), decoded);
+          }
+        } catch {
+          // 忽略单步载荷解析异常
+        }
+      }
+    }
+  } catch {
+    // 兼容不含 step_payload 列或旧版 SQLite 表结构
+  }
+  return out;
+}
+
+function collectSqliteBgTerminationSteps(db, normCid) {
+  const signals = [];
+
+  try {
+    for (const row of db
+      .prepare(
+        `SELECT idx, metadata
+         FROM steps
+         WHERE step_type = 132
+           AND status = 3
+           AND metadata IS NOT NULL
+           AND (instr(metadata, ?) > 0 OR instr(metadata, ?) > 0)
+         ORDER BY idx ASC`
+      )
+      .iterate(SQLITE_MANAGE_TASK_NEEDLE_LOWER, SQLITE_MANAGE_TASK_NEEDLE_UPPER)) {
+      const idx = Number(row?.idx);
+      if (!Number.isFinite(idx)) continue;
+      const metaBytes = toUint8Array(row?.metadata);
+      if (!metaBytes || metaBytes.byteLength === 0) continue;
+      let metadata = null;
+      try {
+        metadata = decodeProtoStepMeta(metaBytes, idx);
+      } catch {
+        continue;
+      }
+      const originCid = String(metadata?.sourceTrajectoryStepInfo?.cascadeId || '')
+        .trim()
+        .toLowerCase();
+      if (originCid && normCid && originCid !== normCid) continue;
+      signals.push({
+        idx,
+        type: 'CORTEX_STEP_TYPE_GENERIC',
+        status: 'CORTEX_STEP_STATUS_DONE',
+        metadata,
+      });
+    }
+  } catch {
+    // 兼容精简或旧版 SQLite 表结构
+  }
+
+  try {
+    for (const row of db
+      .prepare(
+        `SELECT idx, metadata, step_payload
+         FROM steps
+         WHERE step_type = 101
+           AND step_payload IS NOT NULL
+           AND length(step_payload) > 0
+           AND (
+             instr(step_payload, ?) > 0
+             OR instr(step_payload, ?) > 0
+             OR instr(step_payload, ?) > 0
+           )
+         ORDER BY idx ASC`
+      )
+      .iterate(
+        SQLITE_RESTART_NEEDLE_LOWER,
+        SQLITE_RESTART_NEEDLE_TITLE,
+        SQLITE_RESTART_NEEDLE_UPPER
+      )) {
+      const idx = Number(row?.idx);
+      if (!Number.isFinite(idx)) continue;
+      let decodedPayload = null;
+      try {
+        decodedPayload = decodeProtoSelectiveStepPayload(row.step_payload, {
+          stepTypeNum: 101,
+          includeSystemMessage: true,
+        });
+      } catch {
+        continue;
+      }
+      if (!decodedPayload?.systemMessage?.message) continue;
+      let metadata = { sourceTrajectoryStepInfo: { stepIndex: idx } };
+      if (row?.metadata && row.metadata.byteLength > 0) {
+        try {
+          metadata = decodeProtoStepMeta(row.metadata, idx);
+        } catch {
+          metadata = { sourceTrajectoryStepInfo: { stepIndex: idx } };
+        }
+      }
+      const originCid = String(metadata?.sourceTrajectoryStepInfo?.cascadeId || '')
+        .trim()
+        .toLowerCase();
+      if (originCid && normCid && originCid !== normCid) continue;
+      signals.push({
+        idx,
+        type: 'CORTEX_STEP_TYPE_SYSTEM_MESSAGE',
+        status: 'CORTEX_STEP_STATUS_DONE',
+        metadata,
+        systemMessage: decodedPayload.systemMessage,
+      });
+    }
+  } catch {
+    // 兼容不含 step_payload 列的旧版 SQLite 表结构
+  }
+
+  return signals;
+}
 
 function isDaemonBackgroundTaskCall(toolCall) {
   const rawArgs = String(toolCall?.argumentsJson || '').trim();
@@ -213,6 +381,7 @@ export function readLocalSqliteLiveTail(dbFilePath, tailLimit = 16, options = {}
         .map((rec) => rec.idx);
       const taskDetailsByIdx =
         runningTaskIndices.length > 0 ? fetchRunningTaskDetailsMap(db, runningTaskIndices) : null;
+      const hasRunningTaskCandidates = Boolean(taskDetailsByIdx && taskDetailsByIdx.size > 0);
 
       const steps = [];
       for (const rec of ownStepRecords) {
@@ -239,10 +408,17 @@ export function readLocalSqliteLiveTail(dbFilePath, tailLimit = 16, options = {}
             const decodedPayload = decodeProtoSelectiveStepPayload(rawPayload, {
               stepTypeNum: rec.stepTypeNum,
               isInvokeSubagent: isInvSub,
-              includeSystemMessage: false,
+              includeSystemMessage:
+                hasRunningTaskCandidates &&
+                rec.stepTypeNum === 101 &&
+                hasSqliteRestartPayloadHint(rawPayload),
               keepFullText: true,
             });
             if (decodedPayload.userInput) stepObj.userInput = decodedPayload.userInput;
+            if (decodedPayload.systemMessage) {
+              stepObj.systemMessage = decodedPayload.systemMessage;
+              stepObj.content = decodedPayload.systemMessage.message;
+            }
             if (decodedPayload.plannerResponse) stepObj.plannerResponse = decodedPayload.plannerResponse;
             if (decodedPayload.errorMessage) stepObj.errorMessage = decodedPayload.errorMessage;
             if (decodedPayload.invokeSubagent) stepObj.invokeSubagent = decodedPayload.invokeSubagent;
@@ -311,7 +487,7 @@ export function readLocalSqliteActiveTasks(dbFilePath) {
       }
       if (!Array.isArray(rows) || rows.length === 0) return [];
 
-      const activeTasks = [];
+      const activeCandidateSteps = [];
       for (const row of rows) {
         const idx = Number(row?.idx);
         if (!Number.isFinite(idx)) continue;
@@ -352,9 +528,19 @@ export function readLocalSqliteActiveTasks(dbFilePath) {
             ? mapRunningGenericToolStepType(metadata?.toolCall?.name)
             : decodeProtoStepTypeEnum(stepTypeNum);
         const status = decodeProtoStepStatusEnum(statusNum);
-        activeTasks.push({ idx, type, status, metadata, taskDetails });
+        activeCandidateSteps.push({ idx, type, status, metadata, taskDetails });
       }
-      return activeTasks;
+      if (activeCandidateSteps.length === 0) return [];
+
+      const terminationSteps = collectSqliteBgTerminationSteps(db, normCid);
+      if (terminationSteps.length === 0) {
+        return activeCandidateSteps;
+      }
+
+      const reconcileSteps = [...activeCandidateSteps, ...terminationSteps].sort(
+        (a, b) => a.idx - b.idx
+      );
+      return extractActiveBackgroundTasks(reconcileSteps).map((task) => task.step);
     });
     return Array.isArray(res) ? res : [];
   } catch {

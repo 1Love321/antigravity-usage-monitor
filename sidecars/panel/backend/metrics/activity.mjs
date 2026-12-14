@@ -79,18 +79,231 @@ export function isDaemonBackgroundTaskStep(step) {
   }
 }
 
+const ACTIVITY_NON_SUCCESS_STEP_STATUS_RE =
+  /(?:ERROR|INVALID|CLEARED|CANCELED|CANCELLED|INTERRUPTED|FAILED)/i;
+const ACTIVITY_TOOL_CALL_FAILED_OR_PENDING_RE =
+  /(?:ERROR|CANCEL|FAIL|INTERRUPT|INVALID|WAIT|PEND|RUN|GENERAT|IN_PROGRESS|STREAM)/i;
+const ACTIVITY_SERVER_RESTART_ENVELOPE_RE =
+  /^\[Message\](?:(?!\bcontent=)[^\r\n])*\bsender=system\b(?:(?!\bcontent=)[^\r\n])*\bcontent=\[Notice\]\s*All your (?:subagents and )?background tasks have been stopped due to server restart\b/i;
+const ACTIVITY_SERVER_RESTART_BARE_NOTICE_RE =
+  /^\[Notice\]\s*All your (?:subagents and )?background tasks have been stopped due to server restart\b/i;
+
+function isActivityServerRestartNotice(msg) {
+  const trimmed = String(msg || '').trim();
+  if (!trimmed) return false;
+  return (
+    ACTIVITY_SERVER_RESTART_ENVELOPE_RE.test(trimmed) ||
+    ACTIVITY_SERVER_RESTART_BARE_NOTICE_RE.test(trimmed)
+  );
+}
+
+function hasActivityToolCallFailedOrPending(toolCall) {
+  const tcSt = typeof toolCall?.status === 'string' ? toolCall.status.trim().toUpperCase() : '';
+  return Boolean(tcSt && ACTIVITY_TOOL_CALL_FAILED_OR_PENDING_RE.test(tcSt));
+}
+
+function parseActivityBgStepIsoMs(value) {
+  return parseIsoMs(value) || 0;
+}
+
+function extractActivityBgRawStartMs(step, td) {
+  const m = step?.metadata || {};
+  return (
+    parseActivityBgStepIsoMs(m.createdAt || m.viewableAt || step?.created_at || step?.createdAt) ||
+    parseActivityBgStepIsoMs(td?.movedToBackgroundAt) ||
+    0
+  );
+}
+
+function extractActivityBgRawEndOrStartMs(step) {
+  const m = step?.metadata || {};
+  const endMs = parseActivityBgStepIsoMs(
+    m.completedAt || m.finishedGeneratingAt || step?.completed_at || step?.completedAt
+  );
+  if (endMs > 0) return endMs;
+  if (typeof step?.content === 'string') {
+    const mCompleted = step.content.match(/^Completed At:\s*(\S+)/m);
+    if (mCompleted && mCompleted[1]) {
+      const parsed = parseActivityBgStepIsoMs(mCompleted[1]);
+      if (parsed > 0) return parsed;
+    }
+  }
+  return parseActivityBgStepIsoMs(
+    m.createdAt || m.viewableAt || step?.created_at || step?.createdAt
+  );
+}
+
+function parseActivityBgToolArgs(toolCall) {
+  const rawArgs =
+    toolCall?.args ??
+    toolCall?.arguments ??
+    toolCall?.argumentsJson ??
+    toolCall?.function?.arguments;
+  if (rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)) {
+    return rawArgs;
+  }
+  const rawStr = String(rawArgs || '').trim();
+  if (!rawStr) return null;
+  try {
+    const parsed = JSON.parse(rawStr);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function extractActivityBgNumericIdx(step) {
+  const raw =
+    step?.idx ??
+    step?.step_index ??
+    step?.stepIndex ??
+    step?.metadata?.sourceTrajectoryStepInfo?.stepIndex;
+  if (raw === null || raw === undefined || raw === '') return NaN;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+function extractActivityBgOriginCid(step) {
+  return String(step?.metadata?.sourceTrajectoryStepInfo?.cascadeId || '')
+    .trim()
+    .toLowerCase();
+}
+
+function extractActivityBgSystemRestartMs(step, msg) {
+  const m = step?.metadata || {};
+  const metaMs =
+    parseActivityBgStepIsoMs(
+      m.createdAt ||
+        m.viewableAt ||
+        step?.created_at ||
+        step?.createdAt ||
+        m.completedAt ||
+        m.finishedGeneratingAt ||
+        step?.completed_at ||
+        step?.completedAt
+    ) || 0;
+  if (metaMs > 0) return metaMs;
+  const tsMatch = String(msg || '').match(/\btimestamp=([0-9T:.+-]+Z?)\b/i);
+  return tsMatch ? parseIsoMs(tsMatch[1]) || 0 : 0;
+}
+
+function isActivityBgSignalAfterCandidate(signal, cand, allowSameMs) {
+  const hasBothTimestamps = signal.timestampMs > 0 && cand.orderMs > 0;
+  if (hasBothTimestamps) {
+    if (signal.timestampMs > cand.orderMs) return true;
+    if (signal.timestampMs < cand.orderMs) return false;
+  }
+  if (Number.isFinite(signal.stepIdx) && Number.isFinite(cand.stepIdx) && signal.stepIdx !== cand.stepIdx) {
+    return signal.stepIdx > cand.stepIdx;
+  }
+  return hasBothTimestamps && allowSameMs ? signal.order >= cand.order : signal.order > cand.order;
+}
+
+function collectActivityBgTerminations(rawSteps) {
+  const kills = [];
+  const restarts = [];
+  for (let i = 0; i < rawSteps.length; i += 1) {
+    const st = rawSteps[i];
+    if (!st || typeof st !== 'object') continue;
+    const stepTypeUpper = String(st.type || '').toUpperCase();
+    const originCid = extractActivityBgOriginCid(st);
+    const stepIdx = extractActivityBgNumericIdx(st);
+
+    if (stepTypeUpper.includes('SYSTEM_MESSAGE') || (st.systemMessage && typeof st.systemMessage === 'object')) {
+      const msg = String(
+        st.systemMessage?.message || (typeof st.content === 'string' ? st.content : '') || ''
+      );
+      if (msg && isActivityServerRestartNotice(msg)) {
+        restarts.push({
+          order: i,
+          stepIdx,
+          timestampMs: extractActivityBgSystemRestartMs(st, msg),
+          originCid,
+        });
+      }
+      continue;
+    }
+
+    const tc = st.metadata?.toolCall;
+    const rawName = String(tc?.name || tc?.toolName || tc?.function?.name || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^default_api:/, '');
+    if (rawName !== 'manage_task' && !(!rawName && stepTypeUpper.includes('MANAGE_TASK'))) {
+      continue;
+    }
+    if (!isRawStepComplete(st) || st.error || st.errorMessage) continue;
+    const statusStr = String(st.status || '').trim();
+    if (statusStr && ACTIVITY_NON_SUCCESS_STEP_STATUS_RE.test(statusStr)) continue;
+    if (hasActivityToolCallFailedOrPending(tc)) continue;
+
+    const args = parseActivityBgToolArgs(tc);
+    if (!args) continue;
+    const action = String(args.Action ?? args.action ?? '').trim().toLowerCase();
+    if (action !== 'kill' && action !== 'cancel') continue;
+    const taskId = String(args.TaskId ?? args.taskId ?? args.id ?? '').trim().toLowerCase();
+    if (!taskId) continue;
+
+    const timestampMs = extractActivityBgRawEndOrStartMs(st);
+    kills.push({
+      taskId,
+      order: i,
+      stepIdx,
+      timestampMs,
+      originCid,
+    });
+  }
+  return { kills, restarts };
+}
+
+function isActivityBgCandidateTerminated(cand, kills, restarts) {
+  const normId = cand.id.toLowerCase();
+  for (let i = 0; i < kills.length; i += 1) {
+    const kill = kills[i];
+    const sameOrigin = !cand.originCid || !kill.originCid || cand.originCid === kill.originCid;
+    const exactMatch = Boolean(normId && kill.taskId === normId && (normId.includes('/') || sameOrigin));
+    let shortMatch = false;
+    if (!exactMatch && sameOrigin) {
+      if (!kill.taskId.includes('/')) {
+        shortMatch =
+          (Boolean(normId) && normId.endsWith(`/${kill.taskId}`)) ||
+          (!normId && Number.isFinite(cand.stepIdx) && kill.taskId === `task-${cand.stepIdx}`);
+      } else if (normId && !normId.includes('/')) {
+        shortMatch = cand.originCid
+          ? kill.taskId === `${cand.originCid}/${normId}`
+          : kill.taskId.endsWith(`/${normId}`);
+      } else if (!normId && Number.isFinite(cand.stepIdx) && cand.originCid) {
+        shortMatch = kill.taskId === `${cand.originCid}/task-${cand.stepIdx}`;
+      }
+    }
+    if (!exactMatch && !shortMatch) continue;
+    if (isActivityBgSignalAfterCandidate(kill, cand, true)) {
+      return true;
+    }
+  }
+  for (let i = 0; i < restarts.length; i += 1) {
+    const rst = restarts[i];
+    if (cand.originCid && rst.originCid && cand.originCid !== rst.originCid) continue;
+    if (isActivityBgSignalAfterCandidate(rst, cand, false)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * 从原始步骤数组（SQLite 或 Connect RPC 轨迹）中提取所有仍在运行的非守护后台任务。
  *
  * 仅采信携带结构化 `taskDetails` 且 `status` 尚未进入终态的步骤，天然免疫 append-only
- * `transcript.jsonl` 中历史后台任务永久停留在 `"status":"RUNNING"` 的误判。
+ * `transcript.jsonl` 中历史后台任务永久停留在 `"status":"RUNNING"` 的误判；
+ * 同时结合同轨迹中后发的 `manage_task(kill/cancel)` 完结调用与服务重启系统通知剔除已失效任务。
  *
  * @param {Array<object>} [rawSteps=[]]
  * @returns {Array<{ step: object, stepId: string|number, id: string, toolName: string, title: string, startedAtMs: number }>}
  */
 export function extractActiveBackgroundTasks(rawSteps = []) {
   if (!Array.isArray(rawSteps) || rawSteps.length === 0) return [];
-  const tasks = [];
+  const candidates = [];
   const seen = new Set();
   for (let i = 0; i < rawSteps.length; i += 1) {
     const st = rawSteps[i];
@@ -111,14 +324,46 @@ export function extractActiveBackgroundTasks(rawSteps = []) {
     const tdDesc = cleanTaskStepTitle(td.description, 52);
     const title = tdTitle || info.detail || tdDesc || '';
     const startedAtMs =
-      getRawStepStartMs(st) || parseIsoMs(td.movedToBackgroundAt) || 0;
-    tasks.push({
+      getRawStepStartMs(st) || Math.floor(parseIsoMs(td.movedToBackgroundAt)) || 0;
+    const orderMs = extractActivityBgRawStartMs(st, td);
+    candidates.push({
       step: st,
       stepId,
       id,
       toolName: info.toolName || 'run_command',
       title,
       startedAtMs,
+      orderMs,
+      order: i,
+      stepIdx: extractActivityBgNumericIdx(st),
+      originCid: extractActivityBgOriginCid(st),
+    });
+  }
+  if (candidates.length === 0) return [];
+
+  const { kills, restarts } = collectActivityBgTerminations(rawSteps);
+  if (kills.length === 0 && restarts.length === 0) {
+    return candidates.map(({ step, stepId, id, toolName, title, startedAtMs }) => ({
+      step,
+      stepId,
+      id,
+      toolName,
+      title,
+      startedAtMs,
+    }));
+  }
+
+  const tasks = [];
+  for (let i = 0; i < candidates.length; i += 1) {
+    const cand = candidates[i];
+    if (isActivityBgCandidateTerminated(cand, kills, restarts)) continue;
+    tasks.push({
+      step: cand.step,
+      stepId: cand.stepId,
+      id: cand.id,
+      toolName: cand.toolName,
+      title: cand.title,
+      startedAtMs: cand.startedAtMs,
     });
   }
   return tasks;
@@ -749,19 +994,8 @@ function isSwarmStepCompletedSuccess(step) {
       return false;
     }
   }
-  const tcSt =
-    typeof step?.metadata?.toolCall?.status === 'string'
-      ? step.metadata.toolCall.status.trim().toUpperCase()
-      : '';
-  if (tcSt) {
-    if (
-      tcSt.includes('ERROR') ||
-      tcSt.includes('CANCEL') ||
-      tcSt.includes('FAIL') ||
-      /(?:WAIT|PEND|RUN|GENERAT|IN_PROGRESS|STREAM)/i.test(tcSt)
-    ) {
-      return false;
-    }
+  if (hasActivityToolCallFailedOrPending(step?.metadata?.toolCall)) {
+    return false;
   }
   return true;
 }
