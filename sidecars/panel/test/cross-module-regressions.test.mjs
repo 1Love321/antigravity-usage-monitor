@@ -3029,3 +3029,419 @@ test('frontend:F03: failed immediate subscriptions are removed and cancellation 
   assert.equal(failedCalls, 1);
   assert.equal(laterCalls, 0);
 });
+
+test('SQLite stale background task reconciliation handles manage_task(kill), pre/post-task restarts, partial kills, and root systemMessage decoding', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { execFileSync } = await import('node:child_process');
+  const { mkdirSync, mkdtempSync, rmSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { readLocalSqliteActiveTasks, readLocalSqliteLiveTail } = await import(
+    '../backend/storage/sqlite/native-live.mjs'
+  );
+  const { readLocalSqliteTrajectory, readLocalSqliteTrajectoryIncremental } = await import(
+    '../backend/storage/sqlite/native-trajectory.mjs'
+  );
+  const { extractActiveBackgroundTasks } = await import('../backend/metrics/activity.mjs');
+
+  const encodeVarint = (val) => {
+    let v = BigInt(val);
+    const out = [];
+    do {
+      let b = Number(v & 0x7fn);
+      v >>= 7n;
+      if (v > 0n) b |= 0x80;
+      out.push(b);
+    } while (v > 0n);
+    return Buffer.from(out);
+  };
+  const encodeLen = (fieldNum, bytes) => {
+    const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes), 'utf8');
+    return Buffer.concat([encodeVarint((fieldNum << 3) | 2), encodeVarint(buf.length), buf]);
+  };
+  const encodeTs = (sec) =>
+    Buffer.concat([encodeVarint((1 << 3) | 0), encodeVarint(sec)]);
+  const encodeToolCall = (name, argsObj) =>
+    Buffer.concat([encodeLen(2, name), encodeLen(3, JSON.stringify(argsObj))]);
+  const encodeStepMeta = ({ createdSec, finishedSec, completedSec, toolCall, stepIndex, cascadeId }) =>
+    Buffer.concat([
+      ...(createdSec ? [encodeLen(1, encodeTs(createdSec))] : []),
+      ...(toolCall ? [encodeLen(4, toolCall)] : []),
+      ...(finishedSec ? [encodeLen(7, encodeTs(finishedSec))] : []),
+      ...(completedSec ? [encodeLen(8, encodeTs(completedSec))] : []),
+      encodeLen(
+        20,
+        Buffer.concat([
+          encodeVarint((2 << 3) | 0),
+          encodeVarint(stepIndex),
+          ...(cascadeId ? [encodeLen(4, cascadeId)] : []),
+        ])
+      ),
+    ]);
+  const encodeTaskDetails = ({ id, title, description, movedSec }) =>
+    Buffer.concat([
+      ...(id ? [encodeLen(1, id)] : []),
+      ...(description ? [encodeLen(4, description)] : []),
+      ...(title ? [encodeLen(7, title)] : []),
+      ...(movedSec ? [encodeLen(8, encodeTs(movedSec))] : []),
+    ]);
+  const encodeSystemMessagePayload = (message) => encodeLen(114, encodeLen(1, message));
+
+  const cid = 'c1d2e3f4-1111-4222-8333-444455556666';
+  const baseSec = Math.floor(Date.now() / 1000) - 7200;
+  const root = mkdtempSync(join(tmpdir(), 'ag-bg-reconcile-'));
+  const geminiDir = join(root, '.gemini');
+  const agyDir = join(geminiDir, 'antigravity');
+  const convDir = join(agyDir, 'conversations');
+  mkdirSync(convDir, { recursive: true });
+
+  try {
+    const sumDbPath = join(agyDir, 'conversation_summaries.db');
+    const sumDb = new DatabaseSync(sumDbPath);
+    sumDb.exec(`
+      CREATE TABLE conversation_summaries (
+        conversation_id TEXT PRIMARY KEY,
+        title TEXT, preview TEXT, status TEXT, source TEXT,
+        parent_conversation_id TEXT, nesting_depth INTEGER, agent_name TEXT,
+        not_fully_idle INTEGER, killed INTEGER, step_count INTEGER,
+        last_modified_time TEXT, app_data_dir TEXT, raw_summary BLOB
+      );
+      CREATE TABLE conversation_parents (conversation_id TEXT, parent_id TEXT);
+    `);
+    sumDb
+      .prepare(
+        `INSERT INTO conversation_summaries
+         (conversation_id, title, preview, status, source, parent_conversation_id, nesting_depth, agent_name, not_fully_idle, killed, step_count, last_modified_time, app_data_dir)
+         VALUES (?, 'Project build check', '', 'CASCADE_RUN_STATUS_IDLE', 'CORTEX_TRAJECTORY_SOURCE_INTERACTIVE_CASCADE', '', 0, '', 1, 0, 5, ?, 'antigravity')`
+      )
+      .run(cid, new Date((baseSec + 100) * 1000).toISOString());
+    sumDb.close();
+
+    const convDbPath = join(convDir, `${cid}.db`);
+    const convDb = new DatabaseSync(convDbPath);
+    convDb.exec(`
+      CREATE TABLE trajectory_meta (trajectory_id TEXT PRIMARY KEY, cascade_id TEXT, trajectory_type INTEGER, source INTEGER);
+      CREATE TABLE steps (
+        idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER,
+        metadata BLOB, task_details BLOB, step_payload BLOB
+      );
+      CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);
+    `);
+    convDb.prepare('INSERT INTO trajectory_meta VALUES (?, ?, 4, 12)').run(cid, cid);
+    const insStep = convDb.prepare(
+      'INSERT INTO steps (idx, step_type, status, metadata, task_details, step_payload) VALUES (?, ?, ?, ?, ?, ?)'
+    );
+
+    // idx 0: USER_INPUT
+    insStep.run(
+      0,
+      14,
+      3,
+      encodeStepMeta({ createdSec: baseSec - 120, stepIndex: 0, cascadeId: cid }),
+      null,
+      encodeLen(1, 'Build project artifact')
+    );
+    // idx 1: PRE-task server restart SYSTEM_MESSAGE (must NOT hide idx 2 started later)
+    insStep.run(
+      1,
+      101,
+      3,
+      encodeStepMeta({ createdSec: baseSec - 60, stepIndex: 1, cascadeId: cid }),
+      null,
+      encodeSystemMessagePayload('[Notice] All your background tasks have been stopped due to server restart.')
+    );
+    // idx 2: genuine 2-hour RUNNING background task + idx 3 manage_task(status)
+    insStep.run(
+      2,
+      132,
+      2,
+      encodeStepMeta({
+        createdSec: baseSec,
+        stepIndex: 2,
+        cascadeId: cid,
+        toolCall: encodeToolCall('run_command', {
+          CommandLine: 'npm run build',
+          toolSummary: 'Build project artifact',
+        }),
+      }),
+      encodeTaskDetails({
+        id: `${cid}/task-131`,
+        title: 'Build project artifact',
+        description: 'npm run build',
+        movedSec: baseSec + 5,
+      }),
+      null
+    );
+    insStep.run(
+      3,
+      132,
+      3,
+      encodeStepMeta({
+        createdSec: baseSec + 30,
+        completedSec: baseSec + 31,
+        stepIndex: 3,
+        cascadeId: cid,
+        toolCall: encodeToolCall('manage_task', {
+          Action: 'status',
+          TaskId: `${cid}/task-131`,
+        }),
+      }),
+      null,
+      null
+    );
+    // idx 4: second concurrent RUNNING background task
+    insStep.run(
+      4,
+      132,
+      2,
+      encodeStepMeta({
+        createdSec: baseSec + 40,
+        stepIndex: 4,
+        cascadeId: cid,
+        toolCall: encodeToolCall('run_command', {
+          CommandLine: 'npm run worker',
+          toolSummary: 'Background worker job',
+        }),
+      }),
+      encodeTaskDetails({
+        id: `${cid}/task-140`,
+        title: 'Background worker job',
+        description: 'npm run worker',
+        movedSec: baseSec + 42,
+      }),
+      null
+    );
+
+    // Pre-task restart + status check keep both long-running tasks active
+    assert.deepEqual(
+      readLocalSqliteActiveTasks(convDbPath).map((t) => t.taskDetails?.id),
+      [`${cid}/task-131`, `${cid}/task-140`]
+    );
+
+    // Negative SQLite guards: errored/canceled kills and cloned foreign-origin kill/restart rows (field 4) must NOT suppress
+    const foreignCid = '99999999-1111-4222-8333-444455556666';
+    insStep.run(
+      5,
+      132,
+      7, // CORTEX_STEP_STATUS_ERROR
+      encodeStepMeta({
+        createdSec: baseSec + 60,
+        completedSec: baseSec + 61,
+        stepIndex: 5,
+        cascadeId: cid,
+        toolCall: encodeToolCall('manage_task', {
+          Action: 'kill',
+          TaskId: `${cid}/task-131`,
+        }),
+      }),
+      null,
+      null
+    );
+    insStep.run(
+      6,
+      132,
+      6, // CORTEX_STEP_STATUS_CANCELED
+      encodeStepMeta({
+        createdSec: baseSec + 65,
+        completedSec: baseSec + 66,
+        stepIndex: 6,
+        cascadeId: cid,
+        toolCall: encodeToolCall('manage_task', {
+          Action: 'kill',
+          TaskId: `${cid}/task-131`,
+        }),
+      }),
+      null,
+      null
+    );
+    insStep.run(
+      7,
+      132,
+      3,
+      encodeStepMeta({
+        createdSec: baseSec + 70,
+        completedSec: baseSec + 71,
+        stepIndex: 7,
+        cascadeId: foreignCid,
+        toolCall: encodeToolCall('manage_task', {
+          Action: 'kill',
+          TaskId: `${cid}/task-131`,
+        }),
+      }),
+      null,
+      null
+    );
+    insStep.run(
+      8,
+      132,
+      3,
+      encodeStepMeta({
+        createdSec: baseSec + 75,
+        completedSec: baseSec + 76,
+        stepIndex: 8,
+        cascadeId: foreignCid,
+        toolCall: encodeToolCall('manage_task', {
+          Action: 'kill',
+          TaskId: 'task-131',
+        }),
+      }),
+      null,
+      null
+    );
+    insStep.run(
+      9,
+      101,
+      3,
+      encodeStepMeta({ createdSec: baseSec + 80, stepIndex: 9, cascadeId: foreignCid }),
+      null,
+      encodeSystemMessagePayload('[Notice] All your background tasks have been stopped due to server restart.')
+    );
+    assert.deepEqual(
+      readLocalSqliteActiveTasks(convDbPath).map((t) => t.taskDetails?.id),
+      [`${cid}/task-131`, `${cid}/task-140`]
+    );
+
+    // Append completed manage_task(kill) for task-131 while host leaves steps[2].status=2 and not_fully_idle=1
+    insStep.run(
+      10,
+      132,
+      3,
+      encodeStepMeta({
+        createdSec: baseSec + 120,
+        completedSec: baseSec + 121,
+        stepIndex: 10,
+        cascadeId: cid,
+        toolCall: encodeToolCall('manage_task', {
+          Action: 'kill',
+          TaskId: `${cid}/task-131`,
+        }),
+      }),
+      null,
+      null
+    );
+
+    // Multi-task partial kill removes task-131 while preserving task-140
+    assert.deepEqual(
+      readLocalSqliteActiveTasks(convDbPath).map((t) => t.taskDetails?.id),
+      [`${cid}/task-140`]
+    );
+
+    // Post-task server restart (using completedAt metadata fallback) clears task-140 across all SQLite readers
+    insStep.run(
+      11,
+      101,
+      3,
+      encodeStepMeta({ completedSec: baseSec + 200, stepIndex: 11, cascadeId: cid }),
+      null,
+      encodeSystemMessagePayload('[Notice] All your background tasks have been stopped due to server restart.')
+    );
+    assert.deepEqual(readLocalSqliteActiveTasks(convDbPath), []);
+
+    const tail = readLocalSqliteLiveTail(convDbPath, 16);
+    const tailSys = tail?.steps?.find((s) => s.idx === 11);
+    assert.equal(Boolean(tailSys?.systemMessage?.message), true);
+    assert.deepEqual(extractActiveBackgroundTasks(tail.steps), []);
+
+    const fullTraj = readLocalSqliteTrajectory(convDbPath, { cascadeId: cid, isRunning: true });
+    const fullSys = fullTraj?.steps?.find((s) => s.idx === 11);
+    assert.equal(Boolean(fullSys?.systemMessage?.message), true);
+    assert.deepEqual(extractActiveBackgroundTasks(fullTraj.steps), []);
+
+    // Foreign-origin rows (7..9) trigger full-scan fallback (null) in incremental trajectory reader
+    assert.equal(
+      readLocalSqliteTrajectoryIncremental(
+        convDbPath,
+        { stableRawIdx: 3, stableRawRowCount: 4, stableMaxGenIdx: -1 },
+        { cascadeId: cid, isRunning: true }
+      ),
+      null
+    );
+
+    // Without foreign-origin rows in the tail, incremental trajectory reader decodes root systemMessage when active candidates exist
+    convDb.exec('DELETE FROM steps WHERE idx IN (7, 8, 9)');
+    const incTraj = readLocalSqliteTrajectoryIncremental(
+      convDbPath,
+      { stableRawIdx: 3, stableRawRowCount: 4, stableMaxGenIdx: -1 },
+      { cascadeId: cid, isRunning: true }
+    );
+    const incSys = incTraj?.steps?.find((s) => s.idx === 11);
+    assert.equal(Boolean(incSys?.systemMessage?.message), true);
+    assert.deepEqual(extractActiveBackgroundTasks(incTraj.steps), []);
+
+    // Reset convDb to single task-131 + E2E telemetry verification matching host bug (steps[2].status stays 2, not_fully_idle stays 1)
+    convDb.exec('DELETE FROM steps WHERE idx >= 4');
+    convDb.close();
+
+    const dataDir = join(root, 'um-data');
+    mkdirSync(dataDir, { recursive: true });
+    const telUrl = new URL('../backend/telemetry/service.mjs', import.meta.url).href;
+    const cfgUrl = new URL('../backend/', import.meta.url).href;
+    const childScript = `
+      import http from 'node:http';
+      import { buildTelemetryPayloadInternal } from ${JSON.stringify(telUrl)};
+      import { setLsRuntimeEndpoint } from ${JSON.stringify(new URL('./core/environment.mjs', cfgUrl).href)};
+      const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+
+      const cid = ${JSON.stringify(cid)};
+      const baseSec = ${baseSec};
+      const srv = http.createServer((req, res) => {
+        req.resume();
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end('{}');
+      });
+      await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+      setLsRuntimeEndpoint('http://127.0.0.1:' + srv.address().port, 'test-csrf', { isDynamic: false });
+
+      try {
+        const t1 = await buildTelemetryPayloadInternal(cid, { range: 'all', forceRefresh: true });
+
+        // Host returns cancelled from manage_task(kill) but leaves steps[2].status=2 and not_fully_idle=1
+        const updConv = new DatabaseSync(${JSON.stringify(convDbPath)});
+        const metaBytes = Buffer.from(${JSON.stringify(
+          encodeStepMeta({
+            createdSec: baseSec + 180,
+            completedSec: baseSec + 181,
+            stepIndex: 5,
+            cascadeId: cid,
+            toolCall: encodeToolCall('manage_task', {
+              Action: 'kill',
+              TaskId: `${cid}/task-131`,
+            }),
+          }).toString('base64')
+        )}, 'base64');
+        updConv.prepare('INSERT INTO steps (idx, step_type, status, metadata, task_details, step_payload) VALUES (5, 132, 3, ?, NULL, NULL)').run(metaBytes);
+        updConv.close();
+
+        const updSum = new DatabaseSync(${JSON.stringify(sumDbPath)});
+        updSum.prepare('UPDATE conversation_summaries SET step_count = 5, last_modified_time = ? WHERE conversation_id = ?').run(new Date((baseSec + 182) * 1000).toISOString(), cid);
+        updSum.close();
+
+        const t2 = await buildTelemetryPayloadInternal(cid, { range: 'all', forceRefresh: false });
+        console.log(JSON.stringify({ rc1: t1.runningConversations, rc2: t2.runningConversations }));
+      } finally {
+        srv.closeAllConnections?.();
+        srv.close();
+      }
+      process.exit(0);
+    `;
+    const childOut = execFileSync(process.execPath, ['--input-type=module', '-e', childScript], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        ANTIGRAVITY_GEMINI_DIR: geminiDir,
+        ANTIGRAVITY_APP_DATA_DIR: '',
+        USAGE_MONITOR_APP_DATA_DIR: '',
+        ANTIGRAVITY_EXECUTABLE_DATA_DIR: dataDir,
+        ANTIGRAVITY_LS_ADDRESS: 'test.invalid',
+      },
+      timeout: 20_000,
+    });
+    const parsed = JSON.parse(childOut.trim().split('\n').pop());
+    assert.equal(parsed.rc1.length, 1);
+    assert.equal(parsed.rc1[0].mainActivity?.actionKey, 'background_task');
+    assert.equal(parsed.rc1[0].mainActivity?.detail, 'Build project artifact');
+    assert.equal(parsed.rc2.length, 0, 'Killed task must clear runningConversations even when not_fully_idle remains 1');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

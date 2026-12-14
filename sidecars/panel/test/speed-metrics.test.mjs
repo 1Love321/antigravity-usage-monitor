@@ -906,3 +906,219 @@ test('Issue #98: stream_tps stays default-off across all 4 surfaces and renders 
   assert.equal(cliJson.speed.tps, 30.3);
   assert.equal(cliJson.speed.streamTps, 92.4);
 });
+
+test('extractActiveBackgroundTasks reconciles manage_task(kill/cancel) and post-task server restarts without suppressing genuine long-running tasks', () => {
+  const makeBgTaskStep = (idx, id, title, createdAt, movedAt, extraMeta = {}) => ({
+    idx,
+    type: 'CORTEX_STEP_TYPE_RUN_COMMAND',
+    status: 'CORTEX_STEP_STATUS_RUNNING',
+    metadata: {
+      createdAt,
+      sourceTrajectoryStepInfo: { stepIndex: idx, cascadeId: extraMeta.cascadeId || 'conv-1' },
+      toolCall: {
+        name: 'run_command',
+        argumentsJson: JSON.stringify({ CommandLine: 'npm run build', toolSummary: title }),
+      },
+    },
+    taskDetails: {
+      id,
+      title,
+      movedToBackgroundAt: movedAt || createdAt,
+    },
+  });
+  const makeManageTaskStep = (idx, action, taskId, createdAt, opts = {}) => ({
+    idx,
+    type: 'CORTEX_STEP_TYPE_GENERIC',
+    status: opts.status || 'CORTEX_STEP_STATUS_DONE',
+    ...(opts.error ? { error: opts.error } : {}),
+    ...(opts.errorMessage ? { errorMessage: opts.errorMessage } : {}),
+    metadata: {
+      createdAt,
+      ...(opts.completedAt ? { completedAt: opts.completedAt } : {}),
+      sourceTrajectoryStepInfo: { stepIndex: idx, cascadeId: opts.cascadeId || 'conv-1' },
+      toolCall: {
+        name: opts.toolName || 'manage_task',
+        argumentsJson: JSON.stringify({ Action: action, TaskId: taskId }),
+      },
+    },
+  });
+  const makeRestartNotice = (idx, createdAt, { system = true, cascadeId = 'conv-1' } = {}) =>
+    system
+      ? {
+          idx,
+          type: 'CORTEX_STEP_TYPE_SYSTEM_MESSAGE',
+          status: 'CORTEX_STEP_STATUS_DONE',
+          metadata: {
+            createdAt,
+            sourceTrajectoryStepInfo: { stepIndex: idx, cascadeId },
+          },
+          systemMessage: {
+            message: `[Message] timestamp=${createdAt} sender=system content=[Notice] All your background tasks have been stopped due to server restart.`,
+          },
+        }
+      : {
+          idx,
+          type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+          status: 'CORTEX_STEP_STATUS_DONE',
+          metadata: {
+            createdAt,
+            sourceTrajectoryStepInfo: { stepIndex: idx, cascadeId },
+          },
+          plannerResponse: {
+            response: 'Quoting "[Notice] All your background tasks have been stopped due to server restart." in discussion.',
+          },
+        };
+
+  // 1. Pre-task restart notice, non-system mentions, list/status/send_input, failed/canceled kills, and cross-conv kills do NOT hide an active 6h task
+  const preRestart = makeRestartNotice(10, '2026-12-14T00:00:00Z');
+  const longTask = makeBgTaskStep(131, 'conv-1/task-131', 'Build project artifact', '2026-12-14T01:00:00Z', '2026-12-14T01:00:10Z');
+  const concurrentTask = makeBgTaskStep(140, 'conv-1/task-140', 'Long training run', '2026-12-14T01:05:00Z', '2026-12-14T01:05:10Z');
+  const quotedRestart = makeRestartNotice(145, '2026-12-14T02:00:00Z', { system: false });
+  const listStep = makeManageTaskStep(150, 'list', '', '2026-12-14T02:05:00Z');
+  const statusStep = makeManageTaskStep(151, 'status', 'conv-1/task-131', '2026-12-14T02:06:00Z');
+  const inputStep = makeManageTaskStep(152, 'send_input', 'conv-1/task-131', '2026-12-14T02:07:00Z');
+  const errKill = makeManageTaskStep(153, 'kill', 'conv-1/task-131', '2026-12-14T02:08:00Z', {
+    status: 'CORTEX_STEP_STATUS_ERROR',
+    errorMessage: { message: 'transient rpc failure' },
+  });
+  const cancelledKill = makeManageTaskStep(154, 'kill', 'conv-1/task-131', '2026-12-14T02:09:00Z', {
+    status: 'CORTEX_STEP_STATUS_CANCELED',
+  });
+  const crossConvKill = makeManageTaskStep(155, 'kill', 'conv-2/task-131', '2026-12-14T02:10:00Z', {
+    cascadeId: 'conv-2',
+  });
+  const endTurn = {
+    idx: 160,
+    type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    metadata: { createdAt: '2026-12-14T07:00:00Z', finishedGeneratingAt: '2026-12-14T07:00:05Z' },
+    plannerResponse: { response: 'Still waiting on background build.' },
+  };
+
+  const keptBoth = extractActiveBackgroundTasks([
+    preRestart,
+    longTask,
+    concurrentTask,
+    quotedRestart,
+    listStep,
+    statusStep,
+    inputStep,
+    errKill,
+    cancelledKill,
+    crossConvKill,
+    endTurn,
+  ]);
+  assert.deepEqual(
+    keptBoth.map((t) => t.id),
+    ['conv-1/task-131', 'conv-1/task-140']
+  );
+  const longLiveAct = extractLiveActivity([preRestart, longTask, endTurn], true);
+  assert.equal(longLiveAct.actionKey, 'background_task');
+  assert.equal(longLiveAct.detail, 'Build project artifact');
+
+  // 2. Partial kill via completed default_api:manage_task removes conv-1/task-131 while preserving conv-1/task-140
+  const kill131 = makeManageTaskStep(257, 'kill', 'conv-1/task-131', '2026-12-14T03:00:00Z', {
+    completedAt: '2026-12-14T03:00:01Z',
+    toolName: 'default_api:manage_task',
+  });
+  const afterPartialKill = extractActiveBackgroundTasks([
+    preRestart,
+    longTask,
+    concurrentTask,
+    kill131,
+    endTurn,
+  ]);
+  assert.deepEqual(
+    afterPartialKill.map((t) => t.id),
+    ['conv-1/task-140']
+  );
+
+  // 3. Session-local short TaskId & Action="cancel" also reconcile safely, and post-task restart clears earlier tasks while keeping tasks started after restart
+  const cancelShort140 = makeManageTaskStep(260, 'cancel', 'task-140', '2026-12-14T03:05:00Z');
+  assert.deepEqual(
+    extractActiveBackgroundTasks([preRestart, longTask, concurrentTask, kill131, cancelShort140]),
+    []
+  );
+
+  const postRestart = makeRestartNotice(300, '2026-12-14T04:00:00Z');
+  const postRestartNewTask = makeBgTaskStep(
+    310,
+    'conv-1/task-310',
+    'Fresh post-restart task',
+    '2026-12-14T04:01:00Z',
+    '2026-12-14T04:01:05Z'
+  );
+  const afterRestart = extractActiveBackgroundTasks([
+    preRestart,
+    longTask,
+    concurrentTask,
+    postRestart,
+    postRestartNewTask,
+  ]);
+  assert.deepEqual(
+    afterRestart.map((t) => t.id),
+    ['conv-1/task-310']
+  );
+
+  // 4. Unprefixed session-local ID cannot collide across different cascadeIds; toolCall.status failure/pending is ignored
+  const unprefixedTask = makeBgTaskStep(400, 'task-400', 'Unprefixed local build', '2026-12-14T05:00:00Z');
+  const foreignUnprefixedKill = makeManageTaskStep(401, 'kill', 'task-400', '2026-12-14T05:01:00Z', {
+    cascadeId: 'conv-other',
+  });
+  const pendingTcStatusKill = {
+    idx: 402,
+    type: 'CORTEX_STEP_TYPE_GENERIC',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    metadata: {
+      createdAt: '2026-12-14T05:02:00Z',
+      completedAt: '2026-12-14T05:02:01Z',
+      sourceTrajectoryStepInfo: { stepIndex: 402, cascadeId: 'conv-1' },
+      toolCall: {
+        name: 'manage_task',
+        status: 'TOOL_CALL_STATUS_ERROR',
+        argumentsJson: JSON.stringify({ Action: 'kill', TaskId: 'task-400' }),
+      },
+    },
+  };
+  const runningTcStatusKill = {
+    ...pendingTcStatusKill,
+    idx: 403,
+    metadata: {
+      ...pendingTcStatusKill.metadata,
+      toolCall: { ...pendingTcStatusKill.metadata.toolCall, status: 'TOOL_CALL_STATUS_RUNNING' },
+    },
+  };
+  assert.deepEqual(
+    extractActiveBackgroundTasks([unprefixedTask, foreignUnprefixedKill, pendingTcStatusKill, runningTcStatusKill]).map(
+      (t) => t.id
+    ),
+    ['task-400']
+  );
+  const sameOriginUnprefixedKill = makeManageTaskStep(404, 'kill', 'task-400', '2026-12-14T05:03:00Z', {
+    cascadeId: 'conv-1',
+  });
+  assert.deepEqual(extractActiveBackgroundTasks([unprefixedTask, sameOriginUnprefixedKill]), []);
+
+  // 5. Sub-millisecond ISO comparison stays consistent across movedToBackgroundAt and createdAt
+  const subMsTask = {
+    idx: 500,
+    type: 'CORTEX_STEP_TYPE_RUN_COMMAND',
+    status: 'CORTEX_STEP_STATUS_RUNNING',
+    metadata: {
+      sourceTrajectoryStepInfo: { stepIndex: 500, cascadeId: 'conv-1' },
+      toolCall: { name: 'run_command', argumentsJson: JSON.stringify({ toolSummary: 'Sub-ms build' }) },
+    },
+    taskDetails: {
+      id: 'conv-1/task-500',
+      title: 'Sub-ms build',
+      movedToBackgroundAt: '2026-12-14T06:00:00.001600Z',
+    },
+  };
+  const subMsPreRestart = makeRestartNotice(501, '2026-12-14T06:00:00.001200Z');
+  assert.deepEqual(
+    extractActiveBackgroundTasks([subMsTask, subMsPreRestart]).map((t) => t.id),
+    ['conv-1/task-500']
+  );
+  const subMsPostKill = makeManageTaskStep(499, 'kill', 'conv-1/task-500', '2026-12-14T06:00:00.001900Z');
+  assert.deepEqual(extractActiveBackgroundTasks([subMsTask, subMsPostKill]), []);
+});

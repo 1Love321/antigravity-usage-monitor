@@ -44,7 +44,7 @@ export function buildWindowRemoteRpcExpression(method, body = {}, timeoutMs = 50
         methodName === 'GetCascadeTrajectoryGeneratorMetadata';
       if (isTrajMethod && data && typeof data === 'object') {
         try {
-          const KEEP_TOOL_RE = /^(?:default_api:)?(?:swarm|swarm_wait|invoke_subagent|update_steps|update_focus|task_boundary)$/i;
+          const KEEP_TOOL_RE = /^(?:default_api:)?(?:swarm|swarm_wait|invoke_subagent|update_steps|update_focus|task_boundary|manage_task)$/i;
           const DETAIL_PROMPT_TITLE_RE = /(?:skills|user[_-]?rules|mcp[_-]?(?:servers|tools)|subagents|featured[_-]?plugins)/i;
           const DETAIL_PROMPT_TAG_RE = /<(?:skills|user_rules|RULE\\[|mcp_servers|subagents|featured_plugins)\\b/i;
           const slimPlannerConfig = (pc) => {

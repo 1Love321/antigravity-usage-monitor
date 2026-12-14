@@ -275,6 +275,8 @@ export function readLocalSqliteTrajectory(dbFilePath, options = {}) {
 
       const payloadSpecsByIdx = new Map();
       const payloadIndices = [];
+      const hasActiveTaskCandidates =
+        isRunning && ownStepRecords.some((rec) => ACTIVE_TASK_STEP_STATUS_NUMS.has(rec.statusNum));
       try {
         for (let i = 0; i < ownStepRecords.length; i++) {
           const rec = ownStepRecords[i];
@@ -289,7 +291,7 @@ export function readLocalSqliteTrajectory(dbFilePath, options = {}) {
             rec.stepTypeNum === 14 ||
             rec.stepTypeNum === 15 ||
             rec.stepTypeNum === 17 ||
-            (isChildTrajectory && rec.stepTypeNum === 101) ||
+            ((isChildTrajectory || hasActiveTaskCandidates) && rec.stepTypeNum === 101) ||
             isInvSub ||
             isGenImg ||
             (inRunningTail && (rec.stepTypeNum !== 132 || !rec.metadata?.toolCall?.argumentsJson))
@@ -299,7 +301,7 @@ export function readLocalSqliteTrajectory(dbFilePath, options = {}) {
               stepTypeNum: rec.stepTypeNum,
               isInvokeSubagent: isInvSub,
               isGenerateImage: isGenImg,
-              includeSystemMessage: isChildTrajectory && rec.stepTypeNum === 101,
+              includeSystemMessage: (isChildTrajectory || hasActiveTaskCandidates) && rec.stepTypeNum === 101,
               keepFullText: inRunningTail,
             });
           }
@@ -719,6 +721,8 @@ export function readLocalSqliteTrajectoryIncremental(dbFilePath, cursor, options
 
       const payloadSpecsByIdx = new Map();
       const payloadIndices = [];
+      const hasActiveTaskCandidates =
+        isRunning && tailStepRecords.some((rec) => ACTIVE_TASK_STEP_STATUS_NUMS.has(rec.statusNum));
       for (let i = 0; i < tailStepRecords.length; i++) {
         const rec = tailStepRecords[i];
         const inRunningTail = isRunning && stableRawRowCount + i >= runningTailStartGlobal;
@@ -732,7 +736,7 @@ export function readLocalSqliteTrajectoryIncremental(dbFilePath, cursor, options
           rec.stepTypeNum === 14 ||
           rec.stepTypeNum === 15 ||
           rec.stepTypeNum === 17 ||
-          (isChildTrajectory && rec.stepTypeNum === 101) ||
+          ((isChildTrajectory || hasActiveTaskCandidates) && rec.stepTypeNum === 101) ||
           isInvSub ||
           isGenImg ||
           (inRunningTail && (rec.stepTypeNum !== 132 || !rec.metadata?.toolCall?.argumentsJson))
@@ -742,7 +746,7 @@ export function readLocalSqliteTrajectoryIncremental(dbFilePath, cursor, options
             stepTypeNum: rec.stepTypeNum,
             isInvokeSubagent: isInvSub,
             isGenerateImage: isGenImg,
-            includeSystemMessage: isChildTrajectory && rec.stepTypeNum === 101,
+            includeSystemMessage: (isChildTrajectory || hasActiveTaskCandidates) && rec.stepTypeNum === 101,
             keepFullText: inRunningTail,
           });
         }

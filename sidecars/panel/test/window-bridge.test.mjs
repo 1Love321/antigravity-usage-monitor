@@ -28,6 +28,8 @@ import { executeBridgeRelaunchAction } from '../backend/api/settings.mjs';
 import {
   isAllowedBridgeOrigin,
 } from '../backend/bridge/transports.mjs';
+import { buildWindowRemoteRpcExpression } from '../backend/bridge/window-rpc.mjs';
+import { extractActiveBackgroundTasks } from '../backend/metrics/activity.mjs';
 import {
   ensureIdeRemoteDebuggingArgv,
   ensureRemoteDebuggingInArgvText,
@@ -10764,4 +10766,120 @@ test('Antigravity 2.40.0 plain HTTP Desktop windows mount cleanly, enforce bridg
     }
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('Remote-SSH slimStepsList retains historical manage_task(kill) steps beyond tailFloor so stale background tasks reconcile cleanly', async () => {
+  const trailingSteps = Array.from({ length: 28 }, (_, i) => ({
+    type: 'CORTEX_STEP_TYPE_GREP_SEARCH',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    grepSearch: { query: `q${i}`, rawOutput: 'Y'.repeat(5000) },
+    metadata: {
+      createdAt: `2026-12-14T00:10:${String(i).padStart(2, '0')}Z`,
+      sourceTrajectoryStepInfo: { stepIndex: 6 + i, cascadeId: 'conv-1' },
+    },
+  }));
+  const rawSteps = [
+    {
+      type: 'CORTEX_STEP_TYPE_USER_INPUT',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      userInput: { userResponse: 'Run remote build and cleanup' },
+      metadata: {
+        createdAt: '2026-12-14T00:00:00Z',
+        sourceTrajectoryStepInfo: { stepIndex: 0, cascadeId: 'conv-1' },
+      },
+    },
+    {
+      type: 'CORTEX_STEP_TYPE_RUN_COMMAND',
+      status: 'CORTEX_STEP_STATUS_RUNNING',
+      metadata: {
+        createdAt: '2026-12-14T00:01:00Z',
+        sourceTrajectoryStepInfo: { stepIndex: 1, cascadeId: 'conv-1' },
+        toolCall: {
+          name: 'run_command',
+          argumentsJson: JSON.stringify({ CommandLine: 'npm run build', toolSummary: 'Build project artifact' }),
+        },
+      },
+      taskDetails: {
+        id: 'conv-1/task-131',
+        title: 'Build project artifact',
+        movedToBackgroundAt: '2026-12-14T00:01:05Z',
+      },
+    },
+    {
+      type: 'CORTEX_STEP_TYPE_RUN_COMMAND',
+      status: 'CORTEX_STEP_STATUS_RUNNING',
+      metadata: {
+        createdAt: '2026-12-14T00:02:00Z',
+        sourceTrajectoryStepInfo: { stepIndex: 2, cascadeId: 'conv-1' },
+        toolCall: {
+          name: 'run_command',
+          argumentsJson: JSON.stringify({ CommandLine: 'npm run worker', toolSummary: 'Remote worker' }),
+        },
+      },
+      taskDetails: {
+        id: 'conv-1/task-140',
+        title: 'Remote worker',
+        movedToBackgroundAt: '2026-12-14T00:02:05Z',
+      },
+    },
+    {
+      type: 'CORTEX_STEP_TYPE_GENERIC',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: {
+        createdAt: '2026-12-14T00:03:00Z',
+        completedAt: '2026-12-14T00:03:01Z',
+        sourceTrajectoryStepInfo: { stepIndex: 3, cascadeId: 'conv-1' },
+        toolCall: {
+          name: 'manage_task',
+          argumentsJson: JSON.stringify({ Action: 'kill', TaskId: 'conv-1/task-131' }),
+        },
+      },
+    },
+    ...trailingSteps,
+  ];
+
+  const fakeWindow = {
+    location: { origin: 'https://127.0.0.1:41999', host: '127.0.0.1:41999', protocol: 'https:' },
+    __APP_CONFIG__: { csrfToken: 'tok-remote-bg' },
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        numTotalSteps: rawSteps.length,
+        trajectory: {
+          cascadeId: 'conv-1',
+          metadata: { createdAt: '2026-12-14T00:00:00Z' },
+          steps: rawSteps,
+          generatorMetadata: [],
+        },
+      }),
+    }),
+  };
+
+  const expr = buildWindowRemoteRpcExpression('GetCascadeTrajectory', { cascadeId: 'conv-1' }, 5000, '');
+  const out = await new Function('window', `return ${expr}`)(fakeWindow);
+  assert.equal(out.ok, true);
+  const projectedSteps = out.data.trajectory.steps;
+  assert.equal(projectedSteps[3].metadata?.toolCall?.name, 'manage_task');
+  assert.match(String(projectedSteps[3].metadata?.toolCall?.argumentsJson || ''), /conv-1\/task-131/);
+  assert.deepEqual(
+    extractActiveBackgroundTasks(projectedSteps).map((t) => t.id),
+    ['conv-1/task-140']
+  );
+
+  // When a post-task server-restart notice also appears before tailFloor, both tasks reconcile to []
+  rawSteps.splice(4, 0, {
+    type: 'CORTEX_STEP_TYPE_SYSTEM_MESSAGE',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    metadata: {
+      createdAt: '2026-12-14T00:04:00Z',
+      sourceTrajectoryStepInfo: { stepIndex: 4, cascadeId: 'conv-1' },
+    },
+    systemMessage: {
+      message: '[Notice] All your background tasks have been stopped due to server restart.',
+    },
+  });
+  const outRestart = await new Function('window', `return ${expr}`)(fakeWindow);
+  assert.equal(outRestart.ok, true);
+  assert.deepEqual(extractActiveBackgroundTasks(outRestart.data.trajectory.steps), []);
 });
