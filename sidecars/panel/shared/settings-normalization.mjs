@@ -1841,6 +1841,12 @@ export const STEP_UNIT_COLUMN_KEYS = Object.freeze([
   'cost',
 ]);
 
+export const STEP_DENSITY_COLUMN_KEYS = Object.freeze([
+  'step',
+  'time',
+  ...STEP_UNIT_COLUMN_KEYS,
+]);
+
 export const MAX_CUSTOM_STRUCTURE_PRESETS = 8;
 
 export const DEFAULT_MODULE_CONFIGS = Object.freeze({
@@ -2575,7 +2581,7 @@ export function normalizeStepColumnConfigs(raw) {
     if (STEP_COLORABLE_COLUMN_KEYS.includes(colKey) && typeof cfg.color === 'boolean') {
       entry.color = cfg.color;
     }
-    if (STEP_UNIT_COLUMN_KEYS.includes(colKey) && cfg.density === 'compact') {
+    if (STEP_DENSITY_COLUMN_KEYS.includes(colKey) && cfg.density === 'compact') {
       entry.density = 'compact';
     }
     if (Object.keys(entry).length > 0) {

@@ -111,16 +111,17 @@ function resolveSegmentDisplay(seg, parts, st) {
   }
 }
 
-function formatStepClockTime(createdAtMs) {
+function formatStepClockTime(createdAtMs, { compact = false } = {}) {
   const ms = Number(createdAtMs || 0);
   if (!(ms > 0) || !Number.isFinite(ms)) {
     return { text: '—', title: '' };
   }
   const d = new Date(ms);
   const pad = (n) => String(n).padStart(2, '0');
-  const hhmmss = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const hhmm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const hhmmss = `${hhmm}:${pad(d.getSeconds())}`;
   const full = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hhmmss}`;
-  return { text: hhmmss, title: full };
+  return { text: compact ? hhmm : hhmmss, title: full };
 }
 
 export function isCompactionStepItem(st) {
@@ -135,15 +136,17 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
     key: 'step',
     thLabel: () => t('stepCol.step.th'),
     optLabel: () => t('stepCol.step.opt'),
-    sigPart: (st) => `${st.stepIndex}`,
+    sigPart: (st, ctx) => `${st.stepIndex}:${buildStepColStageSig(ctx, 'step', '')}`,
     sortValue: (st) => finiteSortNum(st?.stepIndex),
     createCell: () => {
       const valEl = h('span');
       const td = h('td', {}, [valEl]);
       return { td, refs: { td, valEl } };
     },
-    updateCell: (refs, st) => {
-      patchText(refs.valEl, `#${Number(st.stepIndex)}`);
+    updateCell: (refs, st, ctx) => {
+      const colCfg = ctx?.displaySettings?.stepColumnConfigs?.step;
+      const stepNum = Number(st.stepIndex);
+      patchText(refs.valEl, colCfg?.density === 'compact' ? `${stepNum}` : `#${stepNum}`);
     },
   },
 
@@ -151,15 +154,18 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
     key: 'time',
     thLabel: () => t('stepCol.time.th'),
     optLabel: () => t('stepCol.time.opt'),
-    sigPart: (st) => `${st.createdAtMs || 0}`,
+    sigPart: (st, ctx) => `${st.createdAtMs || 0}:${buildStepColStageSig(ctx, 'time', '')}`,
     sortValue: (st) => finiteSortNum(st?.createdAtMs, { allowZero: false }),
     createCell: () => {
       const valEl = h('span');
       const td = h('td', { className: 'text-muted' }, [valEl]);
       return { td, refs: { td, valEl } };
     },
-    updateCell: (refs, st) => {
-      const { text, title } = formatStepClockTime(st.createdAtMs);
+    updateCell: (refs, st, ctx) => {
+      const colCfg = ctx?.displaySettings?.stepColumnConfigs?.time;
+      const { text, title } = formatStepClockTime(st.createdAtMs, {
+        compact: colCfg?.density === 'compact',
+      });
       patchText(refs.valEl, text);
       patchAttr(refs.td, 'title', title || null);
     },

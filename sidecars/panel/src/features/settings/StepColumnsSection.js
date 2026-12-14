@@ -9,6 +9,7 @@ import {
   DEFAULT_STEP_TABLE_COLUMNS as DEFAULT_CLIENT_STEP_COLUMNS,
   DEFAULT_STEP_TOKEN_COMBO_FORMAT as DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT,
   STEP_COLORABLE_COLUMN_KEYS,
+  STEP_DENSITY_COLUMN_KEYS,
   STEP_UNIT_COLUMN_KEYS,
   normalizeStepColumnConfigs,
   normalizeStepTableColumns as normalizeClientStepColumns,
@@ -72,9 +73,10 @@ export function StepColumnsSection({
     const colCfg = draftStepColumnConfigs[colKey] || {};
     const canColor = STEP_COLORABLE_COLUMN_KEYS.includes(colKey);
     const canUnit = STEP_UNIT_COLUMN_KEYS.includes(colKey);
+    const canDensity = STEP_DENSITY_COLUMN_KEYS.includes(colKey);
     const stageFamily = resolveMetricStageFamilyForKey(colKey);
 
-    if (canColor || canUnit) {
+    if (canColor || canDensity) {
       const styleRows = [];
       if (canColor) {
         const isSpeedCol = colKey === 'tps' || colKey === 'stream_tps';
@@ -101,9 +103,12 @@ export function StepColumnsSection({
           ])
         );
       }
-      if (canUnit) {
+      if (canDensity) {
+        const densityLabel = t(
+          canUnit ? 'settings.str.stepColDensityLabel' : 'settings.str.slotDensityLabel'
+        );
         const unitSeg = SegmentedControl({
-          ariaLabel: t('settings.str.stepColDensityLabel'),
+          ariaLabel: densityLabel,
           modelValue: colCfg.density === 'compact' ? 'compact' : 'full',
           options: [
             { value: 'full', label: t('settings.str.densityFull') },
@@ -116,7 +121,7 @@ export function StepColumnsSection({
           h('div', { className: 'canvas-menu-section-row' }, [
             h('span', {
               className: 'canvas-menu-section-label',
-              text: t('settings.str.stepColDensityLabel'),
+              text: densityLabel,
             }),
             unitSeg.el,
           ])
