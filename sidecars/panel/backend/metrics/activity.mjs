@@ -83,8 +83,19 @@ const ACTIVITY_NON_SUCCESS_STEP_STATUS_RE =
   /(?:ERROR|INVALID|CLEARED|CANCELED|CANCELLED|INTERRUPTED|FAILED)/i;
 const ACTIVITY_TOOL_CALL_FAILED_OR_PENDING_RE =
   /(?:ERROR|CANCEL|FAIL|INTERRUPT|INVALID|WAIT|PEND|RUN|GENERAT|IN_PROGRESS|STREAM)/i;
-const ACTIVITY_SERVER_RESTART_NOTICE_RE =
-  /\bAll your background tasks have been stopped due to server restart\b/i;
+const ACTIVITY_SERVER_RESTART_ENVELOPE_RE =
+  /^\[Message\](?:(?!\bcontent=)[^\r\n])*\bsender=system\b(?:(?!\bcontent=)[^\r\n])*\bcontent=\[Notice\]\s*All your (?:subagents and )?background tasks have been stopped due to server restart\b/i;
+const ACTIVITY_SERVER_RESTART_BARE_NOTICE_RE =
+  /^\[Notice\]\s*All your (?:subagents and )?background tasks have been stopped due to server restart\b/i;
+
+function isActivityServerRestartNotice(msg) {
+  const trimmed = String(msg || '').trim();
+  if (!trimmed) return false;
+  return (
+    ACTIVITY_SERVER_RESTART_ENVELOPE_RE.test(trimmed) ||
+    ACTIVITY_SERVER_RESTART_BARE_NOTICE_RE.test(trimmed)
+  );
+}
 
 function hasActivityToolCallFailedOrPending(toolCall) {
   const tcSt = typeof toolCall?.status === 'string' ? toolCall.status.trim().toUpperCase() : '';
@@ -202,7 +213,7 @@ function collectActivityBgTerminations(rawSteps) {
       const msg = String(
         st.systemMessage?.message || (typeof st.content === 'string' ? st.content : '') || ''
       );
-      if (msg && ACTIVITY_SERVER_RESTART_NOTICE_RE.test(msg)) {
+      if (msg && isActivityServerRestartNotice(msg)) {
         restarts.push({
           order: i,
           stepIdx,
@@ -252,10 +263,18 @@ function isActivityBgCandidateTerminated(cand, kills, restarts) {
     const sameOrigin = !cand.originCid || !kill.originCid || cand.originCid === kill.originCid;
     const exactMatch = Boolean(normId && kill.taskId === normId && (normId.includes('/') || sameOrigin));
     let shortMatch = false;
-    if (!exactMatch && !kill.taskId.includes('/') && sameOrigin) {
-      shortMatch =
-        (Boolean(normId) && normId.endsWith(`/${kill.taskId}`)) ||
-        (!normId && Number.isFinite(cand.stepIdx) && kill.taskId === `task-${cand.stepIdx}`);
+    if (!exactMatch && sameOrigin) {
+      if (!kill.taskId.includes('/')) {
+        shortMatch =
+          (Boolean(normId) && normId.endsWith(`/${kill.taskId}`)) ||
+          (!normId && Number.isFinite(cand.stepIdx) && kill.taskId === `task-${cand.stepIdx}`);
+      } else if (normId && !normId.includes('/')) {
+        shortMatch = cand.originCid
+          ? kill.taskId === `${cand.originCid}/${normId}`
+          : kill.taskId.endsWith(`/${normId}`);
+      } else if (!normId && Number.isFinite(cand.stepIdx) && cand.originCid) {
+        shortMatch = kill.taskId === `${cand.originCid}/task-${cand.stepIdx}`;
+      }
     }
     if (!exactMatch && !shortMatch) continue;
     if (isActivityBgSignalAfterCandidate(kill, cand, true)) {

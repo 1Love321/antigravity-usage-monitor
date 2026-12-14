@@ -15,85 +15,99 @@ import { existsSync } from 'node:fs';
 import { UUID_FILE_RE, pickReadOnlySqliteOpts } from './native-summary.mjs';
 import { toUint8Array } from '../proto-wire.mjs';
 import { decodeProtoGeneratorMeta, decodeProtoTrajectoryMetadataSlice } from './native-metadata.mjs';
+import { extractActiveBackgroundTasks } from '../../metrics/activity.mjs';
 
 export const ACTIVE_TASK_STEP_STATUS_NUMS = new Set([1, 2, 8, 9, 11]);
 
 const ACTIVE_TASK_STATUS_SQL = '1, 2, 8, 9, 11';
 
-const SQLITE_SERVER_RESTART_NOTICE_RE =
-  /\bAll your background tasks have been stopped due to server restart\b/i;
+const SQLITE_MANAGE_TASK_NEEDLE_LOWER = Buffer.from('manage_task');
+const SQLITE_MANAGE_TASK_NEEDLE_UPPER = Buffer.from('MANAGE_TASK');
+const SQLITE_RESTART_NEEDLE_LOWER = Buffer.from('server restart');
+const SQLITE_RESTART_NEEDLE_TITLE = Buffer.from('Server Restart');
+const SQLITE_RESTART_NEEDLE_UPPER = Buffer.from('SERVER RESTART');
 
-function parseSqliteBgIsoMs(value) {
-  if (typeof value !== 'string' || !value) return 0;
-  const ms = Date.parse(value);
-  if (!Number.isFinite(ms)) return 0;
-  const fraction = value.match(/\.(\d+)(?:Z|[+-]\d{2}:?\d{2})$/i);
-  if (!fraction) return ms;
-  return Math.floor(ms / 1000) * 1000 + Number(`0.${fraction[1]}`) * 1000;
-}
-
-function extractSqliteBgSystemNoticeMs(meta, msg) {
-  const metaMs = parseSqliteBgIsoMs(
-    meta?.createdAt || meta?.viewableAt || meta?.completedAt || meta?.finishedGeneratingAt
+export function hasSqliteRestartPayloadHint(rawPayload) {
+  const bytes = toUint8Array(rawPayload);
+  if (!bytes || bytes.byteLength === 0) return false;
+  const buf = Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return (
+    buf.includes(SQLITE_RESTART_NEEDLE_LOWER) ||
+    buf.includes(SQLITE_RESTART_NEEDLE_TITLE) ||
+    buf.includes(SQLITE_RESTART_NEEDLE_UPPER)
   );
-  if (metaMs > 0) return metaMs;
-  const tsMatch = String(msg || '').match(/\btimestamp=([0-9T:.+-]+Z?)\b/i);
-  return tsMatch ? parseSqliteBgIsoMs(tsMatch[1]) : 0;
 }
 
-function parseSqliteBgManageTaskKill(toolCall) {
-  const rawName = String(toolCall?.name || '')
-    .trim()
-    .toLowerCase()
-    .replace(/^default_api:/, '');
-  if (rawName !== 'manage_task') return null;
-  const rawArgs = String(toolCall?.argumentsJson || '').trim();
-  if (!rawArgs) return null;
+export function fetchSqliteRestartSystemPayloads(db, candidateIndices) {
+  const out = new Map();
+  if (!db || !Array.isArray(candidateIndices) || candidateIndices.length === 0) {
+    return out;
+  }
   try {
-    const parsed = JSON.parse(rawArgs);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    const action = String(parsed.Action ?? parsed.action ?? '').trim().toLowerCase();
-    if (action !== 'kill' && action !== 'cancel') return null;
-    const taskId = String(parsed.TaskId ?? parsed.taskId ?? parsed.id ?? '').trim().toLowerCase();
-    return taskId ? { taskId } : null;
+    const chunkSize = Math.min(128, SQLITE_IN_CHUNK_SIZE);
+    for (let off = 0; off < candidateIndices.length; off += chunkSize) {
+      const batch = candidateIndices.slice(off, off + chunkSize);
+      const placeholders = batch.map(() => '?').join(',');
+      for (const row of db
+        .prepare(
+          `SELECT idx, step_payload
+           FROM steps
+           WHERE idx IN (${placeholders})
+             AND step_payload IS NOT NULL
+             AND length(step_payload) > 0
+             AND (
+               instr(step_payload, ?) > 0
+               OR instr(step_payload, ?) > 0
+               OR instr(step_payload, ?) > 0
+             )`
+        )
+        .iterate(
+          ...batch,
+          SQLITE_RESTART_NEEDLE_LOWER,
+          SQLITE_RESTART_NEEDLE_TITLE,
+          SQLITE_RESTART_NEEDLE_UPPER
+        )) {
+        if (!row?.step_payload || row.step_payload.byteLength <= 0) continue;
+        try {
+          const decoded = decodeProtoSelectiveStepPayload(row.step_payload, {
+            stepTypeNum: 101,
+            includeSystemMessage: true,
+          });
+          if (decoded?.systemMessage?.message) {
+            out.set(Number(row.idx), decoded);
+          }
+        } catch {
+          // 忽略单步载荷解析异常
+        }
+      }
+    }
   } catch {
-    return null;
+    // 兼容不含 step_payload 列或旧版 SQLite 表结构
   }
+  return out;
 }
 
-function isSqliteBgSignalAfterCandidate(signal, cand, allowSameMs) {
-  if (signal.timestampMs > 0 && cand.startedAtMs > 0) {
-    if (signal.timestampMs > cand.startedAtMs) return true;
-    if (signal.timestampMs < cand.startedAtMs) return false;
-    return allowSameMs ? signal.idx >= cand.idx : signal.idx > cand.idx;
-  }
-  return signal.idx > cand.idx;
-}
-
-function collectSqliteBgTerminations(db, normCid) {
-  const kills = [];
-  const restarts = [];
+function collectSqliteBgTerminationSteps(db, normCid) {
+  const signals = [];
 
   try {
-    const doneToolRows = db
+    for (const row of db
       .prepare(
         `SELECT idx, metadata
          FROM steps
          WHERE step_type = 132
            AND status = 3
            AND metadata IS NOT NULL
+           AND (instr(metadata, ?) > 0 OR instr(metadata, ?) > 0)
          ORDER BY idx ASC`
       )
-      .all();
-    for (const row of doneToolRows || []) {
+      .iterate(SQLITE_MANAGE_TASK_NEEDLE_LOWER, SQLITE_MANAGE_TASK_NEEDLE_UPPER)) {
       const idx = Number(row?.idx);
       if (!Number.isFinite(idx)) continue;
       const metaBytes = toUint8Array(row?.metadata);
       if (!metaBytes || metaBytes.byteLength === 0) continue;
-      const metaBuf = Buffer.isBuffer(metaBytes)
-        ? metaBytes
-        : Buffer.from(metaBytes.buffer, metaBytes.byteOffset, metaBytes.byteLength);
-      if (!metaBuf.includes('manage_task') && !metaBuf.includes('MANAGE_TASK')) continue;
       let metadata = null;
       try {
         metadata = decodeProtoStepMeta(metaBytes, idx);
@@ -104,19 +118,11 @@ function collectSqliteBgTerminations(db, normCid) {
         .trim()
         .toLowerCase();
       if (originCid && normCid && originCid !== normCid) continue;
-      const killArgs = parseSqliteBgManageTaskKill(metadata?.toolCall);
-      if (!killArgs) continue;
-      const timestampMs = parseSqliteBgIsoMs(
-        metadata?.completedAt ||
-          metadata?.finishedGeneratingAt ||
-          metadata?.createdAt ||
-          metadata?.viewableAt
-      );
-      kills.push({
-        taskId: killArgs.taskId,
+      signals.push({
         idx,
-        timestampMs,
-        originCid: originCid || normCid,
+        type: 'CORTEX_STEP_TYPE_GENERIC',
+        status: 'CORTEX_STEP_STATUS_DONE',
+        metadata,
       });
     }
   } catch {
@@ -124,17 +130,25 @@ function collectSqliteBgTerminations(db, normCid) {
   }
 
   try {
-    const sysRows = db
+    for (const row of db
       .prepare(
         `SELECT idx, metadata, step_payload
          FROM steps
          WHERE step_type = 101
            AND step_payload IS NOT NULL
            AND length(step_payload) > 0
+           AND (
+             instr(step_payload, ?) > 0
+             OR instr(step_payload, ?) > 0
+             OR instr(step_payload, ?) > 0
+           )
          ORDER BY idx ASC`
       )
-      .all();
-    for (const row of sysRows || []) {
+      .iterate(
+        SQLITE_RESTART_NEEDLE_LOWER,
+        SQLITE_RESTART_NEEDLE_TITLE,
+        SQLITE_RESTART_NEEDLE_UPPER
+      )) {
       const idx = Number(row?.idx);
       if (!Number.isFinite(idx)) continue;
       let decodedPayload = null;
@@ -146,58 +160,32 @@ function collectSqliteBgTerminations(db, normCid) {
       } catch {
         continue;
       }
-      const msg = String(decodedPayload?.systemMessage?.message || '');
-      if (!msg || !SQLITE_SERVER_RESTART_NOTICE_RE.test(msg)) continue;
-      let metadata = null;
+      if (!decodedPayload?.systemMessage?.message) continue;
+      let metadata = { sourceTrajectoryStepInfo: { stepIndex: idx } };
       if (row?.metadata && row.metadata.byteLength > 0) {
         try {
           metadata = decodeProtoStepMeta(row.metadata, idx);
         } catch {
-          metadata = null;
+          metadata = { sourceTrajectoryStepInfo: { stepIndex: idx } };
         }
       }
       const originCid = String(metadata?.sourceTrajectoryStepInfo?.cascadeId || '')
         .trim()
         .toLowerCase();
       if (originCid && normCid && originCid !== normCid) continue;
-      restarts.push({
+      signals.push({
         idx,
-        timestampMs: extractSqliteBgSystemNoticeMs(metadata, msg),
-        originCid: originCid || normCid,
+        type: 'CORTEX_STEP_TYPE_SYSTEM_MESSAGE',
+        status: 'CORTEX_STEP_STATUS_DONE',
+        metadata,
+        systemMessage: decodedPayload.systemMessage,
       });
     }
   } catch {
     // 兼容不含 step_payload 列的旧版 SQLite 表结构
   }
 
-  return { kills, restarts };
-}
-
-function isSqliteBgCandidateTerminated(cand, kills, restarts) {
-  const normId = String(cand.taskId || '').trim().toLowerCase();
-  for (let i = 0; i < kills.length; i += 1) {
-    const kill = kills[i];
-    const sameOrigin = !cand.originCid || !kill.originCid || cand.originCid === kill.originCid;
-    const exactMatch = Boolean(normId && kill.taskId === normId && (normId.includes('/') || sameOrigin));
-    let shortMatch = false;
-    if (!exactMatch && !kill.taskId.includes('/') && sameOrigin) {
-      shortMatch =
-        (Boolean(normId) && normId.endsWith(`/${kill.taskId}`)) ||
-        (!normId && kill.taskId === `task-${cand.idx}`);
-    }
-    if (!exactMatch && !shortMatch) continue;
-    if (isSqliteBgSignalAfterCandidate(kill, cand, true)) {
-      return true;
-    }
-  }
-  for (let i = 0; i < restarts.length; i += 1) {
-    const rst = restarts[i];
-    if (cand.originCid && rst.originCid && cand.originCid !== rst.originCid) continue;
-    if (isSqliteBgSignalAfterCandidate(rst, cand, false)) {
-      return true;
-    }
-  }
-  return false;
+  return signals;
 }
 
 function isDaemonBackgroundTaskCall(toolCall) {
@@ -420,7 +408,10 @@ export function readLocalSqliteLiveTail(dbFilePath, tailLimit = 16, options = {}
             const decodedPayload = decodeProtoSelectiveStepPayload(rawPayload, {
               stepTypeNum: rec.stepTypeNum,
               isInvokeSubagent: isInvSub,
-              includeSystemMessage: hasRunningTaskCandidates && rec.stepTypeNum === 101,
+              includeSystemMessage:
+                hasRunningTaskCandidates &&
+                rec.stepTypeNum === 101 &&
+                hasSqliteRestartPayloadHint(rawPayload),
               keepFullText: true,
             });
             if (decodedPayload.userInput) stepObj.userInput = decodedPayload.userInput;
@@ -496,7 +487,7 @@ export function readLocalSqliteActiveTasks(dbFilePath) {
       }
       if (!Array.isArray(rows) || rows.length === 0) return [];
 
-      const activeCandidates = [];
+      const activeCandidateSteps = [];
       for (const row of rows) {
         const idx = Number(row?.idx);
         if (!Number.isFinite(idx)) continue;
@@ -537,31 +528,19 @@ export function readLocalSqliteActiveTasks(dbFilePath) {
             ? mapRunningGenericToolStepType(metadata?.toolCall?.name)
             : decodeProtoStepTypeEnum(stepTypeNum);
         const status = decodeProtoStepStatusEnum(statusNum);
-        const startedAtMs =
-          parseSqliteBgIsoMs(metadata.createdAt || metadata.viewableAt) ||
-          parseSqliteBgIsoMs(taskDetails.movedToBackgroundAt) ||
-          0;
-        activeCandidates.push({
-          idx,
-          originCid: originCid || normCid,
-          taskId: String(taskDetails.id || '').trim().toLowerCase(),
-          startedAtMs,
-          step: { idx, type, status, metadata, taskDetails },
-        });
+        activeCandidateSteps.push({ idx, type, status, metadata, taskDetails });
       }
-      if (activeCandidates.length === 0) return [];
+      if (activeCandidateSteps.length === 0) return [];
 
-      const { kills, restarts } = collectSqliteBgTerminations(db, normCid);
-      if (kills.length === 0 && restarts.length === 0) {
-        return activeCandidates.map((cand) => cand.step);
+      const terminationSteps = collectSqliteBgTerminationSteps(db, normCid);
+      if (terminationSteps.length === 0) {
+        return activeCandidateSteps;
       }
 
-      const activeTasks = [];
-      for (const cand of activeCandidates) {
-        if (isSqliteBgCandidateTerminated(cand, kills, restarts)) continue;
-        activeTasks.push(cand.step);
-      }
-      return activeTasks;
+      const reconcileSteps = [...activeCandidateSteps, ...terminationSteps].sort(
+        (a, b) => a.idx - b.idx
+      );
+      return extractActiveBackgroundTasks(reconcileSteps).map((task) => task.step);
     });
     return Array.isArray(res) ? res : [];
   } catch {

@@ -3326,25 +3326,57 @@ test('SQLite stale background task reconciliation handles manage_task(kill), pre
       [`${cid}/task-140`]
     );
 
-    // Post-task server restart (using completedAt metadata fallback) clears task-140 across all SQLite readers
+    // Non-system step_type=101 payloads (unrelated subagent report & task output quoting restart phrase) must NOT suppress task-140 or get decoded unnecessarily
     insStep.run(
       11,
       101,
       3,
-      encodeStepMeta({ completedSec: baseSec + 200, stepIndex: 11, cascadeId: cid }),
+      encodeStepMeta({ createdSec: baseSec + 140, stepIndex: 11, cascadeId: cid }),
       null,
-      encodeSystemMessagePayload('[Notice] All your background tasks have been stopped due to server restart.')
+      encodeSystemMessagePayload(
+        `[Message] timestamp=${new Date((baseSec + 140) * 1000).toISOString()} sender=aaaaaaaa-1111-4222-8333-444455556666 priority=MESSAGE_PRIORITY_HIGH content=# Subagent Audit Report\nEverything looks healthy.`
+      )
+    );
+    insStep.run(
+      12,
+      101,
+      3,
+      encodeStepMeta({ createdSec: baseSec + 150, stepIndex: 12, cascadeId: cid }),
+      null,
+      encodeSystemMessagePayload(
+        `[Message] timestamp=${new Date((baseSec + 150) * 1000).toISOString()} sender=${cid}/task-99 priority=MESSAGE_PRIORITY_HIGH content=Task id "${cid}/task-99" finished with result:\n[Notice] All your subagents and background tasks have been stopped due to server restart.`
+      )
+    );
+    assert.deepEqual(
+      readLocalSqliteActiveTasks(convDbPath).map((t) => t.taskDetails?.id),
+      [`${cid}/task-140`]
+    );
+
+    // Post-task server restart ("subagents and background tasks" variant, using completedAt metadata fallback) clears task-140 across all SQLite readers
+    insStep.run(
+      13,
+      101,
+      3,
+      encodeStepMeta({ completedSec: baseSec + 200, stepIndex: 13, cascadeId: cid }),
+      null,
+      encodeSystemMessagePayload(
+        `[Message] timestamp=${new Date((baseSec + 200) * 1000).toISOString()} sender=system priority=MESSAGE_PRIORITY_LOW content=[Notice] All your subagents and background tasks have been stopped due to server restart. If you want a subagent to continue working, it needs to be revived.`
+      )
     );
     assert.deepEqual(readLocalSqliteActiveTasks(convDbPath), []);
 
     const tail = readLocalSqliteLiveTail(convDbPath, 16);
-    const tailSys = tail?.steps?.find((s) => s.idx === 11);
+    const tailSys = tail?.steps?.find((s) => s.idx === 13);
+    const tailUnrelatedSubagent = tail?.steps?.find((s) => s.idx === 11);
     assert.equal(Boolean(tailSys?.systemMessage?.message), true);
+    assert.equal(Boolean(tailUnrelatedSubagent?.systemMessage), false);
     assert.deepEqual(extractActiveBackgroundTasks(tail.steps), []);
 
     const fullTraj = readLocalSqliteTrajectory(convDbPath, { cascadeId: cid, isRunning: true });
-    const fullSys = fullTraj?.steps?.find((s) => s.idx === 11);
+    const fullSys = fullTraj?.steps?.find((s) => s.idx === 13);
+    const fullUnrelatedSubagent = fullTraj?.steps?.find((s) => s.idx === 11);
     assert.equal(Boolean(fullSys?.systemMessage?.message), true);
+    assert.equal(Boolean(fullUnrelatedSubagent?.systemMessage), false);
     assert.deepEqual(extractActiveBackgroundTasks(fullTraj.steps), []);
 
     // Foreign-origin rows (7..9) trigger full-scan fallback (null) in incremental trajectory reader
@@ -3357,16 +3389,57 @@ test('SQLite stale background task reconciliation handles manage_task(kill), pre
       null
     );
 
-    // Without foreign-origin rows in the tail, incremental trajectory reader decodes root systemMessage when active candidates exist
+    // Without foreign-origin rows in the tail, incremental trajectory reader decodes root restart systemMessage when active taskDetails exist, skipping unrelated 101 payloads
     convDb.exec('DELETE FROM steps WHERE idx IN (7, 8, 9)');
     const incTraj = readLocalSqliteTrajectoryIncremental(
       convDbPath,
       { stableRawIdx: 3, stableRawRowCount: 4, stableMaxGenIdx: -1 },
       { cascadeId: cid, isRunning: true }
     );
-    const incSys = incTraj?.steps?.find((s) => s.idx === 11);
+    const incSys = incTraj?.steps?.find((s) => s.idx === 13);
+    const incUnrelatedSubagent = incTraj?.steps?.find((s) => s.idx === 11);
     assert.equal(Boolean(incSys?.systemMessage?.message), true);
+    assert.equal(Boolean(incUnrelatedSubagent?.systemMessage), false);
     assert.deepEqual(extractActiveBackgroundTasks(incTraj.steps), []);
+
+    // Running root trajectory WITHOUT task_details (e.g. normal streaming planner step status=8) must NOT decode step_type=101 payloads at all
+    const noBgDbPath = join(convDir, 'd2e3f4a5-1111-4222-8333-444455556666.db');
+    const noBgDb = new DatabaseSync(noBgDbPath);
+    noBgDb.exec(`
+      CREATE TABLE trajectory_meta (trajectory_id TEXT PRIMARY KEY, cascade_id TEXT, trajectory_type INTEGER, source INTEGER);
+      CREATE TABLE steps (
+        idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER,
+        metadata BLOB, task_details BLOB, step_payload BLOB
+      );
+      CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);
+    `);
+    const noBgCid = 'd2e3f4a5-1111-4222-8333-444455556666';
+    noBgDb.prepare('INSERT INTO trajectory_meta VALUES (?, ?, 4, 12)').run(noBgCid, noBgCid);
+    const insNoBg = noBgDb.prepare(
+      'INSERT INTO steps (idx, step_type, status, metadata, task_details, step_payload) VALUES (?, ?, ?, ?, ?, ?)'
+    );
+    insNoBg.run(0, 14, 3, encodeStepMeta({ createdSec: baseSec, stepIndex: 0, cascadeId: noBgCid }), null, encodeLen(1, 'Hello'));
+    insNoBg.run(
+      1,
+      101,
+      3,
+      encodeStepMeta({ createdSec: baseSec + 10, stepIndex: 1, cascadeId: noBgCid }),
+      null,
+      encodeSystemMessagePayload(
+        `[Message] timestamp=${new Date((baseSec + 10) * 1000).toISOString()} sender=system priority=MESSAGE_PRIORITY_LOW content=[Notice] All your subagents and background tasks have been stopped due to server restart.`
+      )
+    );
+    insNoBg.run(2, 15, 8, encodeStepMeta({ createdSec: baseSec + 20, stepIndex: 2, cascadeId: noBgCid }), null, null);
+    noBgDb.close();
+    const noBgTraj = readLocalSqliteTrajectory(noBgDbPath, { cascadeId: noBgCid, isRunning: true });
+    assert.equal(Boolean(noBgTraj?.steps?.find((s) => s.idx === 1)?.systemMessage), false);
+    const noBgInc = readLocalSqliteTrajectoryIncremental(
+      noBgDbPath,
+      { stableRawIdx: 0, stableRawRowCount: 1, stableMaxGenIdx: -1 },
+      { cascadeId: noBgCid, isRunning: true }
+    );
+    assert.equal(Boolean(noBgInc?.steps?.find((s) => s.idx === 1)?.systemMessage), false);
+    rmSync(noBgDbPath, { force: true });
 
     // Reset convDb to single task-131 + E2E telemetry verification matching host bug (steps[2].status stays 2, not_fully_idle stays 1)
     convDb.exec('DELETE FROM steps WHERE idx >= 4');

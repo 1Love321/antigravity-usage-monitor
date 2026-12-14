@@ -1121,4 +1121,69 @@ test('extractActiveBackgroundTasks reconciles manage_task(kill/cancel) and post-
   );
   const subMsPostKill = makeManageTaskStep(499, 'kill', 'conv-1/task-500', '2026-12-14T06:00:00.001900Z');
   assert.deepEqual(extractActiveBackgroundTasks([subMsTask, subMsPostKill]), []);
+
+  // 6. Antigravity 2.x "subagents and background tasks" restart notice reconciles, while non-system SYSTEM_MESSAGE task/subagent outputs quoting the notice do NOT suppress
+  const task600 = makeBgTaskStep(600, 'conv-1/task-600', 'Compile release', '2026-12-14T07:00:00Z');
+  const taskOutputQuotingRestart = {
+    idx: 601,
+    type: 'CORTEX_STEP_TYPE_SYSTEM_MESSAGE',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    metadata: {
+      createdAt: '2026-12-14T07:01:00Z',
+      sourceTrajectoryStepInfo: { stepIndex: 601, cascadeId: 'conv-1' },
+    },
+    systemMessage: {
+      message:
+        '[Message] timestamp=2026-12-14T07:01:00Z sender=conv-1/task-599 priority=MESSAGE_PRIORITY_HIGH content=Task id "conv-1/task-599" finished with result:\n[Notice] All your subagents and background tasks have been stopped due to server restart.',
+    },
+  };
+  const subagentQuotingRestart = {
+    idx: 602,
+    type: 'CORTEX_STEP_TYPE_SYSTEM_MESSAGE',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    metadata: {
+      createdAt: '2026-12-14T07:02:00Z',
+      sourceTrajectoryStepInfo: { stepIndex: 602, cascadeId: 'conv-1' },
+    },
+    systemMessage: {
+      message:
+        '[Message] timestamp=2026-12-14T07:02:00Z sender=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee priority=MESSAGE_PRIORITY_HIGH content=Quoted: sender=system content=[Notice] All your background tasks have been stopped due to server restart.',
+    },
+  };
+  assert.deepEqual(
+    extractActiveBackgroundTasks([task600, taskOutputQuotingRestart, subagentQuotingRestart]).map((t) => t.id),
+    ['conv-1/task-600']
+  );
+
+  const subagentsAndBgRestart = {
+    idx: 603,
+    type: 'CORTEX_STEP_TYPE_SYSTEM_MESSAGE',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    metadata: {
+      createdAt: '2026-12-14T07:03:00Z',
+      sourceTrajectoryStepInfo: { stepIndex: 603, cascadeId: 'conv-1' },
+    },
+    systemMessage: {
+      message:
+        '[Message] timestamp=2026-12-14T07:03:00Z sender=system priority=MESSAGE_PRIORITY_LOW content=[Notice] All your subagents and background tasks have been stopped due to server restart. If you want a subagent to continue working, it needs to be revived.',
+    },
+  };
+  const taskAfterCombinedRestart = makeBgTaskStep(604, 'conv-1/task-604', 'Post-restart task', '2026-12-14T07:04:00Z');
+  assert.deepEqual(
+    extractActiveBackgroundTasks([task600, subagentsAndBgRestart, taskAfterCombinedRestart]).map((t) => t.id),
+    ['conv-1/task-604']
+  );
+
+  // 7. Symmetric match: unprefixed local candidate is killed by same-origin prefixed TaskId, but NOT by another conversation's prefixed TaskId
+  const foreignPrefixedKill = makeManageTaskStep(405, 'kill', 'conv-2/task-400', '2026-12-14T05:04:00Z', {
+    cascadeId: 'conv-1',
+  });
+  assert.deepEqual(
+    extractActiveBackgroundTasks([unprefixedTask, foreignPrefixedKill]).map((t) => t.id),
+    ['task-400']
+  );
+  const sameOriginPrefixedKill = makeManageTaskStep(406, 'kill', 'conv-1/task-400', '2026-12-14T05:05:00Z', {
+    cascadeId: 'conv-1',
+  });
+  assert.deepEqual(extractActiveBackgroundTasks([unprefixedTask, sameOriginPrefixedKill]), []);
 });
