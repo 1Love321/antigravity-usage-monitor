@@ -979,7 +979,6 @@ export function mountWindowOverlay() {
         sessionSync.setMountMode(nextMountMode);
         renderCapsuleTelemetry();
         if (panels.popoverOpen) {
-          positionFloatingElements();
           schedulePopoverLayoutSync();
         }
       }
@@ -1179,6 +1178,66 @@ export function mountWindowOverlay() {
         flushHostDomMutationCheck();
       });
     }
+    const BENIGN_STREAM_TAGS = new Set(['SPAN', 'CODE', 'PRE', 'P', 'STRONG', 'EM', 'B', 'I', 'BR', 'LI', 'UL', 'OL', 'A', 'SMALL', 'MARK']);
+    function isBenignStreamNode(node) {
+      if (!node) return true;
+      if (node.nodeType === 3) return true;
+      if (node.nodeType !== 1) return false;
+      const tag = String(node.tagName || '').toUpperCase();
+      if (!BENIGN_STREAM_TAGS.has(tag)) return false;
+      if (node.getAttribute?.('contenteditable') || node.getAttribute?.('role')) return false;
+      if (node.getAttribute?.('data-cascade-id') || node.getAttribute?.('data-selected') || node.getAttribute?.('data-testid')) return false;
+      const kids = node.childNodes;
+      if (kids && kids.length > 8) return false;
+      if (kids) {
+        for (let i = 0; i < kids.length; i += 1) {
+          const c = kids[i];
+          if (c && c.nodeType !== 3 && !BENIGN_STREAM_TAGS.has(String(c.tagName || '').toUpperCase())) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+    function isPureBenignStreamingMutationBatch(records) {
+      if (!Array.isArray(records) || records.length === 0) return false;
+      if (
+        panels.popoverOpen ||
+        panels.tooltipOpen ||
+        panels.multiOpen ||
+        !cacheAlertToastEl.hasAttribute('hidden')
+      ) {
+        return false;
+      }
+      if (!theme.hasObservedWorkbench()) return false;
+      const zones = zoneManager.getActiveZoneEntries?.() || [];
+      if (zones.length === 0 || !portalHost?.isConnected) return false;
+      for (let i = 0; i < zones.length; i += 1) {
+        const hEl = zones[i]?.host;
+        if (!hEl?.isConnected || !hEl.parentElement) return false;
+      }
+      for (let i = 0; i < records.length; i += 1) {
+        const r = records[i];
+        if (!r || r.type !== 'childList') return false;
+        const tgt = r.target;
+        if (!tgt || tgt === document.body || tgt === document.documentElement) return false;
+        if (tgt.getAttribute?.('role') === 'navigation' || tgt.getAttribute?.('data-testid')) return false;
+        const added = r.addedNodes;
+        if (added) {
+          for (let j = 0; j < added.length; j += 1) {
+            if (!isBenignStreamNode(added[j])) return false;
+          }
+        }
+        const removed = r.removedNodes;
+        if (removed) {
+          for (let j = 0; j < removed.length; j += 1) {
+            if (!isBenignStreamNode(removed[j])) return false;
+          }
+        }
+      }
+      return true;
+    }
+
     placement.start();
     if (typeof MutationObserver !== 'undefined') {
       theme.start();
@@ -1189,6 +1248,9 @@ export function mountWindowOverlay() {
             records.length > 0 &&
             records.every((r) => zoneManager.isNodeManagedHost(r?.target) || r?.target === portalHost)
           ) {
+            return;
+          }
+          if (isPureBenignStreamingMutationBatch(records)) {
             return;
           }
           scheduleHostDomMutationCheck();

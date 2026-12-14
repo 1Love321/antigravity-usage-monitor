@@ -2,6 +2,7 @@
 
 import { LOCAL_ENDPOINT_ID } from '../../shared/window-bridge-protocol.mjs';
 import { derivePromptCacheModelGroupId } from '../../shared/settings-normalization.mjs';
+import { sameStableDynamicModelMap } from '../pricing/model-pricing.mjs';
 import { buildScopedModelBreakdown } from '../usage/calculation.mjs';
 import {
   enrichActiveConversationSteps,
@@ -138,7 +139,7 @@ function prepareAgentSteps(
       previous.catalogRevision === reuseInputs.catalogRevision &&
       previous.phaseEpoch === reuseInputs.phaseEpoch &&
       (previous.promptCacheTtlSig || '') === (reuseInputs.promptCacheTtlSig || '') &&
-      isDeepStrictEqual(previous.dynamicModelMap, reuseInputs.dynamicModelMap) &&
+      sameStableDynamicModelMap(previous.dynamicModelMap, reuseInputs.dynamicModelMap) &&
       isDeepStrictEqual(previous.fallbackStaticContext || null, fallbackStaticContext || null) &&
       sameFallbackUpstreams(previous.fallbackUpstreams, facts.fallbackModelKeys, upstream)
     ) {
@@ -503,7 +504,7 @@ export function buildActiveConversationAssembly({
     cachedAssembly.catalogRevision === modelInputs.catalogRevision &&
     cachedAssembly.phaseEpoch === modelInputs.phaseEpoch &&
     (cachedAssembly.promptCacheTtlSig || '') === (modelInputs.promptCacheTtlSig || '') &&
-    isDeepStrictEqual(cachedAssembly.dynamicModelMap, modelInputs.dynamicModelMap) &&
+    sameStableDynamicModelMap(cachedAssembly.dynamicModelMap, modelInputs.dynamicModelMap) &&
     sameFallbackUpstreams(
       cachedAssembly.fallbackUpstreams,
       combinedFallbackKeys,
@@ -678,6 +679,11 @@ export function buildActiveConversationAssembly({
       (a, b) => a.turnIndex - b.turnIndex
     );
     if (mainTurns.length > 0) {
+      const mainTurnsByStart = mainTurns
+        .slice()
+        .sort((a, b) => a.startMs - b.startMs || a.turnIndex - b.turnIndex);
+      let turnCursor = 0;
+      let runningMaxTurn = null;
       const seenRootStarts = new Set();
       for (const st of allCombinedEnrichedSteps) {
         if (st.isReverted) {
@@ -697,13 +703,14 @@ export function buildActiveConversationAssembly({
           matched = mainTurnByIdx.get(st.turnIndex) || null;
         } else {
           const ts = st.createdAtMs || 0;
-          for (let k = mainTurns.length - 1; k >= 0; k--) {
-            if (ts >= mainTurns[k].startMs) {
-              matched = mainTurns[k];
-              break;
+          while (turnCursor < mainTurnsByStart.length && mainTurnsByStart[turnCursor].startMs <= ts) {
+            const candTurn = mainTurnsByStart[turnCursor];
+            if (!runningMaxTurn || candTurn.turnIndex > runningMaxTurn.turnIndex) {
+              runningMaxTurn = candTurn;
             }
+            turnCursor += 1;
           }
-          if (!matched) matched = mainTurns[0];
+          matched = runningMaxTurn || mainTurns[0];
         }
         if (matched) {
           st.rootTurnIndex = matched.turnIndex;

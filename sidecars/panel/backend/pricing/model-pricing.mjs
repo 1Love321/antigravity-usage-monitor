@@ -903,3 +903,52 @@ export function computeStepCost(step, pricing) {
   const outCost = (safeTok(step?.outputTokens) / 1_000_000) * outRate;
   return inCost + cacheCost + outCost;
 }
+
+/**
+ * 比较两份 `dynamicModelMap` 中实际参与模型解析和计费归属的稳定字段，忽略纯运行时动态配额余量 `quotaInfo`。
+ * 用于历史用量聚合与活动会话缓存复用，避免官方剩余比例变化打穿全量聚合缓存。
+ *
+ * @param {Record<string, object> | null | undefined} a
+ * @param {Record<string, object> | null | undefined} b
+ * @returns {boolean}
+ */
+export function sameStableDynamicModelMap(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i += 1) {
+    const k = keysA[i];
+    if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
+    const va = a[k];
+    const vb = b[k];
+    if (va === vb) continue;
+    if (!va || !vb || typeof va !== 'object' || typeof vb !== 'object') return false;
+    const propsA = Object.keys(va);
+    const propsB = Object.keys(vb);
+    let countA = 0;
+    let countB = 0;
+    for (let j = 0; j < propsA.length; j += 1) {
+      if (propsA[j] !== 'quotaInfo') countA += 1;
+    }
+    for (let j = 0; j < propsB.length; j += 1) {
+      if (propsB[j] !== 'quotaInfo') countB += 1;
+    }
+    if (countA !== countB) return false;
+    for (let j = 0; j < propsA.length; j += 1) {
+      const p = propsA[j];
+      if (p === 'quotaInfo') continue;
+      if (!Object.prototype.hasOwnProperty.call(vb, p)) return false;
+      const pa = va[p];
+      const pb = vb[p];
+      if (pa === pb) continue;
+      if (pa && pb && typeof pa === 'object' && typeof pb === 'object') {
+        if (JSON.stringify(pa) !== JSON.stringify(pb)) return false;
+      } else {
+        return false;
+      }
+    }
+  }
+  return true;
+}

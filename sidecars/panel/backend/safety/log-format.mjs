@@ -475,13 +475,37 @@ function smBuildStepToolWindow(step, nextCreatedAtMs) {
   };
 }
 
-function smOverlapsAnyInterval(intervals, tsMs) {
-  if (!Array.isArray(intervals) || intervals.length === 0) return false;
-  for (let i = 0; i < intervals.length; i += 1) {
-    const iv = intervals[i];
+function smMergeSortedIntervals(rawIntervals) {
+  if (!Array.isArray(rawIntervals) || rawIntervals.length === 0) return null;
+  let sorted = true;
+  let prev = -Infinity;
+  for (let i = 0; i < rawIntervals.length; i += 1) {
+    const s = rawIntervals[i] ? Number(rawIntervals[i][0]) : NaN;
+    if (s < prev) { sorted = false; break; }
+    if (Number.isFinite(s)) prev = s;
+  }
+  const list = sorted ? rawIntervals : rawIntervals.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const flat = new Float64Array(list.length * 2);
+  let len = 0;
+  for (let i = 0; i < list.length; i += 1) {
+    const iv = list[i];
     if (!iv) continue;
-    if (iv[0] > tsMs) break;
-    if (tsMs >= iv[0] && tsMs <= iv[1]) return true;
+    const s = Number(iv[0]), e = Number(iv[1]);
+    if (!Number.isFinite(s) || !Number.isFinite(e)) continue;
+    if (len === 0 || s > flat[len - 1]) { flat[len++] = s; flat[len++] = e; }
+    else if (e > flat[len - 1]) flat[len - 1] = e;
+  }
+  return len > 0 ? flat.subarray(0, len) : null;
+}
+
+function smOverlapsAnyInterval(mergedFlat, tsMs) {
+  if (!mergedFlat || mergedFlat.length === 0) return false;
+  let lo = 0, hi = (mergedFlat.length >> 1) - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1, base = mid << 1;
+    if (tsMs < mergedFlat[base]) hi = mid - 1;
+    else if (tsMs > mergedFlat[base + 1]) lo = mid + 1;
+    else return true;
   }
   return false;
 }
@@ -546,10 +570,7 @@ export function correlateSafetyReviewsToSteps(
 
   const minWinStart = candidates[0].winStart;
   const maxWinEnd = runMaxEnd;
-  const sortedOther =
-    Array.isArray(otherActiveIntervals) && otherActiveIntervals.length > 0
-      ? otherActiveIntervals.slice().sort((a, b) => a[0] - b[0])
-      : null;
+  let sortedOther = undefined;
 
   /** @type {Map<object, { lightCalls: number, heavyCalls: number, blockedMs: number, heavyTrajChars: number, lightTrajChars: number, heavyRespChars: number, lightRespChars: number, triggeredCount: number, rateLimit429Count: number, fallbackCount: number, failedCount: number, maxSeverity: number, maxConfidence: number, rulesSet: Set<string>, rules: string[], signalsSet: Set<string>, signals: string[], modelsSet: Set<string>, models: string[], rawReasons: Array<{ tier: 'light'|'heavy', kind: string, severity: number, confidence: number, text: string }>, ambiguous: boolean }>} */
   const accByStep = new Map();
@@ -591,7 +612,13 @@ export function correlateSafetyReviewsToSteps(
     }
     if (!best) continue;
 
-    const isAmbiguous = matchCount > 1 || smOverlapsAnyInterval(sortedOther, evAnchor);
+    let isAmbiguous = matchCount > 1;
+    if (!isAmbiguous) {
+      if (sortedOther === undefined) {
+        sortedOther = smMergeSortedIntervals(otherActiveIntervals);
+      }
+      isAmbiguous = smOverlapsAnyInterval(sortedOther, evAnchor);
+    }
     let acc = accByStep.get(best.step);
     if (!acc) {
       acc = {

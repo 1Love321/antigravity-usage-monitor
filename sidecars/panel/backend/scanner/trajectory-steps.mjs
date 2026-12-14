@@ -322,6 +322,14 @@ export function preserveCachedContextTelemetry(steps, prev) {
   for (let i = preservedSteps.length - 1; i >= 0; i -= 1) {
     const cand = preservedSteps[i];
     if (!cand?.contextBreakdown || cand.isReverted) continue;
+    const cb = cand.contextBreakdown;
+    const rawStaticCheck =
+      Math.max(0, Number(cb.systemToolsTokens || 0)) +
+      Math.max(0, Number(cb.mcpToolsTokens || 0)) +
+      Math.max(0, Number(cb.skillsTokens || 0)) +
+      Math.max(0, Number(cb.systemPromptTokens || 0)) +
+      Math.max(0, Number(cb.userRulesTokens || 0));
+    if (rawStaticCheck <= 0) continue;
     let prevPrompt = 0;
     let compBoundary = -1;
     for (let p = i - 1; p >= 0; p -= 1) {

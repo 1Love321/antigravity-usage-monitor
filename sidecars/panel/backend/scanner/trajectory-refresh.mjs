@@ -16,6 +16,7 @@ import {
   buildRemoteIncrementalCursor,
   buildSeedRemoteIncrementalCursorFromCachedEntry,
   buildSqliteIncrementalCursor,
+  recordSqliteReconciledInputSig,
   remoteIncrementalCursorMap,
   resolveBestLiveActivity,
   serializeRemoteIncMeta,
@@ -602,6 +603,10 @@ export function createTrajectoryBatchFetcher({
                 }
               }
             }
+            const preRawCountInputSig =
+              !isRemote && loadedViaSqlite && !conv.inSummaries && conv.dbPath
+                ? buildConvSig(conv)
+                : '';
             if (loadedViaSqlite && Number.isFinite(trajRes?.rawTableStepCount) && !conv.inSummaries) {
               conv.rawStepCount = trajRes.rawTableStepCount;
             }
@@ -645,6 +650,9 @@ export function createTrajectoryBatchFetcher({
             conv.lastModifiedMs = resolvedLastModMs;
             conv.stepCount = steps.length;
             const finalSig = buildConvSig(conv);
+            if (preRawCountInputSig) {
+              recordSqliteReconciledInputSig(cidLower, conv.dbPath, preRawCountInputSig, finalSig);
+            }
 
             const liveStepsForActivity = mergeLiveStepsWithActiveBackgroundTasks(
               rawSteps,
@@ -806,7 +814,28 @@ export function createTrajectoryBatchFetcher({
               (!prev?.remoteIncMeta ||
                 prev.remoteIncMeta.stableGenMetaOffset !== cacheEntry.remoteIncMeta.stableGenMetaOffset ||
                 prev.remoteIncMeta.stableRawStepOffset !== cacheEntry.remoteIncMeta.stableRawStepOffset);
-            setEntry(conv.cascadeId, cacheEntry);
+            const isNoopEntryUpdate = () => {
+              if (!prev || prev._coldSteps || stepsContentChanged || stepsChanged || remoteIncMetaChanged) {
+                return false;
+              }
+              if (getEntry(conv.cascadeId) !== prev) return false;
+              const prevKeys = Object.keys(prev);
+              const nextKeys = Object.keys(cacheEntry);
+              if (prevKeys.length !== nextKeys.length) return false;
+              for (let kIdx = 0; kIdx < nextKeys.length; kIdx += 1) {
+                const k = nextKeys[kIdx];
+                if (k === 'steps') continue;
+                if (!Object.prototype.hasOwnProperty.call(prev, k)) return false;
+                const pv = prev[k];
+                const nv = cacheEntry[k];
+                if (pv === nv) continue;
+                if (!isDeepStrictEqual(pv, nv)) return false;
+              }
+              return true;
+            };
+            if (!isNoopEntryUpdate()) {
+              setEntry(conv.cascadeId, cacheEntry);
+            }
             if (!isRemote && loadedViaSqlite) {
               const nextCursor = buildSqliteIncrementalCursor({
                 trajRes,

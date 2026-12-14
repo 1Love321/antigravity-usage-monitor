@@ -464,7 +464,14 @@ export function createWindowOverlayPass({
       for (const t of targets) {
         const tMode = resolveTargetMountMode(t);
         const targetAllowed = !t.skipOverlayInjection && (enabled || t.isVsCodeHost);
-        if (tMode === 'composer' && targetAllowed) {
+        const keepIdeDualChatFrames =
+          hasSplitComposerZones &&
+          tMode === 'dual' &&
+          t.isIdeWorkbench &&
+          !t.isVsCodeHost &&
+          targetAllowed &&
+          !forceReinject;
+        if ((tMode === 'composer' && targetAllowed) || keepIdeDualChatFrames) {
           continue;
         }
         if (Array.isArray(t.ideChatTargets)) {

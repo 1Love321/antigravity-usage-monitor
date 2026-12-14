@@ -27805,7 +27805,26 @@ function isCacheAnomalyStep(st){
 return hasStepCacheDiagnosis(st);
 }
 
+const chipCountsMemo = new WeakMap();
+let lastFilterMemo = null;
+function buildInspectorSettingsSig(displaySettings){
+if(!displaySettings || typeof displaySettings !== 'object')return '';
+const rules = displaySettings.metricStageRules;
+const rulesSig = rules ? JSON.stringify(rules): '';
+return[
+displaySettings.modelDisplayMode || '',
+displaySettings.showUpstreamModel ? 1 : 0,
+rulesSig,
+].join('|');
+}
 function computeStepQuickChipCounts(steps,displaySettings = null){
+const settingsSig = buildInspectorSettingsSig(displaySettings);
+if(Array.isArray(steps)){
+const prev = chipCountsMemo.get(steps);
+if(prev && prev.len === steps.length && prev.settingsSig === settingsSig){
+return prev.counts;
+}
+}
 let anomaly = 0;
 let compaction = 0;
 let cacheMiss = 0;
@@ -27820,12 +27839,16 @@ if(isCacheAnomalyStep(st))cacheMiss += 1;
 if(isSlowTtftStep(st,displaySettings))slowTtft += 1;
 }
 }
-return{
+const counts ={
 anomaly,
 compaction,
 cache_miss: cacheMiss,
 slow_ttft: slowTtft,
 };
+if(Array.isArray(steps)){
+chipCountsMemo.set(steps,{len: steps.length,settingsSig,counts});
+}
+return counts;
 }
 
 function filterStepsBySearchAndChip(
@@ -27842,6 +27865,19 @@ const chip = String(quickChip || '').trim();
 const kind = String(anomalyKindFilter || '').trim();
 if(!chip && !kind && rawTerms.length === 0){
 return steps;
+}
+const normalizedQuery = rawTerms.join(' ');
+const settingsSig = buildInspectorSettingsSig(displaySettings);
+if(
+lastFilterMemo &&
+lastFilterMemo.steps === steps &&
+lastFilterMemo.len === steps.length &&
+lastFilterMemo.query === normalizedQuery &&
+lastFilterMemo.chip === chip &&
+lastFilterMemo.kind === kind &&
+lastFilterMemo.settingsSig === settingsSig
+){
+return lastFilterMemo.out;
 }
 const out =[];
 for(let i = 0;i < steps.length;i += 1){
@@ -27912,6 +27948,15 @@ if(!matchedAll)continue;
 }
 out.push(st);
 }
+lastFilterMemo ={
+steps,
+len: steps.length,
+query: normalizedQuery,
+chip,
+kind,
+settingsSig,
+out,
+};
 return out;
 }
 
@@ -33047,6 +33092,7 @@ if(pAcct?.cacheHitPct !== nAcct?.cacheHitPct)return false;
 if(pAcct?.unpricedCalls !== nAcct?.unpricedCalls)return false;
 
 const areModelSlicesEqual =(pList,nList)=>{
+if(pList === nList)return true;
 const a = pList ||[];
 const b = nList ||[];
 if(a.length !== b.length)return false;
@@ -33084,6 +33130,7 @@ return true;
 };
 const pTrend = prev.consumption?.trendSeries ||[];
 const nTrend = next.consumption?.trendSeries ||[];
+if(pTrend !== nTrend){
 if(pTrend.length !== nTrend.length)return false;
 for(let i = 0;i < pTrend.length;i++){
 if(
@@ -33102,9 +33149,11 @@ pTrend[i]?.fullLabel !== nTrend[i]?.fullLabel ||
 return false;
 }
 }
+}
 if(prev.consumption?.monthlyYear !== next.consumption?.monthlyYear)return false;
 const pMonthly = prev.consumption?.monthlySeries ||[];
 const nMonthly = next.consumption?.monthlySeries ||[];
+if(pMonthly !== nMonthly){
 if(pMonthly.length !== nMonthly.length)return false;
 for(let i = 0;i < pMonthly.length;i++){
 if(
@@ -33116,6 +33165,7 @@ pMonthly[i]?.calls !== nMonthly[i]?.calls ||
 return false;
 }
 }
+}
 
 if(!areModelSlicesEqual(pAct?.modelBreakdown,nAct?.modelBreakdown)){
 return false;
@@ -33125,6 +33175,7 @@ return false;
 }
 const pSources = prev.consumption?.sourcesBreakdown ||[];
 const nSources = next.consumption?.sourcesBreakdown ||[];
+if(pSources !== nSources){
 if(pSources.length !== nSources.length)return false;
 for(let i = 0;i < pSources.length;i++){
 if(
@@ -33138,8 +33189,10 @@ pSources[i]?.calls !== nSources[i]?.calls ||
 return false;
 }
 }
+}
 const pTopConvs = prev.consumption?.topConversations ||[];
 const nTopConvs = next.consumption?.topConversations ||[];
+if(pTopConvs !== nTopConvs){
 if(pTopConvs.length !== nTopConvs.length)return false;
 for(let i = 0;i < pTopConvs.length;i++){
 if(
@@ -33153,8 +33206,10 @@ pTopConvs[i]?.calls !== nTopConvs[i]?.calls ||
 return false;
 }
 }
+}
 const pTopWs = prev.consumption?.topWorkspaces ||[];
 const nTopWs = next.consumption?.topWorkspaces ||[];
+if(pTopWs !== nTopWs){
 if(pTopWs.length !== nTopWs.length)return false;
 for(let i = 0;i < pTopWs.length;i++){
 if(
@@ -33167,6 +33222,7 @@ pTopWs[i]?.calls !== nTopWs[i]?.calls ||
 !areModelSlicesEqual(pTopWs[i]?.models,nTopWs[i]?.models)
 ){
 return false;
+}
 }
 }
 const pCong = prev.consumption?.modelCongestion ||[];
@@ -33290,6 +33346,7 @@ return false;
 }
 const pConvs = prev.conversations ||[];
 const nConvs = next.conversations ||[];
+if(pConvs !== nConvs){
 if(pConvs.length !== nConvs.length)return false;
 for(let i = 0;i < pConvs.length;i++){
 if(
@@ -33304,6 +33361,7 @@ pConvs[i]?.subagentCount !== nConvs[i]?.subagentCount ||
 pConvs[i]?.totalStepCount !== nConvs[i]?.totalStepCount
 ){
 return false;
+}
 }
 }
 const pRunning = prev.runningConversations ||[];
@@ -33507,6 +33565,7 @@ return null;
 }
 
 const scopedStepProjectionMemo = new WeakMap();
+let lastMergedMultiAgentSteps = null;
 function resolveScopedConversation(
 telemetry,
 selectedAgentScope = 'all',
@@ -33538,10 +33597,23 @@ const hasAnyRecentSteps =
 Array.isArray(active.recentSteps)||
 nextAgents.some((ag)=> Array.isArray(ag?.recentSteps));
 if(hasAnyRecentSteps){
-const combined =[];
+const stepRefs =[];
 for(const ag of nextAgents){
-const steps = ag.isMain ? ag.recentSteps || active.recentSteps ||[]: ag.recentSteps ||[];
-for(const step of steps)combined.push(step);
+stepRefs.push(ag.isMain ? ag.recentSteps || active.recentSteps || null : ag.recentSteps || null);
+}
+let combined = null;
+if(
+lastMergedMultiAgentSteps &&
+lastMergedMultiAgentSteps.refs.length === stepRefs.length &&
+lastMergedMultiAgentSteps.refs.every((r,i)=> r === stepRefs[i]&&(r ? r.length : 0)=== lastMergedMultiAgentSteps.lens[i])
+){
+combined = lastMergedMultiAgentSteps.combined;
+} else{
+combined =[];
+for(let i = 0;i < stepRefs.length;i += 1){
+const steps = stepRefs[i];
+if(!steps)continue;
+for(let j = 0;j < steps.length;j += 1)combined.push(steps[j]);
 }
 combined.sort(
 (a,b)=>
@@ -33549,6 +33621,12 @@ combined.sort(
 (b.agentIndex || 0)-(a.agentIndex || 0)||
 (b.stepIndex || 0)-(a.stepIndex || 0)
 );
+lastMergedMultiAgentSteps ={
+refs: stepRefs,
+lens: stepRefs.map((r)=>(r ? r.length : 0)),
+combined,
+};
+}
 nextAgg ={...aggregated,recentSteps: combined};
 } else if(Array.isArray(active.sparklineSteps)&& !Array.isArray(aggregated.sparklineSteps)){
 nextAgg ={...aggregated,sparklineSteps: active.sparklineSteps};
@@ -33765,6 +33843,7 @@ let inFlightPresetsPrefetch = null;
 let lastPrefetchedUsageRevision = 0;
 let lastReceivedSteps = null;
 let lastReceivedConversationList = null;
+let lastReceivedUsageDisplay = null;
 function reconcileSelectedCyclePool(payload){
 const curPool = telemetryStore.getState().selectedCyclePool || 'all';
 if(curPool === 'all')return;
@@ -33791,6 +33870,7 @@ latestConversationSwitchSeq += 1;
 activeForceCount = 0;
 lastReceivedSteps = null;
 lastReceivedConversationList = null;
+lastReceivedUsageDisplay = null;
 inFlightTelemetryPoll = null;
 consecutivePollFailures = 0;
 for(const[timer,resolve]of forceDelays){
@@ -33912,6 +33992,8 @@ params.set('stepRevision',previousSteps?.revision || '');
 }
 const previousList = force ? null : lastReceivedConversationList;
 params.set('conversationsRevision',previousList?.revision || '');
+const previousUsageDisplay = force ? null : lastReceivedUsageDisplay;
+params.set('usageDisplayRevision',previousUsageDisplay?.revision || '');
 const cdpTimeoutMs = force ? 20000 : 10000;
 let payload = await queryTelemetry(params,force ? 'telemetry-force' : 'telemetry-poll',context,{
 cdpTimeoutMs,
@@ -33923,12 +34005,17 @@ Boolean(payload?.stepsUnchanged)&&
 const listMismatch =
 Boolean(payload?.conversationsUnchanged)&&
 (!previousList || payload.conversationsRevision !== previousList.revision);
-if(stepsMismatch || listMismatch){
+const usageDisplayMismatch =
+Boolean(payload?.usageDisplayUnchanged)&&
+(!payload.consumption || !previousUsageDisplay || payload.usageDisplayRevision !== previousUsageDisplay.revision);
+if(stepsMismatch || listMismatch || usageDisplayMismatch){
 if(stepsMismatch && reqSeq === latestRequestSeq)lastReceivedSteps = null;
 if(listMismatch && reqSeq === latestRequestSeq)lastReceivedConversationList = null;
+if(usageDisplayMismatch && reqSeq === latestRequestSeq)lastReceivedUsageDisplay = null;
 const fullParams = new URLSearchParams(params);
 if(stepsMismatch)fullParams.set('stepRevision','');
 if(listMismatch)fullParams.set('conversationsRevision','');
+if(usageDisplayMismatch)fullParams.set('usageDisplayRevision','');
 payload = await queryTelemetry(fullParams,force ? 'telemetry-force' : 'telemetry-poll',context,{
 cdpTimeoutMs,
 });
@@ -33960,12 +34047,29 @@ throw new Error('Telemetry conversations revision mismatch');
 }
 payload.conversations = previousList.conversations;
 }
+if(payload?.usageDisplayUnchanged){
+if(!payload.consumption || !previousUsageDisplay || payload.usageDisplayRevision !== previousUsageDisplay.revision){
+if(reqSeq === latestRequestSeq)lastReceivedUsageDisplay = null;
+throw new Error('Telemetry usage display revision mismatch');
+}
+if(previousUsageDisplay.trendSeries !== null)payload.consumption.trendSeries = previousUsageDisplay.trendSeries;
+if(previousUsageDisplay.monthlySeries !== null)payload.consumption.monthlySeries = previousUsageDisplay.monthlySeries;
+if(previousUsageDisplay.sourcesBreakdown !== null)payload.consumption.sourcesBreakdown = previousUsageDisplay.sourcesBreakdown;
+}
 if(reqSeq !== latestRequestSeq){
 return payload;
 }
 lastReceivedSteps = payload?.stepsOmitted ? null : readDisplaySteps(payload);
 lastReceivedConversationList = payload?.conversationsRevision && Array.isArray(payload.conversations)
 ?{revision: payload.conversationsRevision,conversations: payload.conversations}
+: null;
+lastReceivedUsageDisplay = payload?.usageDisplayRevision && payload?.consumption
+?{
+revision: payload.usageDisplayRevision,
+trendSeries: Array.isArray(payload.consumption.trendSeries)? payload.consumption.trendSeries : null,
+monthlySeries: Array.isArray(payload.consumption.monthlySeries)? payload.consumption.monthlySeries : null,
+sourcesBreakdown: Array.isArray(payload.consumption.sourcesBreakdown)? payload.consumption.sourcesBreakdown : null,
+}
 : null;
 if(payload?.uiBundleVersion){
 if(activeBundleVersion && activeBundleVersion !== payload.uiBundleVersion){
@@ -34558,16 +34662,24 @@ clearTimeout(pendingBatchTimer);
 pendingBatchTimer = null;
 }
 }
+function flushSoonOnUnload(){
+void flushPendingSettingsWrites();
+}
 function ensureUnloadFlushHook(){
 if(unloadFlushBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function'){
 return;
 }
 unloadFlushBound = true;
-const flushSoon =()=>{
-void flushPendingSettingsWrites();
-};
-window.addEventListener('pagehide',flushSoon);
-window.addEventListener('beforeunload',flushSoon);
+window.addEventListener('pagehide',flushSoonOnUnload);
+window.addEventListener('beforeunload',flushSoonOnUnload);
+}
+function releaseUnloadFlushHookIfIdle(){
+if(!unloadFlushBound || activeSettingsWrite || pendingSettingsBatch)return;
+unloadFlushBound = false;
+if(typeof window !== 'undefined' && typeof window.removeEventListener === 'function'){
+window.removeEventListener('pagehide',flushSoonOnUnload);
+window.removeEventListener('beforeunload',flushSoonOnUnload);
+}
 }
 function rollbackBatchTransactions(batch){
 const rollbackTargets = new Map();
@@ -34671,6 +34783,8 @@ activeSettingsWrite = null;
 }
 if(pendingSettingsBatch && pendingBatchTimer === null){
 pumpSettingsWriteQueue();
+} else{
+releaseUnloadFlushHookIfIdle();
 }
 });
 activeSettingsWrite = tracked;
@@ -58437,12 +58551,14 @@ stepTokenComboFormat = undefined,
 displaySettings ={},
 allConversationSteps = null,
 allowNewRowFade = false,
+disableNewRowFadeTracking = false,
 fontScale = '',
 sortKey = '',
 sortDir = '',
 currencyOpts = null,
 } ={}
 ){
+const skipFadeTracking = Boolean(standalone || disableNewRowFadeTracking);
 const callArgs =[
 tableSteps,
 cascadeId,
@@ -58458,8 +58574,9 @@ showStepSpeedColor,
 showStepSafetyReview,
 stepTokenComboFormat,
 displaySettings,
-allConversationSteps,
+allConversationSteps: skipFadeTracking ? null : allConversationSteps,
 allowNewRowFade,
+disableNewRowFadeTracking,
 fontScale,
 sortKey,
 sortDir,
@@ -58473,7 +58590,12 @@ return;
 lastRenderCallArgs = callArgs;
 const normCascadeId = String(cascadeId || '');
 let enteringRowKeys = null;
-if(!normCascadeId || trackedCascadeId === null || normCascadeId !== trackedCascadeId){
+if(skipFadeTracking){
+if(seenStepKeys.size > 0)seenStepKeys.clear();
+if(maxSeenStepByAgent.size > 0)maxSeenStepByAgent.clear();
+lastAbsorbedAllSteps = null;
+trackedCascadeId = normCascadeId || null;
+} else if(!normCascadeId || trackedCascadeId === null || normCascadeId !== trackedCascadeId){
 trackedCascadeId = normCascadeId || null;
 lastAbsorbedAllSteps = null;
 seenStepKeys.clear();
@@ -84931,6 +85053,7 @@ selection.activeRankingTab,
 selection.modelsSortBy,
 selection.modelsShowAll,
 cons.topConversations,
+cons.topWorkspaces,
 selection.topConvsSortBy,
 cons.sourcesBreakdown,
 cons.modelCongestion,
@@ -91148,11 +91271,21 @@ if(isNodeHiddenByStyle(node))return true;
 }
 return false;
 }
+const RIGHT_SIDEBAR_LAYOUT_COMBINED_SELECTOR =[
+...RIGHT_SIDEBAR_SASH_SELECTORS,
+...RIGHT_SIDEBAR_PANE_SELECTORS,
+].join(', ');
 
 function getRightSidebarLayoutElements(){
-return typeof document === 'undefined'
-?[]
-: querySimpleSelectorList(document,[
+if(typeof document === 'undefined')return[];
+if(typeof document.querySelectorAll === 'function'){
+try{
+return Array.from(document.querySelectorAll(RIGHT_SIDEBAR_LAYOUT_COMBINED_SELECTOR));
+} catch{
+
+}
+}
+return querySimpleSelectorList(document,[
 ...RIGHT_SIDEBAR_SASH_SELECTORS,
 ...RIGHT_SIDEBAR_PANE_SELECTORS,
 ]);
@@ -92784,13 +92917,39 @@ updateResponsiveLayout();
 updateResponsiveLayout();
 }
 }
+let closedObserverSyncTimer = null;
+let lastObserverSyncMs = 0;
 function syncHostLayout(){
 if(isDisposed())return;
-const observersChanged = syncHostLayoutObservers();
-if(!(panels.popoverOpen || panels.tooltipOpen || panels.multiOpen)){
+const anyOverlayOpen = Boolean(panels.popoverOpen || panels.tooltipOpen || panels.multiOpen);
+if(!anyOverlayOpen){
 lastHostBoundsSig = '';
+const nowMs = Date.now();
+if(nowMs - lastObserverSyncMs < 250){
+if(!closedObserverSyncTimer){
+closedObserverSyncTimer = setTimeout(()=>{
+closedObserverSyncTimer = null;
+if(isDisposed())return;
+lastObserverSyncMs = Date.now();
+syncHostLayoutObservers();
+},250);
+}
 return;
 }
+if(closedObserverSyncTimer){
+clearTimeout(closedObserverSyncTimer);
+closedObserverSyncTimer = null;
+}
+lastObserverSyncMs = nowMs;
+syncHostLayoutObservers();
+return;
+}
+if(closedObserverSyncTimer){
+clearTimeout(closedObserverSyncTimer);
+closedObserverSyncTimer = null;
+}
+lastObserverSyncMs = Date.now();
+const observersChanged = syncHostLayoutObservers();
 const nextSig = readHostBoundsSnapshot().sig;
 if(!observersChanged && nextSig === lastHostBoundsSig){
 return;
@@ -92964,6 +93123,10 @@ if(dockRafId && typeof cancelAnimationFrame === 'function')cancelAnimationFrame(
 dockRafId = 0;
 if(layoutRafId && typeof cancelAnimationFrame === 'function')cancelAnimationFrame(layoutRafId);
 layoutRafId = 0;
+if(closedObserverSyncTimer){
+clearTimeout(closedObserverSyncTimer);
+closedObserverSyncTimer = null;
+}
 }
 const scope = createDisposableScope('OverlayPlacement');
 scope.add(stopScheduling);
@@ -95747,7 +95910,6 @@ ensureCapsuleDocked();
 sessionSync.setMountMode(nextMountMode);
 renderCapsuleTelemetry();
 if(panels.popoverOpen){
-positionFloatingElements();
 schedulePopoverLayoutSync();
 }
 }
@@ -95941,6 +96103,65 @@ hostDomMicrotaskPending = false;
 flushHostDomMutationCheck();
 });
 }
+const BENIGN_STREAM_TAGS = new Set(['SPAN','CODE','PRE','P','STRONG','EM','B','I','BR','LI','UL','OL','A','SMALL','MARK']);
+function isBenignStreamNode(node){
+if(!node)return true;
+if(node.nodeType === 3)return true;
+if(node.nodeType !== 1)return false;
+const tag = String(node.tagName || '').toUpperCase();
+if(!BENIGN_STREAM_TAGS.has(tag))return false;
+if(node.getAttribute?.('contenteditable')|| node.getAttribute?.('role'))return false;
+if(node.getAttribute?.('data-cascade-id')|| node.getAttribute?.('data-selected')|| node.getAttribute?.('data-testid'))return false;
+const kids = node.childNodes;
+if(kids && kids.length > 8)return false;
+if(kids){
+for(let i = 0;i < kids.length;i += 1){
+const c = kids[i];
+if(c && c.nodeType !== 3 && !BENIGN_STREAM_TAGS.has(String(c.tagName || '').toUpperCase())){
+return false;
+}
+}
+}
+return true;
+}
+function isPureBenignStreamingMutationBatch(records){
+if(!Array.isArray(records)|| records.length === 0)return false;
+if(
+panels.popoverOpen ||
+panels.tooltipOpen ||
+panels.multiOpen ||
+!cacheAlertToastEl.hasAttribute('hidden')
+){
+return false;
+}
+if(!theme.hasObservedWorkbench())return false;
+const zones = zoneManager.getActiveZoneEntries?.()||[];
+if(zones.length === 0 || !portalHost?.isConnected)return false;
+for(let i = 0;i < zones.length;i += 1){
+const hEl = zones[i]?.host;
+if(!hEl?.isConnected || !hEl.parentElement)return false;
+}
+for(let i = 0;i < records.length;i += 1){
+const r = records[i];
+if(!r || r.type !== 'childList')return false;
+const tgt = r.target;
+if(!tgt || tgt === document.body || tgt === document.documentElement)return false;
+if(tgt.getAttribute?.('role')=== 'navigation' || tgt.getAttribute?.('data-testid'))return false;
+const added = r.addedNodes;
+if(added){
+for(let j = 0;j < added.length;j += 1){
+if(!isBenignStreamNode(added[j]))return false;
+}
+}
+const removed = r.removedNodes;
+if(removed){
+for(let j = 0;j < removed.length;j += 1){
+if(!isBenignStreamNode(removed[j]))return false;
+}
+}
+}
+return true;
+}
 placement.start();
 if(typeof MutationObserver !== 'undefined'){
 theme.start();
@@ -95951,6 +96172,9 @@ Array.isArray(records)&&
 records.length > 0 &&
 records.every((r)=> zoneManager.isNodeManagedHost(r?.target)|| r?.target === portalHost)
 ){
+return;
+}
+if(isPureBenignStreamingMutationBatch(records)){
 return;
 }
 scheduleHostDomMutationCheck();

@@ -629,6 +629,7 @@ export const ConsumptionView = defineComponent({
         selection.modelsSortBy,
         selection.modelsShowAll,
         cons.topConversations,
+        cons.topWorkspaces,
         selection.topConvsSortBy,
         cons.sourcesBreakdown,
         cons.modelCongestion,

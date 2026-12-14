@@ -904,6 +904,7 @@ export function isEquivalentTelemetry(prev, next) {
 
   // 6. 比对历史趋势时间分桶序列与年度分月序列
   const areModelSlicesEqual = (pList, nList) => {
+    if (pList === nList) return true;
     const a = pList || [];
     const b = nList || [];
     if (a.length !== b.length) return false;
@@ -942,37 +943,41 @@ export function isEquivalentTelemetry(prev, next) {
 
   const pTrend = prev.consumption?.trendSeries || [];
   const nTrend = next.consumption?.trendSeries || [];
-  if (pTrend.length !== nTrend.length) return false;
-  for (let i = 0; i < pTrend.length; i++) {
-    if (
-      pTrend[i]?.tokens !== nTrend[i]?.tokens ||
-      pTrend[i]?.inputTokens !== nTrend[i]?.inputTokens ||
-      pTrend[i]?.cacheReadTokens !== nTrend[i]?.cacheReadTokens ||
-      pTrend[i]?.thinkingTokens !== nTrend[i]?.thinkingTokens ||
-      pTrend[i]?.responseTokens !== nTrend[i]?.responseTokens ||
-      pTrend[i]?.calls !== nTrend[i]?.calls ||
-      pTrend[i]?.granularity !== nTrend[i]?.granularity ||
-      pTrend[i]?.stepMinutes !== nTrend[i]?.stepMinutes ||
-      pTrend[i]?.label !== nTrend[i]?.label ||
-      pTrend[i]?.fullLabel !== nTrend[i]?.fullLabel ||
-      !areModelSlicesEqual(pTrend[i]?.models, nTrend[i]?.models)
-    ) {
-      return false;
+  if (pTrend !== nTrend) {
+    if (pTrend.length !== nTrend.length) return false;
+    for (let i = 0; i < pTrend.length; i++) {
+      if (
+        pTrend[i]?.tokens !== nTrend[i]?.tokens ||
+        pTrend[i]?.inputTokens !== nTrend[i]?.inputTokens ||
+        pTrend[i]?.cacheReadTokens !== nTrend[i]?.cacheReadTokens ||
+        pTrend[i]?.thinkingTokens !== nTrend[i]?.thinkingTokens ||
+        pTrend[i]?.responseTokens !== nTrend[i]?.responseTokens ||
+        pTrend[i]?.calls !== nTrend[i]?.calls ||
+        pTrend[i]?.granularity !== nTrend[i]?.granularity ||
+        pTrend[i]?.stepMinutes !== nTrend[i]?.stepMinutes ||
+        pTrend[i]?.label !== nTrend[i]?.label ||
+        pTrend[i]?.fullLabel !== nTrend[i]?.fullLabel ||
+        !areModelSlicesEqual(pTrend[i]?.models, nTrend[i]?.models)
+      ) {
+        return false;
+      }
     }
   }
   if (prev.consumption?.monthlyYear !== next.consumption?.monthlyYear) return false;
 
   const pMonthly = prev.consumption?.monthlySeries || [];
   const nMonthly = next.consumption?.monthlySeries || [];
-  if (pMonthly.length !== nMonthly.length) return false;
-  for (let i = 0; i < pMonthly.length; i++) {
-    if (
-      pMonthly[i]?.totalTokens !== nMonthly[i]?.totalTokens ||
-      pMonthly[i]?.costUsd !== nMonthly[i]?.costUsd ||
-      pMonthly[i]?.calls !== nMonthly[i]?.calls ||
-      !areModelSlicesEqual(pMonthly[i]?.models, nMonthly[i]?.models)
-    ) {
-      return false;
+  if (pMonthly !== nMonthly) {
+    if (pMonthly.length !== nMonthly.length) return false;
+    for (let i = 0; i < pMonthly.length; i++) {
+      if (
+        pMonthly[i]?.totalTokens !== nMonthly[i]?.totalTokens ||
+        pMonthly[i]?.costUsd !== nMonthly[i]?.costUsd ||
+        pMonthly[i]?.calls !== nMonthly[i]?.calls ||
+        !areModelSlicesEqual(pMonthly[i]?.models, nMonthly[i]?.models)
+      ) {
+        return false;
+      }
     }
   }
 
@@ -986,50 +991,56 @@ export function isEquivalentTelemetry(prev, next) {
 
   const pSources = prev.consumption?.sourcesBreakdown || [];
   const nSources = next.consumption?.sourcesBreakdown || [];
-  if (pSources.length !== nSources.length) return false;
-  for (let i = 0; i < pSources.length; i++) {
-    if (
-      pSources[i]?.name !== nSources[i]?.name ||
-      pSources[i]?.costUsd !== nSources[i]?.costUsd ||
-      pSources[i]?.unpricedCalls !== nSources[i]?.unpricedCalls ||
-      pSources[i]?.totalTokens !== nSources[i]?.totalTokens ||
-      pSources[i]?.calls !== nSources[i]?.calls ||
-      !areModelSlicesEqual(pSources[i]?.models, nSources[i]?.models)
-    ) {
-      return false;
+  if (pSources !== nSources) {
+    if (pSources.length !== nSources.length) return false;
+    for (let i = 0; i < pSources.length; i++) {
+      if (
+        pSources[i]?.name !== nSources[i]?.name ||
+        pSources[i]?.costUsd !== nSources[i]?.costUsd ||
+        pSources[i]?.unpricedCalls !== nSources[i]?.unpricedCalls ||
+        pSources[i]?.totalTokens !== nSources[i]?.totalTokens ||
+        pSources[i]?.calls !== nSources[i]?.calls ||
+        !areModelSlicesEqual(pSources[i]?.models, nSources[i]?.models)
+      ) {
+        return false;
+      }
     }
   }
 
   const pTopConvs = prev.consumption?.topConversations || [];
   const nTopConvs = next.consumption?.topConversations || [];
-  if (pTopConvs.length !== nTopConvs.length) return false;
-  for (let i = 0; i < pTopConvs.length; i++) {
-    if (
-      pTopConvs[i]?.cascadeId !== nTopConvs[i]?.cascadeId ||
-      pTopConvs[i]?.title !== nTopConvs[i]?.title ||
-      pTopConvs[i]?.totalTokens !== nTopConvs[i]?.totalTokens ||
-      pTopConvs[i]?.costUsd !== nTopConvs[i]?.costUsd ||
-      pTopConvs[i]?.calls !== nTopConvs[i]?.calls ||
-      !areModelSlicesEqual(pTopConvs[i]?.models, nTopConvs[i]?.models)
-    ) {
-      return false;
+  if (pTopConvs !== nTopConvs) {
+    if (pTopConvs.length !== nTopConvs.length) return false;
+    for (let i = 0; i < pTopConvs.length; i++) {
+      if (
+        pTopConvs[i]?.cascadeId !== nTopConvs[i]?.cascadeId ||
+        pTopConvs[i]?.title !== nTopConvs[i]?.title ||
+        pTopConvs[i]?.totalTokens !== nTopConvs[i]?.totalTokens ||
+        pTopConvs[i]?.costUsd !== nTopConvs[i]?.costUsd ||
+        pTopConvs[i]?.calls !== nTopConvs[i]?.calls ||
+        !areModelSlicesEqual(pTopConvs[i]?.models, nTopConvs[i]?.models)
+      ) {
+        return false;
+      }
     }
   }
 
   const pTopWs = prev.consumption?.topWorkspaces || [];
   const nTopWs = next.consumption?.topWorkspaces || [];
-  if (pTopWs.length !== nTopWs.length) return false;
-  for (let i = 0; i < pTopWs.length; i++) {
-    if (
-      pTopWs[i]?.workspaceKey !== nTopWs[i]?.workspaceKey ||
-      pTopWs[i]?.label !== nTopWs[i]?.label ||
-      pTopWs[i]?.sessionCount !== nTopWs[i]?.sessionCount ||
-      pTopWs[i]?.totalTokens !== nTopWs[i]?.totalTokens ||
-      pTopWs[i]?.costUsd !== nTopWs[i]?.costUsd ||
-      pTopWs[i]?.calls !== nTopWs[i]?.calls ||
-      !areModelSlicesEqual(pTopWs[i]?.models, nTopWs[i]?.models)
-    ) {
-      return false;
+  if (pTopWs !== nTopWs) {
+    if (pTopWs.length !== nTopWs.length) return false;
+    for (let i = 0; i < pTopWs.length; i++) {
+      if (
+        pTopWs[i]?.workspaceKey !== nTopWs[i]?.workspaceKey ||
+        pTopWs[i]?.label !== nTopWs[i]?.label ||
+        pTopWs[i]?.sessionCount !== nTopWs[i]?.sessionCount ||
+        pTopWs[i]?.totalTokens !== nTopWs[i]?.totalTokens ||
+        pTopWs[i]?.costUsd !== nTopWs[i]?.costUsd ||
+        pTopWs[i]?.calls !== nTopWs[i]?.calls ||
+        !areModelSlicesEqual(pTopWs[i]?.models, nTopWs[i]?.models)
+      ) {
+        return false;
+      }
     }
   }
 
@@ -1159,20 +1170,22 @@ export function isEquivalentTelemetry(prev, next) {
 
   const pConvs = prev.conversations || [];
   const nConvs = next.conversations || [];
-  if (pConvs.length !== nConvs.length) return false;
-  for (let i = 0; i < pConvs.length; i++) {
-    if (
-      pConvs[i]?.cascadeId !== nConvs[i]?.cascadeId ||
-      pConvs[i]?.title !== nConvs[i]?.title ||
-      pConvs[i]?.status !== nConvs[i]?.status ||
-      pConvs[i]?.stepCount !== nConvs[i]?.stepCount ||
-      pConvs[i]?.subagentCount !== nConvs[i]?.subagentCount ||
-      (pConvs[i]?.swarmCount || 0) !== (nConvs[i]?.swarmCount || 0) ||
-      (pConvs[i]?.swarmTitle || '') !== (nConvs[i]?.swarmTitle || '') ||
-      (pConvs[i]?.workspaceName || '') !== (nConvs[i]?.workspaceName || '') ||
-      pConvs[i]?.totalStepCount !== nConvs[i]?.totalStepCount
-    ) {
-      return false;
+  if (pConvs !== nConvs) {
+    if (pConvs.length !== nConvs.length) return false;
+    for (let i = 0; i < pConvs.length; i++) {
+      if (
+        pConvs[i]?.cascadeId !== nConvs[i]?.cascadeId ||
+        pConvs[i]?.title !== nConvs[i]?.title ||
+        pConvs[i]?.status !== nConvs[i]?.status ||
+        pConvs[i]?.stepCount !== nConvs[i]?.stepCount ||
+        pConvs[i]?.subagentCount !== nConvs[i]?.subagentCount ||
+        (pConvs[i]?.swarmCount || 0) !== (nConvs[i]?.swarmCount || 0) ||
+        (pConvs[i]?.swarmTitle || '') !== (nConvs[i]?.swarmTitle || '') ||
+        (pConvs[i]?.workspaceName || '') !== (nConvs[i]?.workspaceName || '') ||
+        pConvs[i]?.totalStepCount !== nConvs[i]?.totalStepCount
+      ) {
+        return false;
+      }
     }
   }
 

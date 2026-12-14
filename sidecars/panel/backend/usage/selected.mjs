@@ -1,5 +1,6 @@
 /** @fileoverview 选定窗口、会话家族与预设用量编排，复用原条目和时钟。 */
 
+import { sameStableDynamicModelMap } from '../pricing/model-pricing.mjs';
 import {
   COMPACTION_QUOTA_SETTLE_MAX_MS,
   CONSUMPTION_PRESET_RANGE_KEYS,
@@ -137,13 +138,14 @@ export function aggregateSelectedWindowUsage({
       Boolean(isCustomWeeklyMode) === Boolean(snapshot.isCustomWeeklyMode) &&
       normalizedQuotaAccount === snapshot.normalizedQuotaAccount &&
       modelInputs.catalogRevision === snapshot.modelInputs.catalogRevision &&
+      Number(modelInputs.phaseEpoch || 0) === Number(snapshot.modelInputs.phaseEpoch || 0) &&
       (modelInputs.runtimeBillingMode || '') === (snapshot.modelInputs.runtimeBillingMode || '') &&
       (modelInputs.cliBillingMode || '') === (snapshot.modelInputs.cliBillingMode || '') &&
       (modelInputs.externalChannelBindingsSig || '') ===
         (snapshot.modelInputs.externalChannelBindingsSig || '') &&
       Boolean(modelInputs.hasOfficialSubscriptionBuckets !== false) ===
         Boolean(snapshot.modelInputs.hasOfficialSubscriptionBuckets !== false) &&
-      isDeepStrictEqual(modelInputs.dynamicModelMap, snapshot.modelInputs.dynamicModelMap) &&
+      sameStableDynamicModelMap(modelInputs.dynamicModelMap, snapshot.modelInputs.dynamicModelMap) &&
       sameUsageEntries(snapshot.entries, allEntriesToAggregate)
   );
 

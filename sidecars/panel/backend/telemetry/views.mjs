@@ -7,6 +7,7 @@ import {
   formatUpstreamModelId,
   isArgonModelIdentifier,
   isCarbonModelIdentifier,
+  sameStableDynamicModelMap,
 } from '../pricing/model-pricing.mjs';
 import { extractActiveContextTelemetry, findTrajectoryCacheEntry } from './steps.mjs';
 import { extractLiveActivity } from '../metrics/activity.mjs';
@@ -648,7 +649,7 @@ export function createTelemetryQuickStats({
     lastSnapshot?.quickCosts &&
     lastSnapshot.catalogRevision === modelInputs.catalogRevision &&
     lastSnapshot.phaseEpoch === modelInputs.phaseEpoch &&
-    isDeepStrictEqual(lastSnapshot.aggContext?.modelInputs?.dynamicModelMap, dynamicModelMap)
+    sameStableDynamicModelMap(lastSnapshot.aggContext?.modelInputs?.dynamicModelMap, dynamicModelMap)
       ? lastSnapshot.quickCosts
       : new WeakMap();
   const quickStatsMemo = new Map();

@@ -28,6 +28,20 @@ import { readTranscriptTailSteps } from './transcript-recovery.mjs';
 import { resolveBestLiveActivity, sqliteIncrementalCursorMap } from './incremental-activity.mjs';
 
 const MAX_SUBAGENT_RECONCILE_DEPTH = 4;
+const billableStepCountMemo = new WeakMap();
+
+function countBillableStepsCached(steps) {
+  if (!Array.isArray(steps)) return 0;
+  const cached = billableStepCountMemo.get(steps);
+  if (cached && cached.len === steps.length) return cached.count;
+  let count = 0;
+  for (let i = 0; i < steps.length; i += 1) {
+    const st = steps[i];
+    if (st && !st.isFailedAttemptStep) count += 1;
+  }
+  billableStepCountMemo.set(steps, { len: steps.length, count });
+  return count;
+}
 
 export function createParentSubagentReconciler({
   rawConversations,
@@ -182,10 +196,7 @@ export function createParentSubagentReconciler({
               subConv.spawnOrder = ref.spawnOrder;
             }
             if (Array.isArray(subCached?.steps)) {
-              subConv.stepCount = subCached.steps.reduce(
-                (sum, st) => sum + (st && !st.isFailedAttemptStep ? 1 : 0),
-                0
-              );
+              subConv.stepCount = countBillableStepsCached(subCached.steps);
             }
           }
 
