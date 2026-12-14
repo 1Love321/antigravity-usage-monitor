@@ -161,6 +161,7 @@ Google Antigravity 2.0、Antigravity IDE、VS Code（官方扩展）与 Antigrav
 | **Antigravity IDE** | 顶栏 / 输入框停靠 | 点击胶囊展开面板 | CDP 钩子 + 本机 CloudCode 反代 |
 | **VS Code（扩展 / Remote-SSH / Remote-WSL）** | 输入框（默认）/ 顶部栏 | 点击胶囊展开面板 | 按主机 / 发行版隔离 |
 | **Antigravity CLI (`agy`)** | 终端底栏 `statusLine` | 独立 Web (`--port`) | `AGY_CLI_AUTO_COMPACT_OVERRIDE` |
+| **macOS 原生菜单栏（适配 `Gemini.app` 等）** | 系统右上角动态进度环 | 原生毛玻璃弹窗（三档尺寸 + 图钉置顶） | 本机 CloudCode 反代 / CLI 变量 |
 | **无头服务器 / SSH 远程** | 按端点胶囊 / ANSI `statusLine` | SSH 悬浮窗 / `--token` Web | 按端点钩子 / 环境变量 |
 
 > [!NOTE]
@@ -258,7 +259,18 @@ node "$env:USERPROFILE\.gemini\config\plugins\usage-monitor\sidecars\panel\cli-u
 - **安全与防误拦**：仅当整条消息严格符合 1–3 词触发语法且来自 `antigravity-cli` 会话时拦截；普通提问（如 `#usage of Promise.all`）、工具循环子调用（`invocationNum > 0`）以及 Desktop App / IDE 会话一律毫秒放行。
 
 </details>
-6. **独立 Web 服务（纯终端 / 远程服务器）**：
+6. **可选 macOS 原生菜单栏伴侣工具（`UsageMonitorBar.app`）**：
+   - 专为 **macOS 原生版 `Gemini.app`**（Swift 界面无 Electron 调试端口）以及不希望配置 `--remote-debugging-port` 的 macOS 用户提供：使用本机 `swiftc` 从纯源码一键编译为右上角菜单栏应用（带动态圆环配额表、原生 `NSVisualEffectView` 毛玻璃弹窗、紧凑/标准/宽屏切换、图钉置顶常驻与后台服务自愈）：
+
+```bash
+# 编译并安装到 ~/Applications/UsageMonitorBar.app（自动开启开机自启并立即启动）
+node ~/.gemini/config/plugins/usage-monitor/sidecars/panel/macos-menubar.mjs install
+
+# 干净卸载（退出进程、移除开机启动项并删除应用包）
+node ~/.gemini/config/plugins/usage-monitor/sidecars/panel/macos-menubar.mjs uninstall
+```
+
+7. **独立 Web 服务（纯终端 / 远程服务器）**：
 
 ```bash
 # 1. 在远程服务器上启动（默认监听 127.0.0.1:8787）

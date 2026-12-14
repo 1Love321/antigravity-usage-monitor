@@ -161,6 +161,7 @@ English · [简体中文](README.zh-CN.md)
 | **Antigravity IDE** | Titlebar / Composer | Capsule Popover | CDP Hook + Local CloudCode Proxy |
 | **VS Code (Extension / Remote-SSH / Remote-WSL)** | Input Box (Default) / Top Bar | Capsule Popover | Per-Host / Distro Endpoint |
 | **Antigravity CLI (`agy`)** | Native ANSI `statusLine` | Standalone Web (`--port`) | `AGY_CLI_AUTO_COMPACT_OVERRIDE` |
+| **macOS Native (`Gemini.app` / Menu Bar)** | macOS System Menu Bar Ring | Frosted Glass Popover (`S/M/L` + Pin) | Local CloudCode Proxy / CLI Env |
 | **SSH Remote / Headless Linux** | Per-Endpoint Capsule / ANSI `statusLine` | SSH Overlay / `--token` Web | Per-Endpoint Hook / Env |
 
 > [!NOTE]
@@ -256,7 +257,18 @@ node ~/.gemini/config/plugins/usage-monitor/sidecars/panel/cli-usage.mjs overvie
 - **Safety isolation**: Only matches strict 1–3 token trigger syntax inside `antigravity-cli` sessions; normal prompts like `#usage of Promise.all`, tool-loop sub-invocations (`invocationNum > 0`), and Desktop App / IDE sessions pass straight through untouched.
 
 </details>
-6. **Standalone Web Server (Headless / Remote)**:
+6. **Optional macOS Native Menu Bar Companion (`UsageMonitorBar.app`)**:
+   - Ideal for **macOS native `Gemini.app`** (Swift UI without Electron CDP) or any macOS user who prefers a persistent top-right Menu Bar ring gauge without `--remote-debugging-port` flags. Compiles locally from source via Xcode Command Line Tools (`swiftc`):
+
+```bash
+# Build, install to ~/Applications/UsageMonitorBar.app, enable Launch at Login, and open:
+node ~/.gemini/config/plugins/usage-monitor/sidecars/panel/macos-menubar.mjs install
+
+# Uninstall cleanly (stops app, removes LaunchAgent, deletes bundle):
+node ~/.gemini/config/plugins/usage-monitor/sidecars/panel/macos-menubar.mjs uninstall
+```
+
+7. **Standalone Web Server (Headless / Remote)**:
 
 ```bash
 # 1. Start on the host (listens on 127.0.0.1:8787 by default)

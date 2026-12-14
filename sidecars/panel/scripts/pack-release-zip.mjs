@@ -35,6 +35,7 @@ const PANEL_TOP_WHITELIST = Object.freeze([
   'sidecars/panel/mcp-entry.mjs',
   'sidecars/panel/bridge-daemon.mjs',
   'sidecars/panel/standalone.mjs',
+  'sidecars/panel/macos-menubar.mjs',
   'sidecars/panel/cli-statusline.mjs',
   'sidecars/panel/cli-usage.mjs',
   'sidecars/panel/cli-usage-hook.mjs',
@@ -42,10 +43,11 @@ const PANEL_TOP_WHITELIST = Object.freeze([
 
 const RUNTIME_SUBDIRS = Object.freeze([
   'sidecars/panel/backend',
+  'sidecars/panel/macos-menubar',
   'sidecars/panel/shared',
 ]);
 
-const ALLOWED_SUBDIR_EXT_RE = /\.(?:mjs|ps1|sh|json)$/i;
+const ALLOWED_SUBDIR_EXT_RE = /\.(?:mjs|ps1|sh|json|swift)$/i;
 const FORBIDDEN_PATH_RE =
   /(?:^|\/)(?:\.git|\.data|node_modules|plan|dist|src|test|scripts)(?:\/|$)|\.png$|\.jpg$|\.jpeg$|\.webp$|\.log$|\.dpapi$/i;
 

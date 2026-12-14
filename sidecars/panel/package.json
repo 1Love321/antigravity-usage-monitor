@@ -12,6 +12,9 @@
     "test:frontend": "node --test --test-concurrency=1 test/frontend-api.test.mjs test/frontend-lifecycle.test.mjs test/frontend-governance.test.mjs test/practical-enhancements.test.mjs test/modern-ui.test.mjs test/step-anomalies.test.mjs test/consumption-bars.test.mjs test/cross-module-regressions.test.mjs test/structure-full-customization.test.mjs test/composer-zone-mount.test.mjs",
     "test:frontend:host": "node --test --test-concurrency=1 --test-name-pattern=\"^(Compiled app.js|Capsule 4-stage|WindowOverlayShell|Composer mount mode|Antigravity IDE composer mount|Issue #35|Issue #44|Hover HUD|frontend:F04|Step table semantic|SettingsGeneralTab|SettingsStructureTab CLI|v1.5 feedback E2E)\" test/window-bridge.test.mjs",
     "pack:release": "node scripts/pack-release-zip.mjs",
+    "menubar:install": "node macos-menubar.mjs install",
+    "menubar:status": "node macos-menubar.mjs status",
+    "menubar:uninstall": "node macos-menubar.mjs uninstall",
     "standalone": "node standalone.mjs",
     "cli:usage": "node cli-usage.mjs",
     "test": "node --test test/*.test.mjs"
