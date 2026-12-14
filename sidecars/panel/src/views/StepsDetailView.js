@@ -43,6 +43,7 @@ import {
 } from '../core/fileExportClient.js';
 
 import { ActionMenu } from '../components/ui/ActionMenu.js';
+import { ShareRecapModal } from '../components/modals/ShareRecapModal.js';
 import { getEffectiveLocale, i18nStore, t } from '../i18n/index.js';
 import { formatAgentLabel } from '../domain/agentPresentation.js';
 import { getDefaultCtxInspectorAgentId, resolveScopedConversation } from '../domain/telemetrySelectors.js';
@@ -295,10 +296,45 @@ export const StepsDetailView = defineComponent({
     const stepQuickChipsEl = stepQuickFilterSwitch.el;
     stepQuickChipsEl.classList?.add('steps-quick-chips');
     patchAttr(stepQuickChipsEl, 'hidden', true);
+    const shareRecapModal = ShareRecapModal({
+      getHomeContainer: () => rootEl,
+    });
     const stepsExportMenu = ActionMenu({
       ariaLabel: t('steps.exportMenuAria'),
       className: 'steps-export-menu',
       items: [
+        {
+          key: 'share_receipt',
+          icon: 'share-card',
+          label: t('steps.exportShareReceipt'),
+          title: t('steps.exportShareReceiptTip'),
+          onSelect: () => {
+            const receiptSteps =
+              currentTableSteps.length > 0 ? currentTableSteps : currentAllConvSteps;
+            if (receiptSteps.length === 0) return;
+            const telemetry = telemetryStore.getState().telemetry;
+            const activeConv = latestSlice?.activeConversation || {};
+            const cid = String(latestSlice?.cascadeId || activeConv.cascadeId || '');
+            const convMeta = (telemetry?.conversations || []).find(
+              (c) => String(c?.cascadeId || '').toLowerCase() === cid.toLowerCase()
+            );
+            shareRecapModal.refs.open({
+              mode: 'session_receipt',
+              accentKey: telemetry?.settings?.themeAccent || 'host',
+              input: {
+                activeConversation: activeConv,
+                steps: receiptSteps,
+                cascadeId: cid,
+                title: activeConv.title || convMeta?.title || '',
+                workspaceName: convMeta?.workspaceName || activeConv.workspaceName || '',
+                workspacePath: convMeta?.workspacePath || activeConv.workspacePath || '',
+                displaySettings: currentDisplaySettings,
+                displayCurrency: telemetry?.settings?.displayCurrency || 'auto',
+                fxStatus: telemetry?.fxStatus || null,
+              },
+            });
+          },
+        },
         {
           key: 'xlsx',
           icon: 'download',
@@ -396,7 +432,7 @@ export const StepsDetailView = defineComponent({
     );
     stepTableWidget.refs.setBoundsElGetter(() => panelEl);
 
-    const rootEl = h('div', { className: 'view-pane' }, [panelEl]);
+    const rootEl = h('div', { className: 'view-pane' }, [panelEl, shareRecapModal.el]);
 
     let latestSlice = null;
     let isDirty = false;
@@ -409,9 +445,11 @@ export const StepsDetailView = defineComponent({
       patchAttr(stepSearchClearBtn, 'aria-label', t('steps.searchClearAria'));
       stepsExportMenu.refs.setAriaLabel(t('steps.exportMenuAria'));
       stepsExportMenu.refs.updateItemLabels({
+        share_receipt: { label: t('steps.exportShareReceipt'), title: t('steps.exportShareReceiptTip') },
         xlsx: { label: t('steps.exportXlsx'), title: t('steps.exportXlsxTip') },
         md: { label: t('steps.exportMd'), title: t('steps.exportMdTip') },
       });
+      shareRecapModal.refs.refreshLocale();
       const colKeys = normalizeClientStepColumns(latestSlice?.stepTableColumns);
       syncTableHeaderColumns(colKeys);
       if (!latestSlice) {
@@ -1000,6 +1038,7 @@ export const StepsDetailView = defineComponent({
         if (uiSlice.activeView !== 'steps') {
           hideTurnTip();
           hideAnomalyTip();
+          shareRecapModal.refs.close();
           summaryPanel.releasePin();
           if (scopeChanged) isDirty = true;
           return;
@@ -1024,6 +1063,7 @@ export const StepsDetailView = defineComponent({
     );
 
     onCleanup(() => {
+      shareRecapModal.destroy();
       stepsExportMenu.destroy();
       summaryPanel.destroy();
       unsubUi();
@@ -1053,6 +1093,7 @@ export const StepsDetailView = defineComponent({
         stepSearchInput,
         stepQuickChipsEl,
         stepsExportMenu,
+        shareRecapModal,
         modelsAnomalyStripEl,
         modelsListEl,
         inlineScopeSelect,

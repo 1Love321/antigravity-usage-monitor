@@ -124,3 +124,38 @@ export async function copyPlainTextToClipboard(text) {
     }
   }
 }
+
+/**
+ * 复制 PNG 图片 Blob 到系统剪贴板（需要支持 Async Clipboard Image API 的宿主）。
+ * 宿主不支持或权限被拒时静默返回 `false`，由调用方回退至文本/SVG 复制提示。
+ *
+ * @param {Blob} blob
+ * @param {string} [mimeType='image/png']
+ * @returns {Promise<boolean>}
+ */
+export async function copyImageBlobToClipboard(blob, mimeType = 'image/png') {
+  if (
+    !blob ||
+    typeof navigator === 'undefined' ||
+    typeof navigator.clipboard?.write !== 'function' ||
+    typeof ClipboardItem !== 'function'
+  ) {
+    return false;
+  }
+  try {
+    const item = new ClipboardItem({ [mimeType]: blob });
+    await navigator.clipboard.write([item]);
+    return true;
+  } catch (error) {
+    if (
+      error?.name === 'NotAllowedError' ||
+      error?.name === 'SecurityError' ||
+      error?.name === 'TypeError' ||
+      error?.name === 'DataError'
+    ) {
+      return false;
+    }
+    console.error('Clipboard image write failed', error);
+    return false;
+  }
+}

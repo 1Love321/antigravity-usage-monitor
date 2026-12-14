@@ -1,6 +1,6 @@
 /**
  * @fileoverview 本机安全文件导出及系统文件管理器定位模块 (`local-files.mjs`)。
- * 仅允许导出受控白名单扩展名（.json / .csv / .md / .txt / .xlsx，含 UTF-8 文本和 Base64 二进制工作簿），
+ * 仅允许导出受控白名单扩展名（.json / .csv / .md / .txt / .xlsx / .png / .svg，含 UTF-8 文本和 Base64 二进制文件），
  * 严格清洗文件名防止路径穿越，并仅对本次进程实际导出的文件路径开放系统文件管理器定位能力。
  */
 
@@ -13,8 +13,9 @@ import { decodeWorkspaceFileUriToPath } from '../../shared/workspace-uri.mjs';
 import { isPathInsideRoot, resolveNoFollowPath } from '../sessions/storage/layout.mjs';
 
 export const MAX_EXPORT_FILE_BYTES = 8 * 1024 * 1024;
-export const ALLOWED_EXPORT_EXTENSIONS = Object.freeze(['.json', '.csv', '.md', '.txt', '.xlsx']);
+export const ALLOWED_EXPORT_EXTENSIONS = Object.freeze(['.json', '.csv', '.md', '.txt', '.xlsx', '.png', '.svg']);
 const ALLOWED_EXT_SET = new Set(ALLOWED_EXPORT_EXTENSIONS);
+const PNG_SIGNATURE = Object.freeze([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const MAX_RECENT_EXPORT_TRACK = 64;
 
 const recentExportedPaths = new Set();
@@ -41,10 +42,20 @@ export function isAuthorizedExportPath(filePath) {
 function inferExtensionFromMime(mimeType) {
   const lower = String(mimeType || '').toLowerCase();
   if (lower.includes('spreadsheetml') || lower.includes('xlsx')) return '.xlsx';
+  if (lower.includes('image/png') || lower === 'png') return '.png';
+  if (lower.includes('image/svg') || lower.includes('svg+xml')) return '.svg';
   if (lower.includes('csv')) return '.csv';
   if (lower.includes('markdown')) return '.md';
   if (lower.includes('plain')) return '.txt';
   return '.json';
+}
+
+function hasValidPngHeader(buf) {
+  if (!buf || buf.length < PNG_SIGNATURE.length) return false;
+  for (let i = 0; i < PNG_SIGNATURE.length; i += 1) {
+    if (buf[i] !== PNG_SIGNATURE[i]) return false;
+  }
+  return true;
 }
 
 /**
@@ -139,11 +150,29 @@ export function writeLocalExportFile(payload = {}, options = {}) {
     if (ext === '.xlsx' && (buf.length < 4 || buf[0] !== 0x50 || buf[1] !== 0x4b)) {
       return { ok: false, status: 400, error: 'Invalid xlsx archive header' };
     }
+    if (ext === '.png' && !hasValidPngHeader(buf)) {
+      return { ok: false, status: 400, error: 'Invalid png image header' };
+    }
+    if (ext === '.svg') {
+      const svgText = buf.toString('utf8').trimStart();
+      if (!/^(?:<\?xml[\s\S]*?\?>\s*)?<svg[\s>]/i.test(svgText)) {
+        return { ok: false, status: 400, error: 'Invalid svg document header' };
+      }
+    }
     writeData = buf;
   } else {
+    if (ext === '.png' || ext === '.xlsx') {
+      return { ok: false, status: 400, error: `Binary export ${ext} requires base64 encoding` };
+    }
     byteLen = Buffer.byteLength(payload.content, 'utf8');
     if (byteLen > MAX_EXPORT_FILE_BYTES) {
       return { ok: false, status: 413, error: 'Export file exceeds size limit' };
+    }
+    if (ext === '.svg') {
+      const trimmedSvg = payload.content.trimStart();
+      if (!/^(?:<\?xml[\s\S]*?\?>\s*)?<svg[\s>]/i.test(trimmedSvg)) {
+        return { ok: false, status: 400, error: 'Invalid svg document header' };
+      }
     }
     writeData = payload.content;
   }

@@ -29,6 +29,12 @@ function getPickerTypesForFilename(filename, mimeType) {
       },
     ];
   }
+  if (lower.endsWith('.png') || String(mimeType || '').includes('image/png')) {
+    return [{ description: 'PNG Image', accept: { 'image/png': ['.png'] } }];
+  }
+  if (lower.endsWith('.svg') || String(mimeType || '').includes('svg')) {
+    return [{ description: 'SVG Image', accept: { 'image/svg+xml': ['.svg'] } }];
+  }
   if (lower.endsWith('.csv') || String(mimeType || '').includes('csv')) {
     return [{ description: 'CSV', accept: { 'text/csv': ['.csv'] } }];
   }

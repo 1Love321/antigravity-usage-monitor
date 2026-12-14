@@ -770,6 +770,8 @@ export const jsOrder = [
   'src/views/settings/SettingsOtherTab.js',
   'src/components/layout/TopSessionHeader.js',
   'src/views/LiveOverviewView.js',
+  'src/features/export/shareRecapCard.js',
+  'src/components/modals/ShareRecapModal.js',
   'src/features/consumption/consumptionViewModel.js',
   'src/features/consumption/ConsumptionRankingPanel.js',
   'src/features/consumption/ConsumptionBreakdownPanel.js',

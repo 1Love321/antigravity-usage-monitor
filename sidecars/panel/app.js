@@ -3847,6 +3847,15 @@ sparkles:[
 {tag: 'path',attrs:{d: 'M8 2l1.3 3.7L13 7l-3.7 1.3L8 12l-1.3-3.7L3 7l3.7-1.3L8 2z'}},
 {tag: 'path',attrs:{d: 'M12.8 10.6l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5.5-1.4z'}},
 ],
+'share-card':[
+{tag: 'rect',attrs:{x: '2',y: '2.8',width: '12',height: '10.4',rx: '1.8'}},
+{tag: 'path',attrs:{d: 'M4.5 10.2l2.3-2.5 2 1.8 2.7-3.3'}},
+{tag: 'circle',attrs:{cx: '5.3',cy: '5.7',r: '0.8',fill: 'currentColor',stroke: 'none'}},
+],
+receipt:[
+{tag: 'path',attrs:{d: 'M3.2 2.2h9.6v11.6l-1.6-1.1-1.6 1.1L8 12.7l-1.6 1.1-1.6-1.1-1.6 1.1V2.2z'}},
+{tag: 'path',attrs:{d: 'M5.5 5.4h5M5.5 7.9h5M5.5 10.2h3.2'}},
+],
 });
 return { SVG_ICON_DEFS };
 })();
@@ -5851,6 +5860,59 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 "settings.dev.clearTrafficBtn": "清空记录",
 "settings.dev.blockedTelemetryRow": "已拦截遥测请求",
 "settings.dev.promptSummaryMeta": "{chars} 字 · {tools} 个工具",
+"cons.exportShareCard": "导出用量卡片 (PNG)",
+"cons.exportShareCardTip": "导出当前统计周期的用量概览卡片（支持一键脱敏）",
+"steps.exportShareReceipt": "导出会话卡片 (PNG)",
+"steps.exportShareReceiptTip": "导出当前会话的消耗概览卡片（支持一键脱敏）",
+"shareCard.modalRecapTitle": "用量概览",
+"shareCard.modalReceiptTitle": "会话概览",
+"shareCard.close": "关闭",
+"shareCard.hidePrivate": "隐藏项目和标题",
+"shareCard.themeAria": "切换卡片明暗主题",
+"shareCard.themeDark": "深色",
+"shareCard.themeLight": "浅色",
+"shareCard.savePng": "保存 PNG",
+"shareCard.saveSvg": "SVG",
+"shareCard.saveSvgTip": "导出矢量 SVG 文件",
+"shareCard.copyImage": "复制图片",
+"shareCard.rendering": "生成中…",
+"shareCard.copiedImage": "已复制图片到剪贴板",
+"shareCard.copiedSvgFallback": "已复制 SVG 代码（当前环境暂不支持图片剪贴板）",
+"shareCard.savedSvgFallback": "当前环境暂不支持 PNG 渲染，已自动保存为 SVG",
+"shareCard.previewAlt": "用量卡片预览",
+"shareCard.privacyBadge": "已脱敏",
+"shareCard.recapFilePrefix": "用量概览-{range}",
+"shareCard.receiptFilePrefix": "会话概览-{tag}",
+"shareCard.totalTokens": "总消耗 Token",
+"shareCard.equivCost": "等效 API 费用",
+"shareCard.cacheSaved": "缓存节省",
+"shareCard.cacheHitLabel": "命中率 {pct}",
+"shareCard.topModels": "模型分布",
+"shareCard.noModels": "暂无模型用量",
+"shareCard.activityTrend": "用量趋势",
+"shareCard.peakLabel": "峰值 {val}",
+"shareCard.scopeSummary": "统计范围",
+"shareCard.sessionsCount": "{count} 个会话",
+"shareCard.projectsCount": "{count} 个项目",
+"shareCard.privateHiddenNote": "项目名称已隐藏",
+"shareCard.topProject": "主要项目：{name}",
+"shareCard.tokenSplitLine": "新输入 {inTok} · 缓存 {cacheTok} · 输出 {outTok}",
+"shareCard.protectedSession": "会话 #{id}",
+"shareCard.workspacePrefix": "项目：{name}",
+"shareCard.receiptSteps": "{count} 步",
+"shareCard.receiptCompactions": "{count} 次压缩",
+"shareCard.receiptSubagents": "{count} 个子代理",
+"shareCard.peakSpeed": "峰值速度",
+"shareCard.avgSpeed": "平均速度",
+"shareCard.avgTtft": "平均首字",
+"shareCard.colModel": "模型",
+"shareCard.colSteps": "步数",
+"shareCard.colTokens": "Token",
+"shareCard.colCost": "费用",
+"shareCard.otherModels": "其他模型 (+{count})",
+"shareCard.cacheHitRow": "缓存命中率",
+"shareCard.cacheSavedRow": "缓存节省",
+"shareCard.receiptTotal": "等效 API 费用",
 });
 return { I18N_MESSAGES_ZH_CN };
 })();
@@ -7658,6 +7720,59 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "settings.dev.clearTrafficBtn": "清空記錄",
 "settings.dev.blockedTelemetryRow": "已攔截遙測請求",
 "settings.dev.promptSummaryMeta": "{chars} 字 · {tools} 個工具",
+"cons.exportShareCard": "匯出用量卡片 (PNG)",
+"cons.exportShareCardTip": "匯出目前統計週期的用量概覽卡片（支援一鍵脫敏）",
+"steps.exportShareReceipt": "匯出工作階段卡片 (PNG)",
+"steps.exportShareReceiptTip": "匯出目前工作階段的消耗概覽卡片（支援一鍵脫敏）",
+"shareCard.modalRecapTitle": "用量概覽",
+"shareCard.modalReceiptTitle": "工作階段概覽",
+"shareCard.close": "關閉",
+"shareCard.hidePrivate": "隱藏專案和標題",
+"shareCard.themeAria": "切換卡片明暗主題",
+"shareCard.themeDark": "深色",
+"shareCard.themeLight": "淺色",
+"shareCard.savePng": "儲存 PNG",
+"shareCard.saveSvg": "SVG",
+"shareCard.saveSvgTip": "匯出向量 SVG 檔案",
+"shareCard.copyImage": "複製圖片",
+"shareCard.rendering": "產生中…",
+"shareCard.copiedImage": "已複製圖片到剪貼簿",
+"shareCard.copiedSvgFallback": "已複製 SVG 程式碼（目前環境暫不支援圖片剪貼簿）",
+"shareCard.savedSvgFallback": "目前環境暫不支援 PNG 繪製，已自動儲存為 SVG",
+"shareCard.previewAlt": "用量卡片預覽",
+"shareCard.privacyBadge": "已脫敏",
+"shareCard.recapFilePrefix": "用量概覽-{range}",
+"shareCard.receiptFilePrefix": "工作階段概覽-{tag}",
+"shareCard.totalTokens": "總消耗 Token",
+"shareCard.equivCost": "等效 API 費用",
+"shareCard.cacheSaved": "快取節省",
+"shareCard.cacheHitLabel": "命中率 {pct}",
+"shareCard.topModels": "模型分布",
+"shareCard.noModels": "暫無模型用量",
+"shareCard.activityTrend": "用量趨勢",
+"shareCard.peakLabel": "峰值 {val}",
+"shareCard.scopeSummary": "統計範圍",
+"shareCard.sessionsCount": "{count} 個工作階段",
+"shareCard.projectsCount": "{count} 個專案",
+"shareCard.privateHiddenNote": "專案名稱已隱藏",
+"shareCard.topProject": "主要專案：{name}",
+"shareCard.tokenSplitLine": "新輸入 {inTok} · 快取 {cacheTok} · 輸出 {outTok}",
+"shareCard.protectedSession": "工作階段 #{id}",
+"shareCard.workspacePrefix": "專案：{name}",
+"shareCard.receiptSteps": "{count} 步",
+"shareCard.receiptCompactions": "{count} 次壓縮",
+"shareCard.receiptSubagents": "{count} 個子代理",
+"shareCard.peakSpeed": "峰值速度",
+"shareCard.avgSpeed": "平均速度",
+"shareCard.avgTtft": "平均首字",
+"shareCard.colModel": "模型",
+"shareCard.colSteps": "步數",
+"shareCard.colTokens": "Token",
+"shareCard.colCost": "費用",
+"shareCard.otherModels": "其他模型 (+{count})",
+"shareCard.cacheHitRow": "快取命中率",
+"shareCard.cacheSavedRow": "快取節省",
+"shareCard.receiptTotal": "等效 API 費用",
 });
 return { I18N_MESSAGES_ZH_TW };
 })();
@@ -9490,6 +9605,59 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 "settings.dev.clearTrafficBtn": "Clear",
 "settings.dev.blockedTelemetryRow": "Blocked Telemetry Requests",
 "settings.dev.promptSummaryMeta": "{chars} chars · {tools} tools",
+"cons.exportShareCard": "Export Usage Card (PNG)",
+"cons.exportShareCardTip": "Export a privacy-safe usage summary card as PNG",
+"steps.exportShareReceipt": "Export Session Card (PNG)",
+"steps.exportShareReceiptTip": "Export a privacy-safe session summary card as PNG",
+"shareCard.modalRecapTitle": "Usage Summary",
+"shareCard.modalReceiptTitle": "Session Summary",
+"shareCard.close": "Close",
+"shareCard.hidePrivate": "Hide project & title",
+"shareCard.themeAria": "Switch card theme",
+"shareCard.themeDark": "Dark",
+"shareCard.themeLight": "Light",
+"shareCard.savePng": "Save PNG",
+"shareCard.saveSvg": "SVG",
+"shareCard.saveSvgTip": "Export vector SVG file",
+"shareCard.copyImage": "Copy Image",
+"shareCard.rendering": "Rendering…",
+"shareCard.copiedImage": "Image copied to clipboard",
+"shareCard.copiedSvgFallback": "Copied SVG markup (image clipboard unavailable)",
+"shareCard.savedSvgFallback": "PNG rendering unavailable; saved as SVG instead",
+"shareCard.previewAlt": "Usage card preview",
+"shareCard.privacyBadge": "Redacted",
+"shareCard.recapFilePrefix": "usage-summary-{range}",
+"shareCard.receiptFilePrefix": "session-summary-{tag}",
+"shareCard.totalTokens": "Total Tokens",
+"shareCard.equivCost": "Est. API Cost",
+"shareCard.cacheSaved": "Cache Saved",
+"shareCard.cacheHitLabel": "Hit {pct}",
+"shareCard.topModels": "Model Breakdown",
+"shareCard.noModels": "No model usage",
+"shareCard.activityTrend": "Usage Trend",
+"shareCard.peakLabel": "Peak {val}",
+"shareCard.scopeSummary": "Scope",
+"shareCard.sessionsCount": "{count} sessions",
+"shareCard.projectsCount": "{count} projects",
+"shareCard.privateHiddenNote": "Project names hidden",
+"shareCard.topProject": "Top project: {name}",
+"shareCard.tokenSplitLine": "In {inTok} · Cache {cacheTok} · Out {outTok}",
+"shareCard.protectedSession": "Session #{id}",
+"shareCard.workspacePrefix": "Project: {name}",
+"shareCard.receiptSteps": "{count} steps",
+"shareCard.receiptCompactions": "{count} compactions",
+"shareCard.receiptSubagents": "{count} subagents",
+"shareCard.peakSpeed": "Peak Speed",
+"shareCard.avgSpeed": "Avg Speed",
+"shareCard.avgTtft": "Avg TTFT",
+"shareCard.colModel": "Model",
+"shareCard.colSteps": "Steps",
+"shareCard.colTokens": "Tokens",
+"shareCard.colCost": "Cost",
+"shareCard.otherModels": "Other models (+{count})",
+"shareCard.cacheHitRow": "Cache Hit Rate",
+"shareCard.cacheSavedRow": "Saved",
+"shareCard.receiptTotal": "Est. API Cost",
 });
 return { I18N_MESSAGES_EN_US };
 })();
@@ -11297,6 +11465,59 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "settings.dev.clearTrafficBtn": "クリア",
 "settings.dev.blockedTelemetryRow": "遮断したテレメトリ数",
 "settings.dev.promptSummaryMeta": "{chars} 文字 · {tools} ツール",
+"cons.exportShareCard": "使用量カードを書き出し (PNG)",
+"cons.exportShareCardTip": "プライバシー保護付きの使用量サマリーカードを PNG 保存",
+"steps.exportShareReceipt": "セッションカードを書き出し (PNG)",
+"steps.exportShareReceiptTip": "プライバシー保護付きのセッションサマリーカードを PNG 保存",
+"shareCard.modalRecapTitle": "使用量サマリー",
+"shareCard.modalReceiptTitle": "セッションサマリー",
+"shareCard.close": "閉じる",
+"shareCard.hidePrivate": "プロジェクトとタイトルを隠す",
+"shareCard.themeAria": "カードテーマ切替",
+"shareCard.themeDark": "ダーク",
+"shareCard.themeLight": "ライト",
+"shareCard.savePng": "PNG を保存",
+"shareCard.saveSvg": "SVG",
+"shareCard.saveSvgTip": "ベクター SVG ファイルを書き出す",
+"shareCard.copyImage": "画像をコピー",
+"shareCard.rendering": "生成中…",
+"shareCard.copiedImage": "画像をクリップボードにコピーしました",
+"shareCard.copiedSvgFallback": "SVG コードをコピーしました（画像クリップボード非対応）",
+"shareCard.savedSvgFallback": "PNG 変換に対応していないため SVG で保存しました",
+"shareCard.previewAlt": "カードプレビュー",
+"shareCard.privacyBadge": "匿名化済み",
+"shareCard.recapFilePrefix": "usage-summary-{range}",
+"shareCard.receiptFilePrefix": "session-summary-{tag}",
+"shareCard.totalTokens": "総消費トークン",
+"shareCard.equivCost": "相当 API コスト",
+"shareCard.cacheSaved": "キャッシュ節約",
+"shareCard.cacheHitLabel": "ヒット率 {pct}",
+"shareCard.topModels": "モデル内訳",
+"shareCard.noModels": "モデル使用履歴なし",
+"shareCard.activityTrend": "使用推移",
+"shareCard.peakLabel": "ピーク {val}",
+"shareCard.scopeSummary": "稼働サマリー",
+"shareCard.sessionsCount": "{count} セッション",
+"shareCard.projectsCount": "{count} プロジェクト",
+"shareCard.privateHiddenNote": "プロジェクト名は非表示",
+"shareCard.topProject": "主要プロジェクト: {name}",
+"shareCard.tokenSplitLine": "入力 {inTok} · キャッシュ {cacheTok} · 出力 {outTok}",
+"shareCard.protectedSession": "セッション #{id}",
+"shareCard.workspacePrefix": "プロジェクト: {name}",
+"shareCard.receiptSteps": "{count} ステップ",
+"shareCard.receiptCompactions": "圧縮 {count} 回",
+"shareCard.receiptSubagents": "サブエージェント {count}",
+"shareCard.peakSpeed": "最高速度",
+"shareCard.avgSpeed": "平均速度",
+"shareCard.avgTtft": "平均 TTFT",
+"shareCard.colModel": "モデル",
+"shareCard.colSteps": "回数",
+"shareCard.colTokens": "トークン",
+"shareCard.colCost": "コスト",
+"shareCard.otherModels": "その他 (+{count})",
+"shareCard.cacheHitRow": "キャッシュヒット率",
+"shareCard.cacheSavedRow": "節約",
+"shareCard.receiptTotal": "相当 API コスト",
 });
 return { I18N_MESSAGES_JA_JP };
 })();
@@ -13104,6 +13325,59 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "settings.dev.clearTrafficBtn": "비우기",
 "settings.dev.blockedTelemetryRow": "차단된 원격 측정 요청",
 "settings.dev.promptSummaryMeta": "{chars}자 · 도구 {tools}개",
+"cons.exportShareCard": "사용량 카드 내보내기 (PNG)",
+"cons.exportShareCardTip": "민감 정보를 가린 기간 사용량 요약 카드를 PNG로 저장",
+"steps.exportShareReceipt": "세션 카드 내보내기 (PNG)",
+"steps.exportShareReceiptTip": "민감 정보를 가린 세션 요약 카드를 PNG로 저장",
+"shareCard.modalRecapTitle": "사용량 요약",
+"shareCard.modalReceiptTitle": "세션 요약",
+"shareCard.close": "닫기",
+"shareCard.hidePrivate": "프로젝트·제목 숨기기",
+"shareCard.themeAria": "카드 테마 전환",
+"shareCard.themeDark": "다크",
+"shareCard.themeLight": "라이트",
+"shareCard.savePng": "PNG 저장",
+"shareCard.saveSvg": "SVG",
+"shareCard.saveSvgTip": "벡터 SVG 파일 내보내기",
+"shareCard.copyImage": "이미지 복사",
+"shareCard.rendering": "생성 중…",
+"shareCard.copiedImage": "이미지를 클립보드에 복사했습니다",
+"shareCard.copiedSvgFallback": "SVG 코드를 복사했습니다(이미지 클립보드 미지원)",
+"shareCard.savedSvgFallback": "PNG 렌더링을 지원하지 않아 SVG로 저장했습니다",
+"shareCard.previewAlt": "카드 미리보기",
+"shareCard.privacyBadge": "비식별화",
+"shareCard.recapFilePrefix": "usage-summary-{range}",
+"shareCard.receiptFilePrefix": "session-summary-{tag}",
+"shareCard.totalTokens": "총 토큰",
+"shareCard.equivCost": "환산 API 비용",
+"shareCard.cacheSaved": "캐시 절감",
+"shareCard.cacheHitLabel": "적중률 {pct}",
+"shareCard.topModels": "모델 분포",
+"shareCard.noModels": "모델 사용 기록 없음",
+"shareCard.activityTrend": "사용량 추이",
+"shareCard.peakLabel": "최고 {val}",
+"shareCard.scopeSummary": "활동 범위",
+"shareCard.sessionsCount": "세션 {count}개",
+"shareCard.projectsCount": "프로젝트 {count}개",
+"shareCard.privateHiddenNote": "프로젝트 이름 숨김",
+"shareCard.topProject": "주요 프로젝트: {name}",
+"shareCard.tokenSplitLine": "입력 {inTok} · 캐시 {cacheTok} · 출력 {outTok}",
+"shareCard.protectedSession": "세션 #{id}",
+"shareCard.workspacePrefix": "프로젝트: {name}",
+"shareCard.receiptSteps": "{count}단계",
+"shareCard.receiptCompactions": "압축 {count}회",
+"shareCard.receiptSubagents": "서브에이전트 {count}개",
+"shareCard.peakSpeed": "최고 속도",
+"shareCard.avgSpeed": "평균 속도",
+"shareCard.avgTtft": "평균 TTFT",
+"shareCard.colModel": "모델",
+"shareCard.colSteps": "단계",
+"shareCard.colTokens": "토큰",
+"shareCard.colCost": "비용",
+"shareCard.otherModels": "기타 모델 (+{count})",
+"shareCard.cacheHitRow": "캐시 적중률",
+"shareCard.cacheSavedRow": "절감",
+"shareCard.receiptTotal": "API 환산 비용",
 });
 return { I18N_MESSAGES_KO_KR };
 })();
@@ -14911,6 +15185,59 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "settings.dev.clearTrafficBtn": "Leeren",
 "settings.dev.blockedTelemetryRow": "Blockierte Telemetrie-Anfragen",
 "settings.dev.promptSummaryMeta": "{chars} Zeichen · {tools} Tools",
+"cons.exportShareCard": "Nutzungskarte exportieren (PNG)",
+"cons.exportShareCardTip": "Datenschutzfreundliche Nutzungsübersicht als PNG exportieren",
+"steps.exportShareReceipt": "Sitzungskarte exportieren (PNG)",
+"steps.exportShareReceiptTip": "Datenschutzfreundliche Sitzungsübersicht als PNG exportieren",
+"shareCard.modalRecapTitle": "Nutzungsübersicht",
+"shareCard.modalReceiptTitle": "Sitzungsübersicht",
+"shareCard.close": "Schließen",
+"shareCard.hidePrivate": "Projekt & Titel ausblenden",
+"shareCard.themeAria": "Kartendesign wechseln",
+"shareCard.themeDark": "Dunkel",
+"shareCard.themeLight": "Hell",
+"shareCard.savePng": "PNG speichern",
+"shareCard.saveSvg": "SVG",
+"shareCard.saveSvgTip": "Vektor-SVG-Datei exportieren",
+"shareCard.copyImage": "Bild kopieren",
+"shareCard.rendering": "Wird erzeugt…",
+"shareCard.copiedImage": "Bild in die Zwischenablage kopiert",
+"shareCard.copiedSvgFallback": "SVG-Code kopiert (Bild-Zwischenablage nicht verfügbar)",
+"shareCard.savedSvgFallback": "PNG-Rendering nicht verfügbar; stattdessen als SVG gespeichert",
+"shareCard.previewAlt": "Kartenvorschau",
+"shareCard.privacyBadge": "Anonymisiert",
+"shareCard.recapFilePrefix": "usage-summary-{range}",
+"shareCard.receiptFilePrefix": "session-summary-{tag}",
+"shareCard.totalTokens": "TOKENS GESAMT",
+"shareCard.equivCost": "API-ÄQUIVALENT",
+"shareCard.cacheSaved": "CACHE-ERSPARNIS",
+"shareCard.cacheHitLabel": "Treffer {pct}",
+"shareCard.topModels": "Modellverteilung",
+"shareCard.noModels": "Keine Modellnutzung",
+"shareCard.activityTrend": "Nutzungstrend",
+"shareCard.peakLabel": "Spitze {val}",
+"shareCard.scopeSummary": "AKTIVITÄTSUMFANG",
+"shareCard.sessionsCount": "{count} Sitzungen",
+"shareCard.projectsCount": "{count} Projekte",
+"shareCard.privateHiddenNote": "Projektnamen ausgeblendet",
+"shareCard.topProject": "Hauptprojekt: {name}",
+"shareCard.tokenSplitLine": "Ein {inTok} · Cache {cacheTok} · Aus {outTok}",
+"shareCard.protectedSession": "Sitzung #{id}",
+"shareCard.workspacePrefix": "Projekt: {name}",
+"shareCard.receiptSteps": "{count} Schritte",
+"shareCard.receiptCompactions": "{count} Komprimierungen",
+"shareCard.receiptSubagents": "{count} Subagenten",
+"shareCard.peakSpeed": "SPITZE",
+"shareCard.avgSpeed": "Ø TEMPO",
+"shareCard.avgTtft": "Ø TTFT",
+"shareCard.colModel": "MODELL",
+"shareCard.colSteps": "SCHRITTE",
+"shareCard.colTokens": "TOKENS",
+"shareCard.colCost": "KOSTEN",
+"shareCard.otherModels": "Weitere Modelle (+{count})",
+"shareCard.cacheHitRow": "Cache-Trefferquote",
+"shareCard.cacheSavedRow": "Gespart",
+"shareCard.receiptTotal": "API-Äquivalent",
 });
 return { I18N_MESSAGES_DE_DE };
 })();
@@ -16718,6 +17045,59 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "settings.dev.clearTrafficBtn": "Effacer",
 "settings.dev.blockedTelemetryRow": "Requêtes télémétrie bloquées",
 "settings.dev.promptSummaryMeta": "{chars} car. · {tools} outils",
+"cons.exportShareCard": "Exporter la carte d'usage (PNG)",
+"cons.exportShareCardTip": "Exporter un résumé d'utilisation anonymisé en PNG",
+"steps.exportShareReceipt": "Exporter la carte de session (PNG)",
+"steps.exportShareReceiptTip": "Exporter un résumé de session anonymisé en PNG",
+"shareCard.modalRecapTitle": "Résumé d'utilisation",
+"shareCard.modalReceiptTitle": "Résumé de session",
+"shareCard.close": "Fermer",
+"shareCard.hidePrivate": "Masquer projet et titre",
+"shareCard.themeAria": "Changer le thème de la carte",
+"shareCard.themeDark": "Sombre",
+"shareCard.themeLight": "Clair",
+"shareCard.savePng": "Enregistrer PNG",
+"shareCard.saveSvg": "SVG",
+"shareCard.saveSvgTip": "Exporter le fichier SVG vectoriel",
+"shareCard.copyImage": "Copier l'image",
+"shareCard.rendering": "Rendu…",
+"shareCard.copiedImage": "Image copiée dans le presse-papiers",
+"shareCard.copiedSvgFallback": "Code SVG copié (presse-papiers image indisponible)",
+"shareCard.savedSvgFallback": "Rendu PNG indisponible ; enregistré en SVG",
+"shareCard.previewAlt": "Aperçu de la carte",
+"shareCard.privacyBadge": "Anonymisé",
+"shareCard.recapFilePrefix": "usage-summary-{range}",
+"shareCard.receiptFilePrefix": "session-summary-{tag}",
+"shareCard.totalTokens": "TOKENS TOTAUX",
+"shareCard.equivCost": "COÛT API ÉQUIV.",
+"shareCard.cacheSaved": "ÉCONOMIE CACHE",
+"shareCard.cacheHitLabel": "Succès {pct}",
+"shareCard.topModels": "Répartition des modèles",
+"shareCard.noModels": "Aucune utilisation de modèle",
+"shareCard.activityTrend": "Tendance d'usage",
+"shareCard.peakLabel": "Pic {val}",
+"shareCard.scopeSummary": "PÉRIMÈTRE ACTIF",
+"shareCard.sessionsCount": "{count} sessions",
+"shareCard.projectsCount": "{count} projets",
+"shareCard.privateHiddenNote": "Noms de projets masqués",
+"shareCard.topProject": "Projet principal : {name}",
+"shareCard.tokenSplitLine": "Entrée {inTok} · Cache {cacheTok} · Sortie {outTok}",
+"shareCard.protectedSession": "Session #{id}",
+"shareCard.workspacePrefix": "Projet : {name}",
+"shareCard.receiptSteps": "{count} étapes",
+"shareCard.receiptCompactions": "{count} compactages",
+"shareCard.receiptSubagents": "{count} sous-agents",
+"shareCard.peakSpeed": "VITESSE MAX",
+"shareCard.avgSpeed": "VITESSE MOY.",
+"shareCard.avgTtft": "TTFT MOY.",
+"shareCard.colModel": "MODÈLE",
+"shareCard.colSteps": "ÉTAPES",
+"shareCard.colTokens": "TOKENS",
+"shareCard.colCost": "COÛT",
+"shareCard.otherModels": "Autres modèles (+{count})",
+"shareCard.cacheHitRow": "Taux de cache",
+"shareCard.cacheSavedRow": "Économisé",
+"shareCard.receiptTotal": "Coût API estimé",
 });
 return { I18N_MESSAGES_FR_FR };
 })();
@@ -18550,6 +18930,59 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 "settings.dev.clearTrafficBtn": "Xóa",
 "settings.dev.blockedTelemetryRow": "Yêu cầu telemetry đã chặn",
 "settings.dev.promptSummaryMeta": "{chars} ký tự · {tools} công cụ",
+"cons.exportShareCard": "Xuất thẻ mức dùng (PNG)",
+"cons.exportShareCardTip": "Xuất thẻ tóm tắt mức dùng đã ẩn thông tin riêng tư dưới dạng PNG",
+"steps.exportShareReceipt": "Xuất thẻ phiên (PNG)",
+"steps.exportShareReceiptTip": "Xuất thẻ tóm tắt phiên đã ẩn thông tin riêng tư dưới dạng PNG",
+"shareCard.modalRecapTitle": "Tóm tắt mức dùng",
+"shareCard.modalReceiptTitle": "Tóm tắt phiên",
+"shareCard.close": "Đóng",
+"shareCard.hidePrivate": "Ẩn dự án và tiêu đề",
+"shareCard.themeAria": "Đổi giao diện thẻ",
+"shareCard.themeDark": "Tối",
+"shareCard.themeLight": "Sáng",
+"shareCard.savePng": "Lưu PNG",
+"shareCard.saveSvg": "SVG",
+"shareCard.saveSvgTip": "Xuất tệp SVG vector",
+"shareCard.copyImage": "Sao chép ảnh",
+"shareCard.rendering": "Đang tạo…",
+"shareCard.copiedImage": "Đã sao chép ảnh vào bộ nhớ tạm",
+"shareCard.copiedSvgFallback": "Đã sao chép mã SVG (môi trường không hỗ trợ chép ảnh)",
+"shareCard.savedSvgFallback": "Không thể kết xuất PNG; đã tự động lưu dưới dạng SVG",
+"shareCard.previewAlt": "Xem trước thẻ",
+"shareCard.privacyBadge": "ĐÃ ẨN DANH",
+"shareCard.recapFilePrefix": "usage-summary-{range}",
+"shareCard.receiptFilePrefix": "session-summary-{tag}",
+"shareCard.totalTokens": "TỔNG TOKEN",
+"shareCard.equivCost": "CHI PHÍ API TƯƠNG ĐƯƠNG",
+"shareCard.cacheSaved": "TIẾT KIỆM CACHE",
+"shareCard.cacheHitLabel": "Trúng {pct}",
+"shareCard.topModels": "Phân bổ mô hình",
+"shareCard.noModels": "Chưa có dữ liệu mô hình",
+"shareCard.activityTrend": "Xu hướng dùng",
+"shareCard.peakLabel": "Đỉnh {val}",
+"shareCard.scopeSummary": "PHẠM VI HOẠT ĐỘNG",
+"shareCard.sessionsCount": "{count} phiên",
+"shareCard.projectsCount": "{count} dự án",
+"shareCard.privateHiddenNote": "Đã ẩn tên dự án",
+"shareCard.topProject": "Dự án chính: {name}",
+"shareCard.tokenSplitLine": "Vào {inTok} · Cache {cacheTok} · Ra {outTok}",
+"shareCard.protectedSession": "Phiên #{id}",
+"shareCard.workspacePrefix": "Dự án: {name}",
+"shareCard.receiptSteps": "{count} bước",
+"shareCard.receiptCompactions": "{count} lần nén",
+"shareCard.receiptSubagents": "{count} tác nhân phụ",
+"shareCard.peakSpeed": "TỐC ĐỘ ĐỈNH",
+"shareCard.avgSpeed": "TỐC ĐỘ TB",
+"shareCard.avgTtft": "TTFT TB",
+"shareCard.colModel": "MÔ HÌNH",
+"shareCard.colSteps": "BƯỚC",
+"shareCard.colTokens": "TOKEN",
+"shareCard.colCost": "CHI PHÍ",
+"shareCard.otherModels": "Mô hình khác (+{count})",
+"shareCard.cacheHitRow": "Tỷ lệ trúng cache",
+"shareCard.cacheSavedRow": "Tiết kiệm",
+"shareCard.receiptTotal": "Chi phí API ước tính",
 });
 return { I18N_MESSAGES_VI_VN };
 })();
@@ -20382,6 +20815,59 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 "settings.dev.clearTrafficBtn": "Очистить",
 "settings.dev.blockedTelemetryRow": "Заблокировано запросов телеметрии",
 "settings.dev.promptSummaryMeta": "{chars} симв. · {tools} инстр.",
+"cons.exportShareCard": "Экспорт карточки расхода (PNG)",
+"cons.exportShareCardTip": "Экспортировать обезличенную сводку расхода в PNG",
+"steps.exportShareReceipt": "Экспорт карточки сессии (PNG)",
+"steps.exportShareReceiptTip": "Экспортировать обезличенную сводку сессии в PNG",
+"shareCard.modalRecapTitle": "Сводка расхода",
+"shareCard.modalReceiptTitle": "Сводка сессии",
+"shareCard.close": "Закрыть",
+"shareCard.hidePrivate": "Скрыть проект и название",
+"shareCard.themeAria": "Переключить тему карточки",
+"shareCard.themeDark": "Тёмная",
+"shareCard.themeLight": "Светлая",
+"shareCard.savePng": "Сохранить PNG",
+"shareCard.saveSvg": "SVG",
+"shareCard.saveSvgTip": "Экспортировать векторный файл SVG",
+"shareCard.copyImage": "Копировать",
+"shareCard.rendering": "Создание…",
+"shareCard.copiedImage": "Изображение скопировано в буфер",
+"shareCard.copiedSvgFallback": "Код SVG скопирован (буфер изображений недоступен)",
+"shareCard.savedSvgFallback": "Рендеринг PNG недоступен; сохранено как SVG",
+"shareCard.previewAlt": "Предпросмотр карточки",
+"shareCard.privacyBadge": "СКРЫТО",
+"shareCard.recapFilePrefix": "usage-summary-{range}",
+"shareCard.receiptFilePrefix": "session-summary-{tag}",
+"shareCard.totalTokens": "ВСЕГО ТОКЕНОВ",
+"shareCard.equivCost": "ЭКВИВ. API",
+"shareCard.cacheSaved": "ЭКОНОМИЯ КЭША",
+"shareCard.cacheHitLabel": "Кэш {pct}",
+"shareCard.topModels": "Модели",
+"shareCard.noModels": "Нет данных по моделям",
+"shareCard.activityTrend": "Динамика расхода",
+"shareCard.peakLabel": "Пик {val}",
+"shareCard.scopeSummary": "ОХВАТ",
+"shareCard.sessionsCount": "Сессий: {count}",
+"shareCard.projectsCount": "Проектов: {count}",
+"shareCard.privateHiddenNote": "Названия проектов скрыты",
+"shareCard.topProject": "Главный проект: {name}",
+"shareCard.tokenSplitLine": "Вход {inTok} · Кэш {cacheTok} · Выход {outTok}",
+"shareCard.protectedSession": "Сессия #{id}",
+"shareCard.workspacePrefix": "Проект: {name}",
+"shareCard.receiptSteps": "{count} шаг.",
+"shareCard.receiptCompactions": "Сжатий: {count}",
+"shareCard.receiptSubagents": "Субагентов: {count}",
+"shareCard.peakSpeed": "ПИК",
+"shareCard.avgSpeed": "СРЕДНЯЯ",
+"shareCard.avgTtft": "СР. TTFT",
+"shareCard.colModel": "МОДЕЛЬ",
+"shareCard.colSteps": "ШАГИ",
+"shareCard.colTokens": "ТОКЕНЫ",
+"shareCard.colCost": "ЦЕНА",
+"shareCard.otherModels": "Прочие модели (+{count})",
+"shareCard.cacheHitRow": "Попадание в кэш",
+"shareCard.cacheSavedRow": "Экономия",
+"shareCard.receiptTotal": "Оценка API",
 });
 return { I18N_MESSAGES_RU_RU };
 })();
@@ -22214,6 +22700,59 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 "settings.dev.clearTrafficBtn": "Svuota",
 "settings.dev.blockedTelemetryRow": "Richieste telemetria bloccate",
 "settings.dev.promptSummaryMeta": "{chars} car. · {tools} strumenti",
+"cons.exportShareCard": "Esporta scheda utilizzo (PNG)",
+"cons.exportShareCardTip": "Esporta un riepilogo utilizzo anonimizzato in formato PNG",
+"steps.exportShareReceipt": "Esporta scheda sessione (PNG)",
+"steps.exportShareReceiptTip": "Esporta un riepilogo sessione anonimizzato in formato PNG",
+"shareCard.modalRecapTitle": "Riepilogo utilizzo",
+"shareCard.modalReceiptTitle": "Riepilogo sessione",
+"shareCard.close": "Chiudi",
+"shareCard.hidePrivate": "Nascondi progetto e titolo",
+"shareCard.themeAria": "Cambia tema della scheda",
+"shareCard.themeDark": "Scuro",
+"shareCard.themeLight": "Chiaro",
+"shareCard.savePng": "Salva PNG",
+"shareCard.saveSvg": "SVG",
+"shareCard.saveSvgTip": "Esporta file vettoriale SVG",
+"shareCard.copyImage": "Copia immagine",
+"shareCard.rendering": "Generazione…",
+"shareCard.copiedImage": "Immagine copiata negli appunti",
+"shareCard.copiedSvgFallback": "Codice SVG copiato (appunti immagine non disponibili)",
+"shareCard.savedSvgFallback": "Rendering PNG non disponibile; salvato come SVG",
+"shareCard.previewAlt": "Anteprima scheda",
+"shareCard.privacyBadge": "ANONIMIZZATA",
+"shareCard.recapFilePrefix": "usage-summary-{range}",
+"shareCard.receiptFilePrefix": "session-summary-{tag}",
+"shareCard.totalTokens": "TOKEN TOTALI",
+"shareCard.equivCost": "COSTO API EQUIV.",
+"shareCard.cacheSaved": "RISPARMIO CACHE",
+"shareCard.cacheHitLabel": "Hit {pct}",
+"shareCard.topModels": "Distribuzione modelli",
+"shareCard.noModels": "Nessun utilizzo modelli",
+"shareCard.activityTrend": "Andamento utilizzo",
+"shareCard.peakLabel": "Picco {val}",
+"shareCard.scopeSummary": "AMBITO ATTIVO",
+"shareCard.sessionsCount": "{count} sessioni",
+"shareCard.projectsCount": "{count} progetti",
+"shareCard.privateHiddenNote": "Nomi progetti nascosti",
+"shareCard.topProject": "Progetto principale: {name}",
+"shareCard.tokenSplitLine": "In {inTok} · Cache {cacheTok} · Out {outTok}",
+"shareCard.protectedSession": "Sessione #{id}",
+"shareCard.workspacePrefix": "Progetto: {name}",
+"shareCard.receiptSteps": "{count} passaggi",
+"shareCard.receiptCompactions": "{count} compattazioni",
+"shareCard.receiptSubagents": "{count} subagenti",
+"shareCard.peakSpeed": "PICCO",
+"shareCard.avgSpeed": "MEDIA",
+"shareCard.avgTtft": "TTFT MEDIO",
+"shareCard.colModel": "MODELLO",
+"shareCard.colSteps": "PASSI",
+"shareCard.colTokens": "TOKEN",
+"shareCard.colCost": "COSTO",
+"shareCard.otherModels": "Altri modelli (+{count})",
+"shareCard.cacheHitRow": "Tasso cache hit",
+"shareCard.cacheSavedRow": "Risparmio",
+"shareCard.receiptTotal": "Costo API stimato",
 });
 return { I18N_MESSAGES_IT_IT };
 })();
@@ -26647,7 +27186,7 @@ return { speedReasonText, formatStreamSpeedHoverTip, formatAnomalyKindLabel, for
 })();
 
 // --- src/core/browserIO.js ---
-const { triggerBlobDownload, triggerTextFileDownload, copyPlainTextToClipboard } = (() => {
+const { triggerBlobDownload, triggerTextFileDownload, copyPlainTextToClipboard, copyImageBlobToClipboard } = (() => {
 function triggerBlobDownload(
 filename,
 blobPart,
@@ -26746,7 +27285,34 @@ else throw cleanupError;
 }
 }
 }
-return { triggerBlobDownload, triggerTextFileDownload, copyPlainTextToClipboard };
+
+async function copyImageBlobToClipboard(blob,mimeType = 'image/png'){
+if(
+!blob ||
+typeof navigator === 'undefined' ||
+typeof navigator.clipboard?.write !== 'function' ||
+typeof ClipboardItem !== 'function'
+){
+return false;
+}
+try{
+const item = new ClipboardItem({[mimeType]: blob});
+await navigator.clipboard.write([item]);
+return true;
+} catch(error){
+if(
+error?.name === 'NotAllowedError' ||
+error?.name === 'SecurityError' ||
+error?.name === 'TypeError' ||
+error?.name === 'DataError'
+){
+return false;
+}
+console.error('Clipboard image write failed',error);
+return false;
+}
+}
+return { triggerBlobDownload, triggerTextFileDownload, copyPlainTextToClipboard, copyImageBlobToClipboard };
 })();
 
 // --- src/core/stepInspector.js ---
@@ -30503,6 +31069,12 @@ accept:{
 },
 },
 ];
+}
+if(lower.endsWith('.png')|| String(mimeType || '').includes('image/png')){
+return[{description: 'PNG Image',accept:{'image/png':['.png']}}];
+}
+if(lower.endsWith('.svg')|| String(mimeType || '').includes('svg')){
+return[{description: 'SVG Image',accept:{'image/svg+xml':['.svg']}}];
 }
 if(lower.endsWith('.csv')|| String(mimeType || '').includes('csv')){
 return[{description: 'CSV',accept:{'text/csv':['.csv']}}];
@@ -79634,6 +80206,1541 @@ refs:{viewScrollbar,widgetHost},
 return { LiveOverviewView };
 })();
 
+// --- src/features/export/shareRecapCard.js ---
+const { escapeSvgXml, sanitizeSvgColor, truncateCardText, resolveComputedPanelAccent, resolveComputedPanelTheme, resolveShareCardPalette, buildPeriodRecapCardSvg, buildSessionReceiptCardSvg, svgToDataUri, renderSvgToPngBytes } = (() => {
+const FONT_SANS =
+'system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Hiragino Sans GB, Microsoft YaHei, Roboto, sans-serif';
+const FONT_MONO =
+'ui-monospace, SFMono-Regular, SF Mono, Menlo, Monaco, Cascadia Mono, Consolas, monospace';
+const ACCENT_HEX_DARK = Object.freeze({
+blue: '#4d8eff',
+emerald: '#34d399',
+amber: '#fbbf24',
+violet: '#a78bfa',
+cyan: '#22d3ee',
+rose: '#fb7185',
+});
+const ACCENT_HEX_LIGHT = Object.freeze({
+blue: '#2563eb',
+emerald: '#059669',
+amber: '#d97706',
+violet: '#7c3aed',
+cyan: '#0891b2',
+rose: '#e11d48',
+});
+const CARD_MODEL_FALLBACK_DARK = Object.freeze([
+'#60a5fa',
+'#34d399',
+'#f59e0b',
+'#a78bfa',
+'#f472b6',
+]);
+const CARD_MODEL_FALLBACK_LIGHT = Object.freeze([
+'#2563eb',
+'#059669',
+'#d97706',
+'#7c3aed',
+'#db2777',
+]);
+const SAFE_SVG_COLOR_RE =
+/^(?:#[0-9a-fA-F]{3,8}|(?:rgb|rgba|hsl|hsla)\(\s*[0-9.%\s,/deg+-]+\))$/;
+
+function escapeSvgXml(value){
+return String(value ?? '')
+.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g,'')
+.replace(/&/g,'&amp;')
+.replace(/</g,'&lt;')
+.replace(/>/g,'&gt;')
+.replace(/"/g,'&quot;')
+.replace(/'/g,'&#39;');
+}
+
+function sanitizeSvgColor(rawColor,fallback = '#4d8eff'){
+const s = String(rawColor ?? '').trim();
+if(s && SAFE_SVG_COLOR_RE.test(s))return s;
+return fallback;
+}
+
+function truncateCardText(rawText,maxUnits = 28){
+const clean = String(rawText ?? '')
+.replace(/[\r\n\t]+/g,' ')
+.replace(/\s+/g,' ')
+.trim();
+if(!clean)return '';
+let units = 0;
+let out = '';
+for(const ch of clean){
+const cp = ch.codePointAt(0)|| 0;
+const w =
+(cp >= 0x2e80 && cp <= 0x9fff)||
+(cp >= 0xac00 && cp <= 0xd7af)||
+(cp >= 0xf900 && cp <= 0xfaff)||
+(cp >= 0xff01 && cp <= 0xff60)
+? 1.8
+: 1;
+if(units + w > maxUnits){
+return `${out.trimEnd()}…`;
+}
+out += ch;
+units += w;
+}
+return out;
+}
+function resolveCssTokenColor(hostEl,tokenName){
+if(
+!hostEl ||
+typeof window === 'undefined' ||
+typeof window.getComputedStyle !== 'function' ||
+typeof document === 'undefined' ||
+typeof document.createElement !== 'function'
+){
+return '';
+}
+try{
+const rawDirect = String(window.getComputedStyle(hostEl)?.getPropertyValue?.(tokenName)|| '').trim();
+if(rawDirect && SAFE_SVG_COLOR_RE.test(rawDirect)){
+return rawDirect;
+}
+const probe = document.createElement('span');
+probe.setAttribute('aria-hidden','true');
+probe.style.setProperty('position','absolute');
+probe.style.setProperty('visibility','hidden');
+probe.style.setProperty('pointer-events','none');
+probe.style.setProperty('color',`var(${tokenName})`);
+hostEl.appendChild(probe);
+const resolved = String(window.getComputedStyle(probe)?.color || '').trim();
+hostEl.removeChild(probe);
+if(resolved && resolved !== 'rgba(0, 0, 0, 0)' && SAFE_SVG_COLOR_RE.test(resolved)){
+return resolved;
+}
+} catch{
+
+}
+return '';
+}
+
+function resolveComputedPanelAccent(targetEl = null){
+const el = targetEl ||(typeof document !== 'undefined' ? document.documentElement : null);
+return resolveCssTokenColor(el,'--accent-primary');
+}
+
+function resolveComputedPanelTheme(targetEl = null){
+const el = targetEl ||(typeof document !== 'undefined' ? document.documentElement : null);
+if(!el)return null;
+const read =(token)=> resolveCssTokenColor(el,token);
+const canvasBg = read('--modern-canvas-bg');
+const cardBg = read('--modern-surface-card');
+const textPrimary = read('--text-primary');
+if(!canvasBg && !cardBg && !textPrimary)return null;
+return{
+canvasBg,
+cardBg,
+divider: read('--border-hairline'),
+trackBg: read('--modern-progress-track'),
+stripeBg: read('--modern-stripe-bg'),
+textPrimary,
+textSecondary: read('--text-secondary'),
+textMuted: read('--text-muted'),
+accent: read('--accent-primary'),
+positive: read('--metric-ok'),
+ctxInput: read('--ctx-input'),
+ctxThinking: read('--ctx-thinking'),
+ctxOutput: read('--ctx-output'),
+};
+}
+
+function resolveShareCardPalette({
+theme = 'dark',
+accentKey = 'host',
+accentColor = '',
+liveTheme = null,
+} ={}){
+const isLight = String(theme || '').toLowerCase()=== 'light';
+const normAccent = normalizeClientThemeAccent(accentKey);
+const presetFallback = isLight
+? ACCENT_HEX_LIGHT[normAccent]|| ACCENT_HEX_LIGHT.blue
+: ACCENT_HEX_DARK[normAccent]|| ACCENT_HEX_DARK.blue;
+const presetDef = THEME_ACCENT_PRESETS.find((p)=> p.key === normAccent);
+const explicitAccent =
+normAccent !== 'host'
+? presetFallback || presetDef?.cssColor || ''
+: accentColor || liveTheme?.accent || presetFallback;
+const accent = sanitizeSvgColor(explicitAccent,presetFallback);
+const pick =(liveVal,fallback)=> sanitizeSvgColor(liveVal || '',fallback);
+if(isLight){
+return{
+theme: 'light',
+canvasBg: pick(liveTheme?.canvasBg,'#f1f3f6'),
+cardBg: pick(liveTheme?.cardBg,'#ffffff'),
+cardEdge: 'rgba(15, 23, 42, 0.07)',
+divider: pick(liveTheme?.divider,'rgba(15, 23, 42, 0.08)'),
+trackBg: pick(liveTheme?.trackBg,'rgba(15, 23, 42, 0.08)'),
+stripeBg: pick(liveTheme?.stripeBg,'rgba(15, 23, 42, 0.024)'),
+barMuted: 'rgba(15, 23, 42, 0.16)',
+textPrimary: pick(liveTheme?.textPrimary,'#1d2430'),
+textSecondary: pick(liveTheme?.textSecondary,'#4b5565'),
+textMuted: pick(liveTheme?.textMuted,'#7a8599'),
+accent,
+positive: pick(liveTheme?.positive,'#1f9d5a'),
+ctxInput: pick(liveTheme?.ctxInput,'#d96318'),
+ctxThinking: pick(liveTheme?.ctxThinking,'#229456'),
+ctxOutput: pick(liveTheme?.ctxOutput,'#138ba3'),
+modelFallback: CARD_MODEL_FALLBACK_LIGHT,
+};
+}
+return{
+theme: 'dark',
+canvasBg: pick(liveTheme?.canvasBg,'#14171f'),
+cardBg: pick(liveTheme?.cardBg,'#1c202a'),
+cardEdge: 'rgba(255, 255, 255, 0.06)',
+divider: pick(liveTheme?.divider,'rgba(255, 255, 255, 0.075)'),
+trackBg: pick(liveTheme?.trackBg,'rgba(255, 255, 255, 0.085)'),
+stripeBg: pick(liveTheme?.stripeBg,'rgba(255, 255, 255, 0.025)'),
+barMuted: 'rgba(255, 255, 255, 0.16)',
+textPrimary: pick(liveTheme?.textPrimary,'#e7ecf5'),
+textSecondary: pick(liveTheme?.textSecondary,'#b5bfd2'),
+textMuted: pick(liveTheme?.textMuted,'#808b9f'),
+accent,
+positive: pick(liveTheme?.positive,'#34c77b'),
+ctxInput: pick(liveTheme?.ctxInput,'#ea762c'),
+ctxThinking: pick(liveTheme?.ctxThinking,'#2fa866'),
+ctxOutput: pick(liveTheme?.ctxOutput,'#199fb8'),
+modelFallback: CARD_MODEL_FALLBACK_DARK,
+};
+}
+function extractShortSessionId(cascadeId){
+const clean = String(cascadeId || '')
+.replace(/[^a-zA-Z0-9]/g,'')
+.toLowerCase();
+return clean ? clean.slice(0,8): 'session';
+}
+function extractWorkspaceDisplayName(workspaceName,workspacePath){
+const direct = String(workspaceName || '').trim();
+if(direct)return direct;
+const rawPath = String(workspacePath || '').trim();
+if(!rawPath)return '';
+const parts = rawPath.replace(/\\/g,'/').replace(/\/+$/,'').split('/').filter(Boolean);
+return parts.length > 0 ? parts[parts.length - 1]: '';
+}
+function downsampleSeries(values,maxPoints){
+if(values.length <= maxPoints)return values;
+const step = values.length / maxPoints;
+const out =[];
+for(let i = 0;i < maxPoints;i += 1){
+const start = Math.floor(i * step);
+const end = Math.max(start + 1,Math.min(values.length,Math.floor((i + 1)* step)));
+let peak = 0;
+for(let j = start;j < end;j += 1){
+if(values[j]> peak)peak = values[j];
+}
+out.push(peak);
+}
+return out;
+}
+function resolveHeroNumFontSize(text,base = 26){
+const len = String(text || '').length;
+if(len >= 11)return Math.max(18,base - 7);
+if(len >= 9)return Math.max(20,base - 4);
+return base;
+}
+
+function buildTokenSegmentBarSvg(
+{inputTokens = 0,cacheReadTokens = 0,outputTokens = 0},
+{x,y,width,height = 5,palette}
+){
+const total = Math.max(0,Number(inputTokens || 0))+
+Math.max(0,Number(cacheReadTokens || 0))+
+Math.max(0,Number(outputTokens || 0));
+const rx = +(height / 2).toFixed(1);
+const track = `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${rx}" fill="${palette.trackBg}"/>`;
+if(total <= 0)return track;
+const rawSegs =[
+{val: Math.max(0,Number(cacheReadTokens || 0)),color: palette.accent},
+{val: Math.max(0,Number(inputTokens || 0)),color: palette.ctxInput},
+{val: Math.max(0,Number(outputTokens || 0)),color: palette.ctxOutput},
+].filter((s)=> s.val > 0);
+if(rawSegs.length === 0)return track;
+const gap = rawSegs.length > 1 ? 2 : 0;
+const usableW = Math.max(0,width - gap *(rawSegs.length - 1));
+let cursor = x;
+const segRects = rawSegs.map((seg,idx)=>{
+const isLast = idx === rawSegs.length - 1;
+const rawW =(seg.val / total)* usableW;
+const remaining = x + width - cursor;
+const drawW = isLast ? Math.max(2,remaining): Math.min(remaining,Math.max(3,rawW));
+const rect = `<rect x="${cursor.toFixed(1)}" y="${y}" width="${drawW.toFixed(1)}" height="${height}" rx="${rx}" fill="${sanitizeSvgColor(seg.color,palette.accent)}"/>`;
+cursor += drawW + gap;
+return rect;
+});
+return `${track}${segRects.join('')}`;
+}
+function buildTrendSparklineSvg(trendSeries,{x,y,width,height,palette,gradId}){
+const raw = Array.isArray(trendSeries)? trendSeries :[];
+const vals = raw.map((slot)=> Math.max(0,Number(slot?.tokens || 0)));
+const maxVal = vals.reduce((mx,v)=>(v > mx ? v : mx),0);
+const baselineY = y + height - 2;
+if(vals.length === 0 || maxVal <= 0){
+return{
+peakVal: 0,
+hasDenseArea: false,
+svg: `<line x1="${x}" y1="${baselineY}" x2="${x + width}" y2="${baselineY}" stroke="${palette.divider}" stroke-width="1"/>`,
+};
+}
+
+if(vals.length <= 16){
+const count = vals.length;
+const gap = count > 10 ? 3 : 6;
+const barW = Math.max(4,Math.min(22,(width - gap *(count - 1))/ count));
+const totalW = barW * count + gap *(count - 1);
+const offsetX = x + Math.max(0,(width - totalW)/ 2);
+let peakIdx = 0;
+for(let i = 1;i < count;i += 1){
+if(vals[i]>= vals[peakIdx])peakIdx = i;
+}
+const usableH = Math.max(10,height - 8);
+const rects = vals.map((v,idx)=>{
+const h = v > 0 ? Math.max(3,(v / maxVal)* usableH): 2;
+const bx = +(offsetX + idx *(barW + gap)).toFixed(1);
+const by = +(baselineY - h).toFixed(1);
+const fill = idx === peakIdx ? palette.accent : v > 0 ? palette.barMuted : palette.trackBg;
+return `<rect x="${bx}" y="${by}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2.5" fill="${fill}"/>`;
+});
+return{
+peakVal: maxVal,
+hasDenseArea: false,
+svg: `<line x1="${x}" y1="${baselineY + 1}" x2="${x + width}" y2="${baselineY + 1}" stroke="${palette.divider}" stroke-width="1"/>${rects.join('')}`,
+};
+}
+const sampled = downsampleSeries(vals,36);
+const usableH = Math.max(10,height - 10);
+let peakIdx = 0;
+for(let i = 1;i < sampled.length;i += 1){
+if(sampled[i]>= sampled[peakIdx])peakIdx = i;
+}
+const pts = sampled.map((v,idx)=>{
+const px = +(x +(sampled.length > 1 ?(idx /(sampled.length - 1))* width : width / 2)).toFixed(1);
+const py = +(baselineY -(v / maxVal)* usableH).toFixed(1);
+return{x: px,y: py};
+});
+const lineParts =[`M ${pts[0].x} ${pts[0].y}`];
+for(let i = 1;i < pts.length;i += 1){
+const prev = pts[i - 1];
+const curr = pts[i];
+const midX = +((prev.x + curr.x)/ 2).toFixed(1);
+lineParts.push(`C ${midX} ${prev.y} ${midX} ${curr.y} ${curr.x} ${curr.y}`);
+}
+const lineD = lineParts.join(' ');
+const areaD = `${lineD} L ${pts[pts.length - 1].x} ${baselineY} L ${pts[0].x} ${baselineY} Z`;
+const peakPt = pts[peakIdx];
+return{
+peakVal: maxVal,
+hasDenseArea: true,
+svg:[
+`<line x1="${x}" y1="${baselineY}" x2="${x + width}" y2="${baselineY}" stroke="${palette.divider}" stroke-width="1"/>`,
+`<path d="${areaD}" fill="url(#${gradId})"/>`,
+`<path d="${lineD}" fill="none" stroke="${palette.accent}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>`,
+`<circle cx="${peakPt.x}" cy="${peakPt.y}" r="3" fill="${palette.accent}" stroke="${palette.cardBg}" stroke-width="1.5"/>`,
+].join(''),
+};
+}
+
+function buildPeriodRecapCardSvg(
+input ={},
+{
+redactPrivate = true,
+theme = 'dark',
+accentKey = 'host',
+accentColor = '',
+liveTheme = null,
+locale,
+nowMs = Date.now(),
+} ={}
+){
+const exportLocale = resolveExportLocale(locale);
+const tr =(key,vars)=> tForLocale(exportLocale,key,vars);
+const palette = resolveShareCardPalette({theme,accentKey,accentColor,liveTheme});
+const cons = input?.consumption ||{};
+const acc = cons.account ||{};
+const range = cons.selectedRange ||{key: input?.rangeKey || 'all'};
+const displaySettings = input?.displaySettings ||{};
+const displayCurrency = input?.displayCurrency || 'auto';
+const fxStatus = input?.fxStatus || null;
+const totalTokens = Math.max(0,Number(acc.totalTokens || 0));
+const inputTokens = Math.max(0,Number(acc.inputTokens || 0));
+const cacheReadTokens = Math.max(0,Number(acc.cacheReadTokens || 0));
+const outputTokens = Math.max(0,Number(acc.outputTokens || 0));
+const totalCalls = Math.max(0,Number(acc.calls || 0));
+const costUsd = Math.max(0,Number(acc.costUsd || 0));
+const savedCostUsd = Math.max(0,Number(acc.savedCostUsd || 0));
+const cacheHitPct = computeCacheHitRatio(inputTokens,cacheReadTokens,acc.cacheHitPct)* 100;
+const rangeLabel = resolveLocalizedRangeLabel(range,exportLocale);
+const dateSpan =
+Number(range.startMs)> 0 && Number(range.endMs)> 0 && Number.isFinite(Number(range.endMs))
+? formatDateSpanBadge(range.startMs,range.endMs,{locale: exportLocale})
+: resolveRangeSpanNote(range)|| formatExportDateTime(nowMs,false);
+const mergedModels = mergeModelsByDisplayName(input?.modelBreakdown ||[],displaySettings,{
+preferLabelInShort: true,
+locale: exportLocale,
+})
+.filter((m)=> Number(m.totalTokens || 0)> 0 || Number(m.calls || 0)> 0)
+.sort((a,b)=>(b.totalTokens || 0)-(a.totalTokens || 0)||(b.costUsd || 0)-(a.costUsd || 0));
+const topModels = mergedModels.slice(0,3);
+const modelColorMap = buildDeterministicModelColorMap(topModels);
+const denomTokens =
+totalTokens > 0
+? totalTokens
+: mergedModels.reduce((s,m)=> s + Math.max(0,Number(m.totalTokens || 0)),0);
+const workspaces = Array.isArray(cons.topWorkspaces)? cons.topWorkspaces :[];
+const conversations = Array.isArray(cons.topConversations)? cons.topConversations :[];
+const sessionsCount = Math.max(
+Number(acc.conversationsCount || 0),
+conversations.length
+);
+const projectsCount = workspaces.length;
+const topWorkspaceLabel =
+!redactPrivate && workspaces.length > 0
+? extractWorkspaceDisplayName(workspaces[0]?.label,workspaces[0]?.workspacePath)
+: '';
+const tokensPrimaryText = formatTokensPrecise(totalTokens);
+const costPrimaryText = formatUsd(costUsd,{precise: costUsd > 0 && costUsd < 0.01});
+const costSecondaryText = formatSecondaryCostApprox(costUsd,{
+displayCurrency,
+locale: exportLocale,
+fxStatus,
+});
+const cacheHitPrimaryText = formatPctNumber(cacheHitPct,{withSymbol: true});
+const cacheHitTokensSub = tr('cons.cacheHitTokens',{
+tokens: formatTokensPrecise(cacheReadTokens),
+});
+const width = 720;
+const height = 464;
+const cardPad = 16;
+const innerL = 44;
+const innerR = width - 44;
+const tokenBarSvg = buildTokenSegmentBarSvg(
+{inputTokens,cacheReadTokens,outputTokens},
+{x: innerL,y: 174,width: innerR - innerL,height: 5,palette}
+);
+const spark = buildTrendSparklineSvg(cons.trendSeries,{
+x: 448,
+y: 256,
+width: innerR - 448,
+height: 62,
+palette,
+gradId: 'recapSparkGrad',
+});
+const modelColRight = 408;
+const modelBarW = 224;
+const modelRowsSvg =
+topModels.length > 0
+? topModels
+.map((m,idx)=>{
+const rowY = 266 + idx * 45;
+const mTok = Math.max(0,Number(m.totalTokens || 0));
+const mCalls = Math.max(0,Number(m.calls || 0));
+const mCost = Math.max(0,Number(m.costUsd || 0));
+const sharePct = denomTokens > 0 ? Math.min(100,(mTok / denomTokens)* 100): 0;
+const seed = getCanonicalModelColorSeed(m);
+const fallbackCol = palette.modelFallback[idx % palette.modelFallback.length];
+const dotColor = sanitizeSvgColor(modelColorMap.get(seed)|| fallbackCol,palette.accent);
+const nameText = truncateCardText(m.displayText || m.label || m.shortName || '—',22);
+const tokStr = formatTokensPrecise(mTok);
+const costStr = formatUsd(mCost,{precise: mCost > 0 && mCost < 0.01});
+const pctStr = formatPctNumber(sharePct,{withSymbol: true});
+const barFillW = sharePct > 0 ? Math.max(4,(sharePct / 100)* modelBarW): 0;
+const metaStr = `${pctStr} · ${tr('cons.callsCount',{calls: mCalls})}`;
+return[
+`<g>`,
+`<circle cx="${innerL + 3}" cy="${rowY - 4}" r="3" fill="${dotColor}"/>`,
+`<text x="${innerL + 13}" y="${rowY}" font-family="${FONT_SANS}" font-size="12.5" font-weight="600" fill="${palette.textPrimary}">${escapeSvgXml(nameText)}</text>`,
+`<text x="${modelColRight}" y="${rowY}" text-anchor="end" font-family="${FONT_MONO}" font-size="12"><tspan fill="${palette.textSecondary}">${escapeSvgXml(tokStr)}</tspan><tspan fill="${palette.textMuted}">  </tspan><tspan font-weight="700" fill="${palette.textPrimary}">${escapeSvgXml(costStr)}</tspan></text>`,
+`<rect x="${innerL + 13}" y="${rowY + 11}" width="${modelBarW}" height="5" rx="2.5" fill="${palette.trackBg}"/>`,
+barFillW > 0
+? `<rect x="${innerL + 13}" y="${rowY + 11}" width="${barFillW.toFixed(1)}" height="5" rx="2.5" fill="${dotColor}"/>`
+: '',
+`<text x="${modelColRight}" y="${rowY + 16}" text-anchor="end" font-family="${FONT_MONO}" font-size="10.5" fill="${palette.textMuted}">${escapeSvgXml(metaStr)}</text>`,
+`</g>`,
+].join('');
+})
+.join('')
+: `<text x="${innerL}" y="272" font-family="${FONT_SANS}" font-size="12.5" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.noModels'))}</text>`;
+const scopeParts =[];
+if(sessionsCount > 0)scopeParts.push(tr('shareCard.sessionsCount',{count: sessionsCount}));
+if(projectsCount > 0)scopeParts.push(tr('shareCard.projectsCount',{count: projectsCount}));
+const scopePrimaryLine =
+scopeParts.length > 0 ? scopeParts.join(' · '): tr('cons.callsCount',{calls: totalCalls});
+const scopeSecondaryLine =
+!redactPrivate && topWorkspaceLabel
+? tr('shareCard.topProject',{name: truncateCardText(topWorkspaceLabel,26)})
+: '';
+const tokenSplitCaption = tr('shareCard.tokenSplitLine',{
+inTok: formatTokensPrecise(inputTokens),
+cacheTok: formatTokensPrecise(cacheReadTokens),
+outTok: formatTokensPrecise(outputTokens),
+});
+const stampText = formatExportDateTime(nowMs,false);
+const headerRightText = truncateCardText(dateSpan,30);
+const defsSvg = spark.hasDenseArea
+?[
+`<defs>`,
+`<linearGradient id="recapSparkGrad" x1="0" y1="0" x2="0" y2="1">`,
+`<stop offset="0%" stop-color="${palette.accent}" stop-opacity="0.18"/>`,
+`<stop offset="100%" stop-color="${palette.accent}" stop-opacity="0"/>`,
+`</linearGradient>`,
+`</defs>`,
+].join('')
+: '';
+const svg =[
+`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeSvgXml(tr('shareCard.modalRecapTitle'))}">`,
+defsSvg,
+
+`<rect width="${width}" height="${height}" rx="14" fill="${palette.canvasBg}"/>`,
+`<rect x="${cardPad}" y="${cardPad}" width="${width - cardPad * 2}" height="${height - cardPad * 2}" rx="10" fill="${palette.cardBg}" stroke="${palette.cardEdge}" stroke-width="1"/>`,
+
+`<text x="${innerL}" y="54" font-family="${FONT_SANS}" font-size="15.5" font-weight="600" fill="${palette.textPrimary}">${escapeSvgXml(tr('shareCard.modalRecapTitle'))}<tspan font-weight="400" fill="${palette.textMuted}">  ·  </tspan><tspan font-size="13.5" font-weight="500" fill="${palette.textSecondary}">${escapeSvgXml(truncateCardText(rangeLabel,20))}</tspan></text>`,
+`<text x="${innerR}" y="53" text-anchor="end" font-family="${FONT_MONO}" font-size="11" fill="${palette.textMuted}">${escapeSvgXml(headerRightText)}</text>`,
+
+`<text x="${innerL}" y="92" font-family="${FONT_SANS}" font-size="11.5" font-weight="500" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.totalTokens'))}</text>`,
+`<text x="${innerL}" y="128" font-family="${FONT_MONO}" font-size="${resolveHeroNumFontSize(tokensPrimaryText,27)}" font-weight="700" letter-spacing="-0.6" fill="${palette.textPrimary}">${escapeSvgXml(tokensPrimaryText)}</text>`,
+`<text x="${innerL}" y="150" font-family="${FONT_MONO}" font-size="11.5" fill="${palette.textSecondary}">${escapeSvgXml(tr('cons.callsCount',{calls: totalCalls}))}</text>`,
+`<text x="258" y="92" font-family="${FONT_SANS}" font-size="11.5" font-weight="500" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.equivCost'))}</text>`,
+`<text x="258" y="128" font-family="${FONT_MONO}" font-size="${resolveHeroNumFontSize(costPrimaryText,27)}" font-weight="700" letter-spacing="-0.6" fill="${palette.accent}">${escapeSvgXml(costPrimaryText)}</text>`,
+`<text x="258" y="150" font-family="${FONT_MONO}" font-size="11.5" fill="${palette.textSecondary}">${escapeSvgXml(costSecondaryText || 'USD')}</text>`,
+`<text x="468" y="92" font-family="${FONT_SANS}" font-size="11.5" font-weight="500" fill="${palette.textMuted}">${escapeSvgXml(tr('cons.cacheHitRate'))}</text>`,
+`<text x="468" y="128" font-family="${FONT_MONO}" font-size="${resolveHeroNumFontSize(cacheHitPrimaryText,27)}" font-weight="700" letter-spacing="-0.6" fill="${palette.positive}">${escapeSvgXml(cacheHitPrimaryText)}</text>`,
+`<text x="468" y="150" font-family="${FONT_MONO}" font-size="11.5" fill="${palette.textSecondary}">${escapeSvgXml(cacheHitTokensSub)}</text>`,
+
+tokenBarSvg,
+`<text x="${innerL}" y="196" font-family="${FONT_MONO}" font-size="10.5" fill="${palette.textMuted}">${escapeSvgXml(tokenSplitCaption)}</text>`,
+`<line x1="${innerL}" y1="212" x2="${innerR}" y2="212" stroke="${palette.divider}" stroke-width="1"/>`,
+
+`<line x1="428" y1="226" x2="428" y2="394" stroke="${palette.divider}" stroke-width="1"/>`,
+`<text x="${innerL}" y="238" font-family="${FONT_SANS}" font-size="11.5" font-weight="600" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.topModels'))}</text>`,
+modelRowsSvg,
+`<text x="448" y="238" font-family="${FONT_SANS}" font-size="11.5" font-weight="600" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.activityTrend'))}</text>`,
+spark.peakVal > 0
+? `<text x="${innerR}" y="238" text-anchor="end" font-family="${FONT_MONO}" font-size="10.5" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.peakLabel',{val: formatTokensPrecise(spark.peakVal)}))}</text>`
+: '',
+spark.svg,
+`<text x="448" y="354" font-family="${FONT_SANS}" font-size="11.5" font-weight="600" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.scopeSummary'))}</text>`,
+`<text x="448" y="376" font-family="${FONT_SANS}" font-size="13" font-weight="500" fill="${palette.textPrimary}">${escapeSvgXml(truncateCardText(scopePrimaryLine,26))}</text>`,
+scopeSecondaryLine
+? `<text x="448" y="394" font-family="${FONT_MONO}" font-size="10.5" fill="${palette.textMuted}">${escapeSvgXml(truncateCardText(scopeSecondaryLine,36))}</text>`
+: '',
+
+`<line x1="${innerL}" y1="408" x2="${innerR}" y2="408" stroke="${palette.divider}" stroke-width="1"/>`,
+`<text x="${innerL}" y="431" font-family="${FONT_SANS}" font-size="11" font-weight="500" fill="${palette.textMuted}">Antigravity Usage Monitor</text>`,
+`<text x="${innerR}" y="431" text-anchor="end" font-family="${FONT_MONO}" font-size="10.5" fill="${palette.textMuted}">${escapeSvgXml(stampText)}</text>`,
+`</svg>`,
+].join('');
+const safeRangeSlug = String(range.key || input?.rangeKey || 'all').trim()|| 'all';
+const fileBaseName = tr('shareCard.recapFilePrefix',{
+range: exportLocale === 'en-US' ? safeRangeSlug : rangeLabel,
+});
+return{
+svg,
+width,
+height,
+fileBaseName,
+summary:{
+mode: 'period_recap',
+redactPrivate: Boolean(redactPrivate),
+theme: palette.theme,
+totalTokens,
+totalCalls,
+costUsd,
+savedCostUsd,
+cacheHitPct: +cacheHitPct.toFixed(1),
+sessionsCount,
+projectsCount,
+topModelsCount: topModels.length,
+},
+};
+}
+function summarizeSessionStepsForReceipt(steps,activeConv,displaySettings,exportLocale,explicitSavedUsd){
+const list = Array.isArray(steps)? steps.filter(Boolean):[];
+let sumIn = 0;
+let sumCache = 0;
+let sumOut = 0;
+let sumCost = 0;
+let tpsTokSum = 0;
+let tpsSecSum = 0;
+let peakTokPerSec = null;
+let fallbackPeakTps = null;
+let ttftSum = 0;
+let ttftCnt = 0;
+let compactionCount = 0;
+const subagentIds = new Set();
+const modelInRatePool = new Map();
+const byModel = new Map();
+
+for(let i = 0;i < list.length;i += 1){
+const st = list[i];
+if(st.isFailedAttemptStep)continue;
+const inTok = Math.max(0,Number(st.inputTokens || 0));
+const inCost = Number(st.inCostUsd);
+if(inTok > 0 && Number.isFinite(inCost)&& inCost > 0){
+const mDisp = resolveModelDisplayInfo(st,displaySettings,{locale: exportLocale});
+const mKey = mDisp.baseText || mDisp.text || '—';
+const entry = modelInRatePool.get(mKey)||{tok: 0,cost: 0};
+entry.tok += inTok;
+entry.cost += inCost;
+modelInRatePool.set(mKey,entry);
+}
+}
+let computedSavedCostUsd = 0;
+for(let i = 0;i < list.length;i += 1){
+const st = list[i];
+const inTok = Math.max(0,Number(st.inputTokens || 0));
+const cacheTok = Math.max(0,Number(st.cacheReadTokens || 0));
+const outTok = Math.max(0,Number(st.outputTokens || 0));
+const cost = Number(st.costUsd);
+sumIn += inTok;
+sumCache += cacheTok;
+sumOut += outTok;
+if(Number.isFinite(cost)&& cost > 0)sumCost += cost;
+if(st.isCompactionStep)compactionCount += 1;
+if(st.isSubagent || st.agentKind === 'subagent' || st.agentKind === 'swarm_worker'){
+subagentIds.add(String(st.agentCascadeId || st.agentId || `sub-${st.agentIndex || i}`));
+}
+const rawTps = Number(st.tokPerSec);
+const nonSpecial = !st.isCompactionStep && !st.isImageGenStep && !st.isFailedAttemptStep;
+if(nonSpecial && Number.isFinite(rawTps)&& rawTps > 0){
+if(fallbackPeakTps === null || rawTps > fallbackPeakTps)fallbackPeakTps = rawTps;
+}
+const validTps =
+nonSpecial &&
+outTok >= 50 &&
+!st.selectedSpeedReason &&
+Number.isFinite(rawTps)&&
+rawTps > 0;
+if(validTps){
+if(peakTokPerSec === null || rawTps > peakTokPerSec)peakTokPerSec = rawTps;
+const durSec =
+st.totalDurationSec != null && Number(st.totalDurationSec)>= 0.5
+? Number(st.totalDurationSec)
+: outTok / rawTps;
+if(durSec > 0){
+tpsTokSum += outTok;
+tpsSecSum += durSec;
+}
+}
+const rawTtft = st.ttftSec;
+if(nonSpecial && rawTtft != null && Number.isFinite(Number(rawTtft))&& Number(rawTtft)>= 0){
+ttftSum += Number(rawTtft);
+ttftCnt += 1;
+}
+const mInfo = resolveModelDisplayInfo(st,displaySettings,{locale: exportLocale});
+const mKey = mInfo.baseText || mInfo.text || tForLocale(exportLocale,'fmt.unknownModel');
+if(st.savedCostUsd != null && Number.isFinite(Number(st.savedCostUsd))){
+computedSavedCostUsd += Math.max(0,Number(st.savedCostUsd));
+} else if(!st.isFailedAttemptStep && cacheTok > 0 && st.cacheCostUsd != null && Number.isFinite(Number(st.cacheCostUsd))){
+let unitInRate = 0;
+if(inTok > 0 && st.inCostUsd != null && Number(st.inCostUsd)> 0){
+unitInRate = Number(st.inCostUsd)/ inTok;
+} else{
+const pool = modelInRatePool.get(mKey);
+if(pool && pool.tok > 0)unitInRate = pool.cost / pool.tok;
+}
+if(unitInRate > 0){
+computedSavedCostUsd += Math.max(0,cacheTok * unitInRate - Math.max(0,Number(st.cacheCostUsd)));
+}
+}
+let acc = byModel.get(mKey);
+if(!acc){
+acc ={
+label: mKey,
+shortName: st.modelShort || mKey,
+calls: 0,
+totalTokens: 0,
+costUsd: 0,
+};
+byModel.set(mKey,acc);
+}
+if(!st.isFailedAttemptStep)acc.calls += 1;
+acc.totalTokens += inTok + cacheTok + outTok;
+if(Number.isFinite(cost)&& cost > 0)acc.costUsd += cost;
+}
+const totalTokens =
+sumIn + sumCache + sumOut > 0
+? sumIn + sumCache + sumOut
+: Math.max(0,Number(activeConv?.totalTokens || 0));
+const effIn = sumIn > 0 || list.length > 0 ? sumIn : Math.max(0,Number(activeConv?.inputTokens || 0));
+const effCache =
+sumCache > 0 || list.length > 0 ? sumCache : Math.max(0,Number(activeConv?.cacheReadTokens || 0));
+const effOut =
+sumOut > 0 || list.length > 0 ? sumOut : Math.max(0,Number(activeConv?.outputTokens || 0));
+const totalCostUsd =
+sumCost > 0
+? sumCost
+: Math.max(0,Number(activeConv?.aggregated?.sessionCostUsd ?? activeConv?.sessionCostUsd ?? 0));
+const savedCostUsd =
+explicitSavedUsd != null && Number.isFinite(Number(explicitSavedUsd))
+? Math.max(0,Number(explicitSavedUsd))
+: computedSavedCostUsd;
+const avgTokPerSec =
+tpsSecSum > 0
+? tpsTokSum / tpsSecSum
+: Number(activeConv?.avgTokPerSec)> 0
+? Number(activeConv.avgTokPerSec)
+: null;
+const resolvedPeakTps = peakTokPerSec ?? fallbackPeakTps ?? avgTokPerSec;
+const avgTtftSec =
+ttftCnt > 0
+? ttftSum / ttftCnt
+: activeConv?.ttftSummary?.avgTtftSec != null && Number.isFinite(Number(activeConv.ttftSummary.avgTtftSec))
+? Number(activeConv.ttftSummary.avgTtftSec)
+: null;
+const subagentCount = Math.max(
+Number(activeConv?.subagentCount || 0),
+subagentIds.size
+);
+const sortedModels = Array.from(byModel.values()).sort(
+(a,b)=> b.costUsd - a.costUsd || b.totalTokens - a.totalTokens || b.calls - a.calls
+);
+let latestStepMs = 0;
+for(let i = 0;i < list.length;i += 1){
+const ts = Number(list[i]?.createdAtMs || 0);
+if(ts > latestStepMs)latestStepMs = ts;
+}
+return{
+stepsCount: list.length || Math.max(0,Number(activeConv?.stepCount || 0)),
+inputTokens: effIn,
+cacheReadTokens: effCache,
+outputTokens: effOut,
+totalTokens,
+cacheHitPct: computeCacheHitRatio(effIn,effCache,activeConv?.sessionCacheHitPct)* 100,
+costUsd: totalCostUsd,
+savedCostUsd,
+peakTokPerSec: resolvedPeakTps,
+avgTokPerSec,
+avgTtftSec,
+compactionCount,
+subagentCount,
+sortedModels,
+latestStepMs: latestStepMs || Number(activeConv?.lastModifiedMs || 0),
+};
+}
+
+function buildSessionReceiptCardSvg(
+input ={},
+{
+redactPrivate = true,
+theme = 'dark',
+accentKey = 'host',
+accentColor = '',
+liveTheme = null,
+locale,
+nowMs = Date.now(),
+} ={}
+){
+const exportLocale = resolveExportLocale(locale);
+const tr =(key,vars)=> tForLocale(exportLocale,key,vars);
+const palette = resolveShareCardPalette({theme,accentKey,accentColor,liveTheme});
+const activeConv = input?.activeConversation ||{};
+const steps = Array.isArray(input?.steps)
+? input.steps
+: Array.isArray(activeConv.recentSteps)
+? activeConv.recentSteps
+:[];
+const cascadeId = String(input?.cascadeId || activeConv.cascadeId || '').trim();
+const shortId = extractShortSessionId(cascadeId);
+const rawTitle = String(input?.title || activeConv.title || '').trim();
+const workspaceLabel = extractWorkspaceDisplayName(
+input?.workspaceName || activeConv.workspaceName,
+input?.workspacePath || activeConv.workspacePath
+);
+const displaySettings = input?.displaySettings ||{};
+const displayCurrency = input?.displayCurrency || 'auto';
+const fxStatus = input?.fxStatus || null;
+const agg = summarizeSessionStepsForReceipt(
+steps,
+activeConv,
+displaySettings,
+exportLocale,
+input?.savedCostUsd
+);
+
+const displayTitle = redactPrivate
+? tr('shareCard.protectedSession',{id: shortId})
+: truncateCardText(rawTitle || tr('shareCard.protectedSession',{id: shortId}),36);
+const showWorkspaceRow = !redactPrivate && Boolean(workspaceLabel);
+const workspaceRowText = showWorkspaceRow
+? tr('shareCard.workspacePrefix',{name: truncateCardText(workspaceLabel,36)})
+: '';
+
+let modelLines = agg.sortedModels.slice(0,5);
+if(agg.sortedModels.length > 5){
+const rest = agg.sortedModels.slice(4);
+const otherAcc = rest.reduce(
+(acc,m)=>({
+calls: acc.calls + m.calls,
+totalTokens: acc.totalTokens + m.totalTokens,
+costUsd: acc.costUsd + m.costUsd,
+}),
+{calls: 0,totalTokens: 0,costUsd: 0}
+);
+modelLines =[
+...agg.sortedModels.slice(0,4),
+{
+label: tr('shareCard.otherModels',{count: rest.length}),
+isOther: true,
+calls: otherAcc.calls,
+totalTokens: otherAcc.totalTokens,
+costUsd: otherAcc.costUsd,
+},
+];
+}
+const modelColorMap = buildDeterministicModelColorMap(modelLines.filter((m)=> !m.isOther));
+const width = 500;
+const cardPad = 16;
+const innerL = 40;
+const innerR = width - 40;
+let curY = 48;
+const kickerY = curY;
+curY += 26;
+const titleY = curY;
+curY += showWorkspaceRow ? 20 : 18;
+const wsY = curY;
+curY += showWorkspaceRow ? 18 : 0;
+const metaY = curY + 2;
+curY = metaY + 26;
+
+const heroLabelY = curY;
+const heroValY = heroLabelY + 28;
+const heroSubY = heroValY + 19;
+const tokenBarY = heroSubY + 15;
+const tokenSplitY = tokenBarY + 19;
+curY = tokenSplitY + 22;
+
+const perfY = curY;
+curY += 48;
+
+const divModelY = curY;
+curY += 22;
+const modelHeadY = curY;
+curY += 8;
+const modelRowsStartY = curY;
+const modelRowStep = 28;
+const modelRowsCount = Math.max(1,modelLines.length);
+curY += modelRowsCount * modelRowStep + 14;
+
+const divFooterY = curY;
+const footerY = divFooterY + 23;
+const height = footerY + 28;
+const metaParts =[tr('shareCard.receiptSteps',{count: agg.stepsCount})];
+if(agg.compactionCount > 0){
+metaParts.push(tr('shareCard.receiptCompactions',{count: agg.compactionCount}));
+}
+if(agg.subagentCount > 0){
+metaParts.push(tr('shareCard.receiptSubagents',{count: agg.subagentCount}));
+}
+const metaLineText = metaParts.join(' · ');
+const totalCostPrimary = formatUsd(agg.costUsd,{
+precise: agg.costUsd > 0 && agg.costUsd < 0.1,
+});
+const totalSecondaryText = formatSecondaryCostApprox(agg.costUsd,{
+displayCurrency,
+locale: exportLocale,
+fxStatus,
+});
+const tokensPrimaryText = formatTokensPrecise(agg.totalTokens);
+const cacheHitPrimary = formatPctNumber(agg.cacheHitPct,{withSymbol: true});
+const cacheHitTokensSub = tr('cons.cacheHitTokens',{
+tokens: formatTokensPrecise(agg.cacheReadTokens),
+});
+const tokenBarSvg = buildTokenSegmentBarSvg(
+{
+inputTokens: agg.inputTokens,
+cacheReadTokens: agg.cacheReadTokens,
+outputTokens: agg.outputTokens,
+},
+{x: innerL,y: tokenBarY,width: innerR - innerL,height: 5,palette}
+);
+const tokenSplitCaption = tr('shareCard.tokenSplitLine',{
+inTok: formatTokensPrecise(agg.inputTokens),
+cacheTok: formatTokensPrecise(agg.cacheReadTokens),
+outTok: formatTokensPrecise(agg.outputTokens),
+});
+const perfCols =[
+{
+x: innerL,
+label: tr('shareCard.peakSpeed'),
+value: agg.peakTokPerSec != null ? formatSpeedMetric(agg.peakTokPerSec,' tok/s'): '—',
+},
+{
+x: innerL + 148,
+label: tr('shareCard.avgSpeed'),
+value: agg.avgTokPerSec != null ? formatSpeedMetric(agg.avgTokPerSec,' tok/s'): '—',
+},
+{
+x: innerL + 296,
+label: tr('shareCard.avgTtft'),
+value: agg.avgTtftSec != null ? formatMetric(agg.avgTtftSec,'s'): '—',
+},
+];
+const perfStripSvg = perfCols
+.map((col)=>
+[
+`<text x="${col.x}" y="${perfY + 11}" font-family="${FONT_SANS}" font-size="11" font-weight="500" fill="${palette.textMuted}">${escapeSvgXml(col.label)}</text>`,
+`<text x="${col.x}" y="${perfY + 33}" font-family="${FONT_MONO}" font-size="14" font-weight="600" fill="${palette.textPrimary}">${escapeSvgXml(col.value)}</text>`,
+].join('')
+)
+.join('');
+const modelRowsSvg =
+modelLines.length > 0
+? modelLines
+.map((m,idx)=>{
+const topY = modelRowsStartY + idx * modelRowStep;
+const textY = topY + 18;
+const seed = m.isOther ? '' : getCanonicalModelColorSeed(m);
+const fallbackCol = palette.modelFallback[idx % palette.modelFallback.length];
+const dotColor = m.isOther
+? palette.textMuted
+: sanitizeSvgColor(modelColorMap.get(seed)|| fallbackCol,palette.accent);
+const costStr = formatUsd(m.costUsd,{precise: m.costUsd > 0 && m.costUsd < 0.1});
+const stripeRect =
+idx % 2 === 1
+? `<rect x="${innerL - 6}" y="${topY + 1}" width="${innerR - innerL + 12}" height="${modelRowStep - 2}" rx="5" fill="${palette.stripeBg}"/>`
+: '';
+return[
+stripeRect,
+`<circle cx="${innerL + 3}" cy="${textY - 4}" r="3" fill="${dotColor}"/>`,
+`<text x="${innerL + 13}" y="${textY}" font-family="${FONT_SANS}" font-size="12" font-weight="500" fill="${palette.textPrimary}">${escapeSvgXml(truncateCardText(m.label,22))}</text>`,
+`<text x="${innerR - 144}" y="${textY}" text-anchor="end" font-family="${FONT_MONO}" font-size="11.5" fill="${palette.textSecondary}">${escapeSvgXml(`${m.calls}x`)}</text>`,
+`<text x="${innerR - 74}" y="${textY}" text-anchor="end" font-family="${FONT_MONO}" font-size="11.5" fill="${palette.textSecondary}">${escapeSvgXml(formatTokensPrecise(m.totalTokens))}</text>`,
+`<text x="${innerR}" y="${textY}" text-anchor="end" font-family="${FONT_MONO}" font-size="12" font-weight="600" fill="${palette.textPrimary}">${escapeSvgXml(costStr)}</text>`,
+].join('');
+})
+.join('')
+: `<text x="${innerL}" y="${modelRowsStartY + 18}" font-family="${FONT_SANS}" font-size="12" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.noModels'))}</text>`;
+const stampText = formatExportDateTime(agg.latestStepMs || nowMs,false);
+const kickerRightText = `#${shortId.slice(0,8)}`;
+const svg =[
+`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeSvgXml(tr('shareCard.modalReceiptTitle'))}">`,
+
+`<rect width="${width}" height="${height}" rx="14" fill="${palette.canvasBg}"/>`,
+`<rect x="${cardPad}" y="${cardPad}" width="${width - cardPad * 2}" height="${height - cardPad * 2}" rx="10" fill="${palette.cardBg}" stroke="${palette.cardEdge}" stroke-width="1"/>`,
+
+`<text x="${innerL}" y="${kickerY}" font-family="${FONT_SANS}" font-size="11.5" font-weight="600" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.modalReceiptTitle'))}</text>`,
+`<text x="${innerR}" y="${kickerY}" text-anchor="end" font-family="${FONT_MONO}" font-size="11" fill="${palette.textMuted}">${escapeSvgXml(kickerRightText)}</text>`,
+`<text x="${innerL}" y="${titleY}" font-family="${FONT_SANS}" font-size="16" font-weight="600" fill="${palette.textPrimary}">${escapeSvgXml(displayTitle)}</text>`,
+showWorkspaceRow
+? `<text x="${innerL}" y="${wsY}" font-family="${FONT_SANS}" font-size="11.5" fill="${palette.textSecondary}">${escapeSvgXml(workspaceRowText)}</text>`
+: '',
+`<text x="${innerL}" y="${metaY}" font-family="${FONT_MONO}" font-size="11" fill="${palette.textMuted}">${escapeSvgXml(metaLineText)}</text>`,
+
+`<text x="${innerL}" y="${heroLabelY}" font-family="${FONT_SANS}" font-size="11" font-weight="500" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.receiptTotal'))}</text>`,
+`<text x="${innerL}" y="${heroValY}" font-family="${FONT_MONO}" font-size="${resolveHeroNumFontSize(totalCostPrimary,21)}" font-weight="700" letter-spacing="-0.5" fill="${palette.accent}">${escapeSvgXml(totalCostPrimary)}</text>`,
+`<text x="${innerL}" y="${heroSubY}" font-family="${FONT_MONO}" font-size="11" fill="${palette.textSecondary}">${escapeSvgXml(totalSecondaryText || 'USD')}</text>`,
+`<text x="${innerL + 148}" y="${heroLabelY}" font-family="${FONT_SANS}" font-size="11" font-weight="500" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.totalTokens'))}</text>`,
+`<text x="${innerL + 148}" y="${heroValY}" font-family="${FONT_MONO}" font-size="${resolveHeroNumFontSize(tokensPrimaryText,21)}" font-weight="700" letter-spacing="-0.5" fill="${palette.textPrimary}">${escapeSvgXml(tokensPrimaryText)}</text>`,
+`<text x="${innerL + 148}" y="${heroSubY}" font-family="${FONT_MONO}" font-size="11" fill="${palette.textSecondary}">${escapeSvgXml(tr('cons.callsCount',{calls: agg.stepsCount}))}</text>`,
+`<text x="${innerL + 296}" y="${heroLabelY}" font-family="${FONT_SANS}" font-size="11" font-weight="500" fill="${palette.textMuted}">${escapeSvgXml(tr('cons.cacheHitRate'))}</text>`,
+`<text x="${innerL + 296}" y="${heroValY}" font-family="${FONT_MONO}" font-size="${resolveHeroNumFontSize(cacheHitPrimary,21)}" font-weight="700" letter-spacing="-0.5" fill="${palette.positive}">${escapeSvgXml(cacheHitPrimary)}</text>`,
+`<text x="${innerL + 296}" y="${heroSubY}" font-family="${FONT_MONO}" font-size="11" fill="${palette.textSecondary}">${escapeSvgXml(cacheHitTokensSub)}</text>`,
+tokenBarSvg,
+`<text x="${innerL}" y="${tokenSplitY}" font-family="${FONT_MONO}" font-size="10.5" fill="${palette.textMuted}">${escapeSvgXml(tokenSplitCaption)}</text>`,
+
+perfStripSvg,
+
+`<line x1="${innerL}" y1="${divModelY}" x2="${innerR}" y2="${divModelY}" stroke="${palette.divider}" stroke-width="1"/>`,
+`<text x="${innerL}" y="${modelHeadY}" font-family="${FONT_SANS}" font-size="10.5" font-weight="500" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.colModel'))}</text>`,
+`<text x="${innerR - 144}" y="${modelHeadY}" text-anchor="end" font-family="${FONT_SANS}" font-size="10.5" font-weight="500" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.colSteps'))}</text>`,
+`<text x="${innerR - 74}" y="${modelHeadY}" text-anchor="end" font-family="${FONT_SANS}" font-size="10.5" font-weight="500" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.colTokens'))}</text>`,
+`<text x="${innerR}" y="${modelHeadY}" text-anchor="end" font-family="${FONT_SANS}" font-size="10.5" font-weight="500" fill="${palette.textMuted}">${escapeSvgXml(tr('shareCard.colCost'))}</text>`,
+modelRowsSvg,
+
+`<line x1="${innerL}" y1="${divFooterY}" x2="${innerR}" y2="${divFooterY}" stroke="${palette.divider}" stroke-width="1"/>`,
+`<text x="${innerL}" y="${footerY}" font-family="${FONT_SANS}" font-size="11" font-weight="500" fill="${palette.textMuted}">Antigravity Usage Monitor</text>`,
+`<text x="${innerR}" y="${footerY}" text-anchor="end" font-family="${FONT_MONO}" font-size="10.5" fill="${palette.textMuted}">${escapeSvgXml(stampText)}</text>`,
+`</svg>`,
+].join('');
+const fileTag = redactPrivate ? shortId : truncateCardText(rawTitle || shortId,18);
+const fileBaseName = tr('shareCard.receiptFilePrefix',{tag: fileTag || shortId});
+return{
+svg,
+width,
+height,
+fileBaseName,
+summary:{
+mode: 'session_receipt',
+redactPrivate: Boolean(redactPrivate),
+theme: palette.theme,
+shortId,
+stepsCount: agg.stepsCount,
+totalTokens: agg.totalTokens,
+costUsd: agg.costUsd,
+savedCostUsd: agg.savedCostUsd,
+cacheHitPct: +agg.cacheHitPct.toFixed(1),
+peakTokPerSec: agg.peakTokPerSec,
+avgTokPerSec: agg.avgTokPerSec,
+avgTtftSec: agg.avgTtftSec,
+compactionCount: agg.compactionCount,
+subagentCount: agg.subagentCount,
+modelsCount: modelLines.length,
+},
+};
+}
+
+function svgToDataUri(svgString){
+return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(String(svgString || ''))}`;
+}
+function decodeBase64ToUint8Array(base64Str){
+if(typeof atob !== 'function')return null;
+const bin = atob(base64Str);
+const out = new Uint8Array(bin.length);
+for(let i = 0;i < bin.length;i += 1){
+out[i]= bin.charCodeAt(i);
+}
+return out;
+}
+function loadSvgImageElement(svgString,timeoutMs){
+return new Promise((resolve)=>{
+if(typeof Image !== 'function'){
+resolve({ok: false,reason: 'image_unavailable'});
+return;
+}
+const img = new Image();
+let settled = false;
+let objectUrl = '';
+const timer = setTimeout(()=>{
+finish({ok: false,reason: 'image_timeout'});
+},Math.max(1000,Number(timeoutMs)|| 8000));
+function finish(res){
+if(settled)return;
+settled = true;
+clearTimeout(timer);
+img.onload = null;
+img.onerror = null;
+if(objectUrl && typeof URL?.revokeObjectURL === 'function'){
+try{
+URL.revokeObjectURL(objectUrl);
+} catch{
+
+}
+}
+resolve(res);
+}
+img.onload =()=> finish({ok: true,img});
+img.onerror =()=>{
+if(!objectUrl && typeof Blob === 'function' && typeof URL?.createObjectURL === 'function'){
+try{
+objectUrl = URL.createObjectURL(new Blob([svgString],{type: 'image/svg+xml;charset=utf-8'}));
+img.onerror =()=> finish({ok: false,reason: 'image_load_failed'});
+img.src = objectUrl;
+return;
+} catch{
+
+}
+}
+finish({ok: false,reason: 'image_load_failed'});
+};
+img.decoding = 'async';
+img.src = svgToDataUri(svgString);
+});
+}
+
+async function renderSvgToPngBytes(
+svgString,
+{width = 720,height = 464,scale = 2,timeoutMs = 8000} ={}
+){
+const markup = String(svgString || '').trim();
+if(!markup || typeof document === 'undefined' || typeof document.createElement !== 'function'){
+return{ok: false,reason: 'canvas_unavailable'};
+}
+const loaded = await loadSvgImageElement(markup,timeoutMs);
+if(!loaded.ok || !loaded.img){
+return{ok: false,reason: loaded.reason || 'image_load_failed'};
+}
+const w = Math.max(1,Math.round(Number(width)|| Number(loaded.img.naturalWidth)|| 720));
+const h = Math.max(1,Math.round(Number(height)|| Number(loaded.img.naturalHeight)|| 464));
+const pxScale = Math.max(1,Math.min(4,Number(scale)|| 2));
+try{
+const canvas = document.createElement('canvas');
+if(!canvas || typeof canvas.getContext !== 'function'){
+return{ok: false,reason: 'canvas_unavailable'};
+}
+canvas.width = Math.round(w * pxScale);
+canvas.height = Math.round(h * pxScale);
+const ctx = canvas.getContext('2d');
+if(!ctx){
+return{ok: false,reason: 'canvas_context_unavailable'};
+}
+ctx.clearRect(0,0,canvas.width,canvas.height);
+ctx.scale(pxScale,pxScale);
+ctx.drawImage(loaded.img,0,0,w,h);
+if(typeof canvas.toBlob === 'function'){
+const blob = await new Promise((resolve)=>{
+try{
+canvas.toBlob((b)=> resolve(b || null),'image/png');
+} catch{
+resolve(null);
+}
+});
+if(blob && typeof blob.arrayBuffer === 'function'){
+const ab = await blob.arrayBuffer();
+const bytes = new Uint8Array(ab);
+if(bytes.length > 0){
+return{ok: true,bytes,blob,width: canvas.width,height: canvas.height};
+}
+}
+}
+if(typeof canvas.toDataURL === 'function'){
+const dataUrl = canvas.toDataURL('image/png');
+const prefix = 'data:image/png;base64,';
+if(dataUrl && dataUrl.startsWith(prefix)){
+const bytes = decodeBase64ToUint8Array(dataUrl.slice(prefix.length));
+if(bytes && bytes.length > 0){
+const blob =
+typeof Blob === 'function' ? new Blob([bytes],{type: 'image/png'}): undefined;
+return{ok: true,bytes,blob,width: canvas.width,height: canvas.height};
+}
+}
+}
+return{ok: false,reason: 'png_encode_failed'};
+} catch(error){
+console.error('SVG to PNG rendering failed',error);
+return{ok: false,reason: 'canvas_render_error'};
+}
+}
+return { escapeSvgXml, sanitizeSvgColor, truncateCardText, resolveComputedPanelAccent, resolveComputedPanelTheme, resolveShareCardPalette, buildPeriodRecapCardSvg, buildSessionReceiptCardSvg, svgToDataUri, renderSvgToPngBytes };
+})();
+
+// --- src/components/modals/ShareRecapModal.js ---
+const { ShareRecapModal } = (() => {
+const ShareRecapModal = defineComponent({
+name: 'ShareRecapModal',
+setup({props,onCleanup}){
+const getHomeContainer =
+typeof props?.getHomeContainer === 'function' ? props.getHomeContainer : null;
+let openState = false;
+let currentSpec = null;
+let redactPrivate = true;
+let cardTheme = 'dark';
+let isBusy = false;
+let currentCard = null;
+const titleIconSlot = h('span',{className: 'share-recap-title-icon','aria-hidden': 'true'},[
+createSvgIcon('share-card',{size: 14}),
+]);
+const titleTextEl = h('span',{className: 'share-recap-title-text',text: t('shareCard.modalRecapTitle')});
+const closeBtn = Button({
+variant: 'icon',
+className: 'share-recap-close-btn',
+ariaLabel: t('shareCard.close'),
+title: t('shareCard.close'),
+content:[createSvgIcon('close',{size: 13})],
+onClick:()=> close(),
+});
+const headerEl = h('div',{className: 'panel-header share-recap-header'},[
+h('span',{className: 'panel-title share-recap-title'},[titleIconSlot,titleTextEl]),
+closeBtn.el,
+]);
+const privacyLabelEl = h('span',{
+className: 'share-recap-control-label',
+text: t('shareCard.hidePrivate'),
+});
+const privacyToggle = ToggleSwitch({
+preset: 'enable',
+modelValue: 'on',
+ariaLabel: t('shareCard.hidePrivate'),
+onUpdateModelValue:(val)=>{
+redactPrivate = val !== 'off';
+rerenderCard();
+},
+});
+function getThemeToggleOptions(){
+return[
+{value: 'dark',label: t('shareCard.themeDark')},
+{value: 'light',label: t('shareCard.themeLight')},
+];
+}
+const themeToggle = ToggleSwitch({
+options: getThemeToggleOptions(),
+modelValue: cardTheme,
+ariaLabel: t('shareCard.themeAria'),
+onUpdateModelValue:(val)=>{
+cardTheme = val === 'light' ? 'light' : 'dark';
+rerenderCard();
+},
+});
+const controlsBarEl = h('div',{className: 'share-recap-controls'},[
+h('div',{className: 'share-recap-control-group'},[
+privacyLabelEl,
+privacyToggle.el,
+]),
+h('div',{className: 'share-recap-control-group share-recap-theme-group'},[
+themeToggle.el,
+]),
+]);
+const previewImg = h('img',{
+className: 'share-recap-preview-img',
+alt: t('shareCard.previewAlt'),
+decoding: 'async',
+});
+const previewFallbackSlot = h('div',{
+className: 'share-recap-preview-fallback',
+hidden: true,
+});
+previewImg.addEventListener?.('error',()=>{
+if(!currentCard?.svg || typeof DOMParser !== 'function' || typeof document === 'undefined'){
+return;
+}
+try{
+const parsed = new DOMParser().parseFromString(currentCard.svg,'image/svg+xml');
+const svgRoot = parsed?.documentElement;
+if(svgRoot && String(svgRoot.nodeName || '').toLowerCase()=== 'svg'){
+previewFallbackSlot.textContent = '';
+const imported =
+typeof document.importNode === 'function'
+? document.importNode(svgRoot,true)
+: svgRoot.cloneNode?.(true);
+if(imported){
+previewFallbackSlot.appendChild(imported);
+patchAttr(previewImg,'hidden',true);
+patchAttr(previewFallbackSlot,'hidden',false);
+}
+}
+} catch{
+
+}
+});
+const previewContentEl = h('div',{className: 'share-recap-preview-inner'},[
+previewImg,
+previewFallbackSlot,
+]);
+const previewScroll = CustomScrollbar({
+contentEl: previewContentEl,
+className: 'share-recap-preview-scroll',
+});
+const savePngLabelEl = h('span',{text: t('shareCard.savePng')});
+const savePngBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-primary share-recap-save-btn',
+onClick:()=>{
+void handleSavePng();
+},
+},
+[createSvgIcon('download',{size: 13}),savePngLabelEl]
+);
+const copyBtnLabelEl = h('span',{text: t('shareCard.copyImage')});
+const copyBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-secondary share-recap-copy-btn',
+onClick:()=>{
+void handleCopyImage();
+},
+},
+[createSvgIcon('copy',{size: 13}),copyBtnLabelEl]
+);
+const saveSvgLabelEl = h('span',{text: t('shareCard.saveSvg')});
+const saveSvgBtn = Button({
+variant: 'ghost',
+className: 'share-recap-svg-btn',
+title: t('shareCard.saveSvgTip'),
+ariaLabel: t('shareCard.saveSvgTip'),
+content:[createSvgIcon('file-text',{size: 12}),saveSvgLabelEl],
+onClick:()=>{
+void handleSaveSvg();
+},
+});
+const actionsBarEl = h('div',{className: 'share-recap-actions'},[
+saveSvgBtn.el,
+h('div',{className: 'share-recap-actions-primary'},[copyBtn,savePngBtn]),
+]);
+const dialogEl = h('section',{className: 'panel share-recap-dialog'},[
+headerEl,
+controlsBarEl,
+previewScroll.el,
+actionsBarEl,
+]);
+const backdropEl = h(
+'div',
+{
+className: 'share-recap-backdrop',
+role: 'dialog',
+'aria-modal': 'true',
+'aria-label': t('shareCard.modalRecapTitle'),
+hidden: true,
+onClick:(e)=>{
+if(!openState)return;
+if(isEventInside(e,dialogEl))return;
+e?.stopPropagation?.();
+close();
+},
+},
+[dialogEl]
+);
+function syncBusyState(){
+patchAttr(savePngBtn,'disabled',isBusy);
+patchAttr(copyBtn,'disabled',isBusy);
+saveSvgBtn.setProps({disabled: isBusy});
+patchText(savePngLabelEl,isBusy ? t('shareCard.rendering'): t('shareCard.savePng'));
+}
+function syncHeaderForMode(){
+const isReceipt = currentSpec?.mode === 'session_receipt';
+const heading = isReceipt ? t('shareCard.modalReceiptTitle'): t('shareCard.modalRecapTitle');
+patchText(titleTextEl,heading);
+patchAttr(backdropEl,'aria-label',heading);
+titleIconSlot.textContent = '';
+titleIconSlot.appendChild(createSvgIcon('share-card',{size: 14}));
+patchClasses(dialogEl,{
+'is-receipt': isReceipt,
+'is-recap': !isReceipt,
+});
+}
+function rerenderCard(){
+if(!currentSpec)return;
+const mountHost = backdropEl.parentNode || getHomeContainer?.()|| null;
+const hostScheme = detectHostColorScheme(mountHost);
+const accentColor = resolveComputedPanelAccent(mountHost);
+const liveTheme = cardTheme === hostScheme ? resolveComputedPanelTheme(mountHost): null;
+const opts ={
+redactPrivate,
+theme: cardTheme,
+accentKey: currentSpec.accentKey || 'host',
+accentColor,
+liveTheme,
+locale: getEffectiveLocale(),
+...(currentSpec.nowMs != null ?{nowMs: currentSpec.nowMs} :{}),
+};
+currentCard =
+currentSpec.mode === 'session_receipt'
+? buildSessionReceiptCardSvg(currentSpec.input,opts)
+: buildPeriodRecapCardSvg(currentSpec.input,opts);
+patchAttr(backdropEl,'data-card-mode',currentSpec.mode || 'period_recap');
+patchAttr(backdropEl,'data-redact-private',redactPrivate ? 'true' : 'false');
+patchAttr(backdropEl,'data-card-theme',cardTheme);
+patchAttr(previewFallbackSlot,'hidden',true);
+patchAttr(previewImg,'hidden',false);
+patchAttr(previewImg,'src',svgToDataUri(currentCard.svg));
+patchAttr(previewImg,'width',String(currentCard.width));
+patchAttr(previewImg,'height',String(currentCard.height));
+previewScroll.refresh();
+}
+function mountIntoBestHost(){
+const home = getHomeContainer?.()|| null;
+const appShell = home?.closest?.('.app-shell')|| null;
+const targetHost = appShell || home;
+if(targetHost && backdropEl.parentNode !== targetHost){
+targetHost.appendChild(backdropEl);
+}
+}
+function restoreHomeHost(){
+const home = getHomeContainer?.()|| null;
+if(home && backdropEl.parentNode !== home){
+home.appendChild(backdropEl);
+}
+}
+function open(spec){
+if(!spec || typeof spec !== 'object')return;
+currentSpec ={
+mode: spec.mode === 'session_receipt' ? 'session_receipt' : 'period_recap',
+input: spec.input ||{},
+accentKey: spec.accentKey || 'host',
+...(spec.nowMs != null ?{nowMs: spec.nowMs} :{}),
+};
+
+redactPrivate = spec.redactPrivate !== undefined ? Boolean(spec.redactPrivate): true;
+const hostEl = getHomeContainer?.()|| backdropEl.parentNode || null;
+cardTheme =
+spec.theme === 'light' || spec.theme === 'dark'
+? spec.theme
+: detectHostColorScheme(hostEl);
+privacyToggle.setValue(redactPrivate ? 'on' : 'off');
+themeToggle.setProps({
+options: getThemeToggleOptions(),
+modelValue: cardTheme,
+});
+mountIntoBestHost();
+syncHeaderForMode();
+rerenderCard();
+openState = true;
+patchAttr(backdropEl,'hidden',false);
+previewScroll.refresh({sync: true});
+}
+function close(){
+if(!openState)return;
+openState = false;
+patchAttr(backdropEl,'hidden',true);
+restoreHomeHost();
+}
+async function handleSavePng(){
+if(isBusy || !currentCard)return;
+isBusy = true;
+syncBusyState();
+try{
+const rendered = await renderSvgToPngBytes(currentCard.svg,{
+width: currentCard.width,
+height: currentCard.height,
+scale: 2,
+});
+if(rendered.ok && rendered.bytes){
+const filename = sanitizeExportFilename(currentCard.fileBaseName,'png');
+await exportBinaryFileWithFeedback(filename,rendered.bytes,'image/png');
+return;
+}
+
+const svgName = sanitizeExportFilename(currentCard.fileBaseName,'svg');
+const res = await exportTextFileWithFeedback(
+svgName,
+currentCard.svg,
+'image/svg+xml;charset=utf-8'
+);
+if(res.ok){
+showUiToast({
+message: t('shareCard.savedSvgFallback'),
+detail: res.filePath || res.fileName || svgName,
+...(res.mode === 'local' && res.filePath
+?{
+actionLabel: t('export.openFolder'),
+onAction:()=>{
+void revealExportedFile(res.filePath);
+},
+}
+:{}),
+tone: 'info',
+durationMs: 5200,
+});
+}
+} finally{
+isBusy = false;
+syncBusyState();
+}
+}
+async function handleSaveSvg(){
+if(isBusy || !currentCard)return;
+const svgName = sanitizeExportFilename(currentCard.fileBaseName,'svg');
+await exportTextFileWithFeedback(svgName,currentCard.svg,'image/svg+xml;charset=utf-8');
+}
+async function handleCopyImage(){
+if(isBusy || !currentCard)return;
+isBusy = true;
+syncBusyState();
+try{
+const rendered = await renderSvgToPngBytes(currentCard.svg,{
+width: currentCard.width,
+height: currentCard.height,
+scale: 2,
+});
+if(rendered.ok && rendered.blob){
+const copiedImg = await copyImageBlobToClipboard(rendered.blob,'image/png');
+if(copiedImg){
+showUiToast({
+message: t('shareCard.copiedImage'),
+tone: 'ok',
+durationMs: 2600,
+});
+return;
+}
+}
+
+await copyTextWithFeedback(currentCard.svg,t('shareCard.copiedSvgFallback'));
+} finally{
+isBusy = false;
+syncBusyState();
+}
+}
+function refreshLocale(){
+patchText(privacyLabelEl,t('shareCard.hidePrivate'));
+privacyToggle.setProps({ariaLabel: t('shareCard.hidePrivate')});
+themeToggle.setProps({
+ariaLabel: t('shareCard.themeAria'),
+options: getThemeToggleOptions(),
+modelValue: cardTheme,
+});
+closeBtn.setProps({
+ariaLabel: t('shareCard.close'),
+title: t('shareCard.close'),
+});
+patchAttr(previewImg,'alt',t('shareCard.previewAlt'));
+patchText(savePngLabelEl,isBusy ? t('shareCard.rendering'): t('shareCard.savePng'));
+patchText(copyBtnLabelEl,t('shareCard.copyImage'));
+patchText(saveSvgLabelEl,t('shareCard.saveSvg'));
+saveSvgBtn.setProps({
+title: t('shareCard.saveSvgTip'),
+ariaLabel: t('shareCard.saveSvgTip'),
+});
+syncHeaderForMode();
+if(openState && currentSpec){
+rerenderCard();
+}
+}
+function onDocKeyDown(e){
+if(!openState)return;
+if(e?.key === 'Escape'){
+e.preventDefault?.();
+e.stopPropagation?.();
+close();
+}
+}
+if(typeof document !== 'undefined'){
+document.addEventListener?.('keydown',onDocKeyDown,true);
+}
+const unsubI18n = i18nStore.subscribe(
+(st)=> st.locale,
+()=> refreshLocale(),
+{immediate: false}
+);
+onCleanup(()=>{
+openState = false;
+unsubI18n();
+if(typeof document !== 'undefined'){
+document.removeEventListener?.('keydown',onDocKeyDown,true);
+}
+if(backdropEl.parentNode?.removeChild){
+backdropEl.parentNode.removeChild(backdropEl);
+}
+privacyToggle.destroy();
+themeToggle.destroy();
+closeBtn.destroy();
+saveSvgBtn.destroy();
+previewScroll.destroy();
+});
+return{
+el: backdropEl,
+refs:{
+dialogEl,
+previewImg,
+privacyToggle,
+themeToggle,
+closeBtn,
+savePngBtn,
+copyBtn,
+saveSvgBtn,
+open,
+close,
+isOpen:()=> openState,
+setRedactPrivate:(next)=>{
+redactPrivate = Boolean(next);
+privacyToggle.setValue(redactPrivate ? 'on' : 'off');
+rerenderCard();
+},
+setCardTheme:(next)=>{
+cardTheme = next === 'light' ? 'light' : 'dark';
+themeToggle.setValue(cardTheme);
+rerenderCard();
+},
+getState:()=>({
+open: openState,
+mode: currentSpec?.mode || null,
+redactPrivate,
+cardTheme,
+isBusy,
+}),
+getCurrentCard:()=> currentCard,
+refreshLocale,
+},
+};
+},
+});
+return { ShareRecapModal };
+})();
+
 // --- src/features/consumption/consumptionViewModel.js ---
 const { floorToStartOfMinuteMs, ceilToEndOfMinuteMs, buildCyclePoolSelectOptions, formatCycleMinuteSpanTip, createConsumptionViewModel } = (() => {
 function floorToStartOfMinuteMs(ms){
@@ -80736,10 +82843,39 @@ const cacheMainTokens = h('strong',{className: 'cons-hero-num text-mono',text: '
 const outputSharePct = h('span',{className: 'text-muted text-mono cons-matrix-text',text: '0%'});
 const outputMainTokens = h('strong',{className: 'cons-hero-num text-mono',text: '0'});
 const overviewSegBar = createFourSegmentBar();
+const shareRecapModal = ShareRecapModal({
+getHomeContainer:()=> rootEl,
+});
 const consExportMenu = ActionMenu({
 ariaLabel: t('cons.exportMenuAria'),
 className: 'cons-export-menu',
 items:[
+{
+key: 'share_card',
+icon: 'share-card',
+label: t('cons.exportShareCard'),
+title: t('cons.exportShareCardTip'),
+onSelect:()=>{
+const cons = latestSlice?.consumption;
+if(!cons)return;
+const telSettings = telemetryStore.getState().telemetry?.settings;
+shareRecapModal.refs.open({
+mode: 'period_recap',
+accentKey: telSettings?.themeAccent || 'host',
+input:{
+consumption: cons,
+modelBreakdown: latestSlice?.modelBreakdown ||[],
+rangeKey: latestSlice?.range || 'all',
+displaySettings:{
+modelDisplayMode: latestSlice?.modelDisplayMode,
+showUpstreamModel: latestSlice?.showUpstreamModel,
+},
+displayCurrency: latestSlice?.displayCurrency || 'auto',
+fxStatus: latestSlice?.fxStatus || null,
+},
+});
+},
+},
 {
 key: 'xlsx',
 icon: 'download',
@@ -80959,6 +83095,7 @@ viewScrollbar.el.addEventListener?.('scroll',hideBreakdownPopover,{passive: true
 const rootEl = h('div',{className: 'cons-view-stage'},[
 viewScrollbar.el,
 breakdownPopoverEl,
+shareRecapModal.el,
 ]);
 let latestSlice = null;
 let isDirty = false;
@@ -81273,6 +83410,7 @@ getVisibleMonitorView,
 if(activeView !== 'consumption'){
 prefetchedOnCurrentVisit = false;
 hideBreakdownPopover();
+shareRecapModal.refs.close();
 return;
 }
 if(isDirty){
@@ -81303,9 +83441,11 @@ patchText(cacheReadLabel,t('cons.cacheRead'));
 patchText(outputUsageLabel,t('cons.outputUsage'));
 consExportMenu.refs.setAriaLabel(t('cons.exportMenuAria'));
 consExportMenu.refs.updateItemLabels({
+share_card:{label: t('cons.exportShareCard'),title: t('cons.exportShareCardTip')},
 xlsx:{label: t('cons.exportXlsx'),title: t('cons.exportXlsxTip')},
 md:{label: t('cons.exportMd'),title: t('cons.exportMdTip')},
 });
+shareRecapModal.refs.refreshLocale();
 patchText(trendTitleSpan,t('cons.trendTitle'));
 heatmapModeSwitch.setProps({
 ariaLabel: t('cons.hmModeAria'),
@@ -81340,6 +83480,7 @@ ranking.destroy();
 unsub();
 unsubView();
 unsubI18n();
+shareRecapModal.destroy();
 consExportMenu.destroy();
 cyclePoolSelect.destroy();
 heatmapModeSwitch.destroy();
@@ -81362,6 +83503,7 @@ endPicker,
 viewScrollbar,
 breakdownPopoverEl,
 consExportMenu,
+shareRecapModal,
 safetyMonitorCard,
 },
 };
@@ -84427,10 +86569,45 @@ if(latestSlice)renderStepsData(latestSlice);
 const stepQuickChipsEl = stepQuickFilterSwitch.el;
 stepQuickChipsEl.classList?.add('steps-quick-chips');
 patchAttr(stepQuickChipsEl,'hidden',true);
+const shareRecapModal = ShareRecapModal({
+getHomeContainer:()=> rootEl,
+});
 const stepsExportMenu = ActionMenu({
 ariaLabel: t('steps.exportMenuAria'),
 className: 'steps-export-menu',
 items:[
+{
+key: 'share_receipt',
+icon: 'share-card',
+label: t('steps.exportShareReceipt'),
+title: t('steps.exportShareReceiptTip'),
+onSelect:()=>{
+const receiptSteps =
+currentTableSteps.length > 0 ? currentTableSteps : currentAllConvSteps;
+if(receiptSteps.length === 0)return;
+const telemetry = telemetryStore.getState().telemetry;
+const activeConv = latestSlice?.activeConversation ||{};
+const cid = String(latestSlice?.cascadeId || activeConv.cascadeId || '');
+const convMeta =(telemetry?.conversations ||[]).find(
+(c)=> String(c?.cascadeId || '').toLowerCase()=== cid.toLowerCase()
+);
+shareRecapModal.refs.open({
+mode: 'session_receipt',
+accentKey: telemetry?.settings?.themeAccent || 'host',
+input:{
+activeConversation: activeConv,
+steps: receiptSteps,
+cascadeId: cid,
+title: activeConv.title || convMeta?.title || '',
+workspaceName: convMeta?.workspaceName || activeConv.workspaceName || '',
+workspacePath: convMeta?.workspacePath || activeConv.workspacePath || '',
+displaySettings: currentDisplaySettings,
+displayCurrency: telemetry?.settings?.displayCurrency || 'auto',
+fxStatus: telemetry?.fxStatus || null,
+},
+});
+},
+},
 {
 key: 'xlsx',
 icon: 'download',
@@ -84524,7 +86701,7 @@ anomalyTipEl,
 ]
 );
 stepTableWidget.refs.setBoundsElGetter(()=> panelEl);
-const rootEl = h('div',{className: 'view-pane'},[panelEl]);
+const rootEl = h('div',{className: 'view-pane'},[panelEl,shareRecapModal.el]);
 let latestSlice = null;
 let isDirty = false;
 function refreshStaticLocaleLabels(){
@@ -84536,9 +86713,11 @@ patchAttr(stepSearchInput,'aria-label',t('steps.searchPlaceholder'));
 patchAttr(stepSearchClearBtn,'aria-label',t('steps.searchClearAria'));
 stepsExportMenu.refs.setAriaLabel(t('steps.exportMenuAria'));
 stepsExportMenu.refs.updateItemLabels({
+share_receipt:{label: t('steps.exportShareReceipt'),title: t('steps.exportShareReceiptTip')},
 xlsx:{label: t('steps.exportXlsx'),title: t('steps.exportXlsxTip')},
 md:{label: t('steps.exportMd'),title: t('steps.exportMdTip')},
 });
+shareRecapModal.refs.refreshLocale();
 const colKeys = normalizeClientStepColumns(latestSlice?.stepTableColumns);
 syncTableHeaderColumns(colKeys);
 if(!latestSlice){
@@ -85101,6 +87280,7 @@ prevActiveView = uiSlice.activeView;
 if(uiSlice.activeView !== 'steps'){
 hideTurnTip();
 hideAnomalyTip();
+shareRecapModal.refs.close();
 summaryPanel.releasePin();
 if(scopeChanged)isDirty = true;
 return;
@@ -85123,6 +87303,7 @@ isDirty = true;
 }
 );
 onCleanup(()=>{
+shareRecapModal.destroy();
 stepsExportMenu.destroy();
 summaryPanel.destroy();
 unsubUi();
@@ -85151,6 +87332,7 @@ stepsFilterToolbarEl,
 stepSearchInput,
 stepQuickChipsEl,
 stepsExportMenu,
+shareRecapModal,
 modelsAnomalyStripEl,
 modelsListEl,
 inlineScopeSelect,

@@ -168,7 +168,164 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ui-hover-popover,
-  .ui-hover-popover.is-open.is-tracking {
+  .ui-hover-popover.is-open.is-tracking,
+  .share-recap-backdrop,
+  .share-recap-dialog {
     transition: none;
+    animation: none;
   }
+}
+
+/* --- 用量概览 / 会话概览导出卡片预览浮层 (ShareRecapModal) --- */
+.share-recap-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: color-mix(in srgb, var(--surface-bg) 62%, transparent);
+  backdrop-filter: blur(6px);
+  animation: anim-modern-tip-fade 140ms var(--ease-modern);
+}
+
+.share-recap-backdrop[hidden] {
+  display: none !important;
+}
+
+.share-recap-dialog {
+  width: min(100%, 520px);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--panel-bg);
+  box-shadow: var(--shadow-overlay);
+  overflow: hidden;
+}
+
+.share-recap-dialog.is-receipt {
+  width: min(100%, 460px);
+}
+
+.share-recap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.share-recap-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.share-recap-title-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.share-recap-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+}
+
+.share-recap-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.share-recap-control-label {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.share-recap-theme-group {
+  margin-left: auto;
+}
+
+.share-recap-preview-scroll {
+  flex: 1 1 auto;
+  min-height: 140px;
+  max-height: calc(100dvh - 196px);
+}
+
+.share-recap-preview-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2) 0;
+  width: 100%;
+}
+
+.share-recap-preview-img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-xs);
+  user-select: none;
+}
+
+.share-recap-dialog.is-receipt .share-recap-preview-img {
+  max-width: 400px;
+}
+
+.share-recap-preview-fallback {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.share-recap-preview-fallback svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: var(--radius-xs);
+}
+
+.share-recap-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+}
+
+.share-recap-actions-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.share-recap-svg-btn {
+  gap: 4px;
+  padding: 2px 8px;
 }
