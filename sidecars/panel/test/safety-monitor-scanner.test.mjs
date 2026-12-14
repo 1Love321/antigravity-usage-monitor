@@ -1534,3 +1534,101 @@ test('safety-monitor-scanner ignores non-error prose model aliases and purges po
     { severe_internal_risks_agy: 'gemini-4-hydrogen-sonar' }
   );
 });
+
+test('safety-monitor-scanner throttles routine stream writes to 60s, coalesces urgent saves, flushes via trailing timer/shutdown, and prunes stale file cursors', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'ag-sm-throttle-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const logPath = join(root, 'language_server.log');
+  const activeKey = logPath.toLowerCase();
+  const baseMs = Date.now() - 2 * 60_000;
+  const lineAt = (ts, seq, body) => `I${makeGlogTs(ts)} ${1000 + seq} ${body}\n`;
+
+  writeFileSync(
+    logPath,
+    lineAt(baseMs, 1, 'http_helpers.go:709] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse'),
+    'utf8'
+  );
+
+  let saveCount = 0;
+  let lastSaved = null;
+  const expiredKey = join(root, 'cli-expired.log').toLowerCase();
+  const recentInactiveKey = join(root, 'cli-recent.log').toLowerCase();
+  const scanner = createSafetyMonitorScanner({
+    loadState: () => ({
+      version: 1,
+      reviewEventsSchema: 3,
+      modelBreakdownSchema: 1,
+      files: {
+        [expiredKey]: { offset: 120, size: 120, mtimeMs: baseMs - 10 * 24 * 3600_000 },
+        [recentInactiveKey]: { offset: 80, size: 80, mtimeMs: baseMs - 2 * 24 * 3600_000 },
+      },
+      discoveredModelAliases: {},
+      minuteBuckets: {},
+      recentHeavyEvents: [],
+      recentReviewEvents: [],
+    }),
+    saveState: (payload) => {
+      saveCount += 1;
+      lastSaved = JSON.parse(JSON.stringify(payload));
+    },
+    discoverSources: () => [{ path: logPath, key: activeKey, kind: 'desktop' }],
+    scanMinIntervalMs: 0,
+    persistMinIntervalMs: 60_000,
+    urgentPersistMinIntervalMs: 5_000,
+  });
+
+  // Initial scan persists once and prunes >7d orphaned cursor while retaining recent inactive + active cursors
+  scanner.refresh({ nowMs: baseMs + 1000, force: true });
+  assert.equal(saveCount, 1);
+  assert.equal(lastSaved.files[expiredKey], undefined, 'expired non-active fileStates entry is pruned');
+  assert.ok(lastSaved.files[recentInactiveKey], 'recent non-active fileStates entry within 7d is retained');
+  assert.ok(lastSaved.files[activeKey], 'active source cursor is retained');
+
+  // Routine streamGenerateContent within 60s window defers disk write
+  appendFileSync(
+    logPath,
+    lineAt(baseMs + 15_000, 2, 'http_helpers.go:709] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse'),
+    'utf8'
+  );
+  scanner.refresh({ nowMs: baseMs + 16_000, force: true });
+  assert.equal(saveCount, 1, 'routine stream counter mutation within 60s does not rewrite disk');
+
+  // Urgent 429 after >= 5s coalescing window flushes promptly even inside 60s normal window
+  appendFileSync(logPath, lineAt(baseMs + 17_000, 3, 'http_helpers.go:709] HTTP 429 RESOURCE_EXHAUSTED'), 'utf8');
+  scanner.refresh({ nowMs: baseMs + 18_000, force: true });
+  assert.equal(saveCount, 2, 'urgent 429 flushes once >= 5s has elapsed since last save');
+
+  // Back-to-back urgent 429 within 5s is coalesced until flush()
+  appendFileSync(logPath, lineAt(baseMs + 19_000, 4, 'http_helpers.go:709] HTTP 429 RESOURCE_EXHAUSTED'), 'utf8');
+  scanner.refresh({ nowMs: baseMs + 19_500, force: true });
+  assert.equal(saveCount, 2, 'urgent burst within 5s coalescing window defers write');
+  assert.equal(scanner.flush(baseMs + 20_000), true, 'explicit shutdown flush persists deferred state');
+  assert.equal(saveCount, 3);
+  assert.equal(scanner.flush(baseMs + 20_500), false, 'clean state flush is a no-op');
+
+  // Trailing timer automatically persists deferred updates when enabled
+  let timerSaves = 0;
+  const timerScanner = createSafetyMonitorScanner({
+    saveState: () => {
+      timerSaves += 1;
+    },
+    discoverSources: () => [{ path: logPath, key: activeKey, kind: 'desktop' }],
+    scanMinIntervalMs: 0,
+    persistMinIntervalMs: 40,
+    urgentPersistMinIntervalMs: 20,
+    enableTrailingTimer: true,
+  });
+  timerScanner.refresh({ nowMs: baseMs + 25_000, force: true });
+  assert.equal(timerSaves, 1);
+  appendFileSync(
+    logPath,
+    lineAt(baseMs + 25_010, 5, 'http_helpers.go:709] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse'),
+    'utf8'
+  );
+  timerScanner.refresh({ nowMs: baseMs + 25_010, force: true });
+  assert.equal(timerSaves, 1, 'second mutation within 40ms defers to trailing timer');
+  await new Promise((r) => setTimeout(r, 90));
+  assert.equal(timerSaves, 2, 'trailing timer flushed deferred safety monitor state');
+  timerScanner.reset();
+});

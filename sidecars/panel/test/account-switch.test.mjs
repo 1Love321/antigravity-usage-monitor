@@ -2686,3 +2686,80 @@ test('Issue #125: account-credentials.ps1 enforces hub-first multi-round Stop-Ac
     'Schedule-AccountSwitch must never call Win32_Process.Create without ProcessStartupInformation(ShowWindow=0)'
   );
 });
+
+test('account-quota-history throttles active writes to 30s, keeps idle small reset drifts silent, and flushes via trailing timer', async () => {
+  const T0 = Date.parse('2026-12-13T10:00:00.000Z');
+  const RESET_5H = new Date(T0 + 3 * 3600_000).toISOString();
+  const RESET_WK = new Date(T0 + 5 * 24 * 3600_000).toISOString();
+  let saveCount = 0;
+  let lastSaved = null;
+  const tracker = createAccountQuotaHistoryTracker({
+    loadState: () => null,
+    saveState: (payload) => {
+      saveCount += 1;
+      lastSaved = JSON.parse(JSON.stringify(payload));
+    },
+    persistMinIntervalMs: 30_000,
+    enableTrailingTimer: false,
+  });
+
+  // Initial snapshot persists immediately
+  tracker.recordSnapshot(
+    'io@example.com',
+    [{ poolKey: 'Gemini', remainingPct: 90.0, weeklyRemainingPct: 80.0, resetTime: RESET_5H, weeklyResetTime: RESET_WK }],
+    T0,
+    { isActiveHost: true }
+  );
+  assert.equal(saveCount, 1);
+
+  // Small resetTime drift on idle unused pool stays silent even after >30s
+  tracker.recordSnapshot(
+    'io@example.com',
+    [{
+      poolKey: 'Gemini',
+      remainingPct: 90.0,
+      weeklyRemainingPct: 80.0,
+      resetTime: new Date(T0 + 3 * 3600_000 + 60_000).toISOString(),
+      weeklyResetTime: RESET_WK,
+    }],
+    T0 + 45_000,
+    { isActiveHost: true }
+  );
+  assert.equal(saveCount, 1, 'small reset drift without quota change does not trigger periodic disk writes');
+
+  // Real quota drop after >= 30s persists, then another drop 10s later is deferred
+  tracker.recordSnapshot(
+    'io@example.com',
+    [{ poolKey: 'Gemini', remainingPct: 89.2, weeklyRemainingPct: 79.8, resetTime: RESET_5H, weeklyResetTime: RESET_WK }],
+    T0 + 50_000,
+    { isActiveHost: true }
+  );
+  assert.equal(saveCount, 2);
+  tracker.recordSnapshot(
+    'io@example.com',
+    [{ poolKey: 'Gemini', remainingPct: 88.5, weeklyRemainingPct: 79.5, resetTime: RESET_5H, weeklyResetTime: RESET_WK }],
+    T0 + 60_000,
+    { isActiveHost: true }
+  );
+  assert.equal(saveCount, 2, 'quota drop inside 30s throttle window defers disk rewrite');
+  tracker.flush(T0 + 61_000);
+  assert.equal(saveCount, 3, 'explicit flush persists deferred point immediately');
+  assert.equal(lastSaved.accounts['io@example.com'].pools.Gemini.points.at(-1)[1], 88.5);
+
+  // Trailing timer flushes deferred update automatically when enabled
+  let timerSaves = 0;
+  const timerTracker = createAccountQuotaHistoryTracker({
+    loadState: () => null,
+    saveState: () => {
+      timerSaves += 1;
+    },
+    persistMinIntervalMs: 40,
+    enableTrailingTimer: true,
+  });
+  timerTracker.recordSnapshot('io@example.com', [{ poolKey: 'Gemini', remainingPct: 95.0 }], T0);
+  timerTracker.recordSnapshot('io@example.com', [{ poolKey: 'Gemini', remainingPct: 94.0 }], T0 + 10);
+  assert.equal(timerSaves, 1);
+  await new Promise((r) => setTimeout(r, 90));
+  assert.equal(timerSaves, 2, 'trailing timer persisted deferred quota history point');
+  timerTracker.reset();
+});

@@ -24,6 +24,7 @@ import {
   SM_MAX_RECENT_REVIEW_EVENTS,
   SM_MODEL_BREAKDOWN_SCHEMA,
   SM_PERSIST_MIN_INTERVAL_MS,
+  SM_PERSIST_URGENT_MIN_INTERVAL_MS,
   SM_RETENTION_MS,
   SM_REVIEW_EVENTS_SCHEMA,
   SM_SCAN_MIN_INTERVAL_MS,
@@ -41,7 +42,7 @@ import {
   smCreateEmptyFileState,
 } from './log-reader.mjs';
 import { SAFETY_MONITOR_STATE_FILE, lsRuntimeEndpoint } from '../core/environment.mjs';
-import { loadJson, saveJson } from '../storage/cache/json-files.mjs';
+import { createDeferredPersistTimer, loadJson, saveJson } from '../storage/cache/json-files.mjs';
 
 /**
  * 创建独立的安全审查日志扫描器实例（支持依赖注入与单元测试隔离）。
@@ -53,10 +54,17 @@ export function createSafetyMonitorScanner({
   fsOps = null,
   scanMinIntervalMs = SM_SCAN_MIN_INTERVAL_MS,
   persistMinIntervalMs = SM_PERSIST_MIN_INTERVAL_MS,
+  urgentPersistMinIntervalMs = SM_PERSIST_URGENT_MIN_INTERVAL_MS,
+  enableTrailingTimer = false,
   maxInitialTailBytes = SM_MAX_INITIAL_TAIL_BYTES,
   maxBytesPerScan = SM_MAX_BYTES_PER_SCAN,
 } = {}) {
   const discoverFn = discoverSources || discoverSafetyMonitorLogSources;
+  const normalPersistMs = Math.max(0, Number(persistMinIntervalMs) || 0);
+  const urgentPersistMs = Math.min(
+    normalPersistMs,
+    Math.max(0, Number(urgentPersistMinIntervalMs) || 0)
+  );
 
   let hydrated = typeof loadState !== 'function';
   let lastScanMs = 0;
@@ -64,7 +72,10 @@ export function createSafetyMonitorScanner({
   let lastDiscoverMs = 0;
   let cachedSources = null;
   let lastPersistMs = 0;
+  let dirty = false;
+  let dirtyUrgent = false;
   let cachedSnapshot = null;
+  const persistTimer = createDeferredPersistTimer(() => flush(Date.now()), enableTrailingTimer);
 
   /** @type {Map<string, { offset: number, completedOffset: number, size: number, mtimeMs: number, partialLine: string, skipPartialLine: boolean, decoder: TextDecoder, activeByTid: Map<string, object>, lastModelByMonitor: Map<string, string>, lastToolSafetyRule: { rule: string, tsMs: number } | null, lastEscalatedLightRule: { rule: string, tsMs: number } | null, lastFallbackLocalAtMs: number, last429LocalAtMs: number }>} */
   const fileStates = new Map();
@@ -258,7 +269,7 @@ export function createSafetyMonitorScanner({
     }
   }
 
-  function pruneOldData(nowMs) {
+  function pruneOldData(nowMs, activeSourceKeys = null) {
     const minMinuteKey = Math.floor((nowMs - SM_RETENTION_MS) / 60_000);
     for (const k of Object.keys(minuteBuckets)) {
       if (Number(k) < minMinuteKey) {
@@ -266,6 +277,15 @@ export function createSafetyMonitorScanner({
       }
     }
     const minEventMs = nowMs - SM_RETENTION_MS;
+    if (activeSourceKeys instanceof Set && fileStates.size > activeSourceKeys.size) {
+      for (const [k, fState] of fileStates.entries()) {
+        if (activeSourceKeys.has(k)) continue;
+        const mtimeMs = Number(fState?.mtimeMs) || 0;
+        if (mtimeMs > 0 && mtimeMs < minEventMs) {
+          fileStates.delete(k);
+        }
+      }
+    }
     if (recentHeavyEvents.length > 0) {
       let dropIdx = 0;
       while (dropIdx < recentHeavyEvents.length && recentHeavyEvents[dropIdx].tsMs < minEventMs) {
@@ -475,17 +495,42 @@ export function createSafetyMonitorScanner({
     };
   }
 
-  function persistIfNeeded(urgent, nowMs) {
-    if (typeof saveState !== 'function') return;
-    if (!urgent && lastPersistMs > 0 && nowMs - lastPersistMs < persistMinIntervalMs) {
-      return;
-    }
+  function persistNow(nowMs) {
+    if (typeof saveState !== 'function') return false;
+    persistTimer.clear();
     lastPersistMs = nowMs;
+    dirty = false;
+    dirtyUrgent = false;
     try {
       saveState(serializeState(nowMs));
+      return true;
     } catch {
       // 持久化失败不影响运行期主流程
+      return false;
     }
+  }
+
+  function persistIfNeeded(urgent, nowMs) {
+    if (typeof saveState !== 'function') return;
+    dirty = true;
+    if (urgent) dirtyUrgent = true;
+    const minInterval = dirtyUrgent ? urgentPersistMs : normalPersistMs;
+    if (lastPersistMs > 0 && minInterval > 0) {
+      const elapsed = nowMs - lastPersistMs;
+      if (elapsed >= 0 && elapsed < minInterval) {
+        persistTimer.schedule(minInterval - elapsed);
+        return;
+      }
+    }
+    persistNow(nowMs);
+  }
+
+  function flush(nowMs = Date.now()) {
+    if (!dirty) {
+      persistTimer.clear();
+      return false;
+    }
+    return persistNow(nowMs);
   }
 
   function buildSnapshot(nowMs, sourceCount) {
@@ -606,14 +651,18 @@ export function createSafetyMonitorScanner({
       }
       stats.mutated = true;
     }
+    const activeSourceKeys = new Set();
     for (let i = 0; i < sources.length; i += 1) {
+      if (sources[i]?.key) activeSourceKeys.add(sources[i].key);
       if (scanSingleFile(sources[i], nowMs, stats, { activeAccount })) {
         activeSources += 1;
       }
     }
-    pruneOldData(nowMs);
+    pruneOldData(nowMs, activeSourceKeys);
     if (stats.mutated) {
       persistIfNeeded(stats.urgent, nowMs);
+    } else if (dirty) {
+      persistIfNeeded(false, nowMs);
     }
     cachedSnapshot = buildSnapshot(nowMs, activeSources);
     return cachedSnapshot;
@@ -636,13 +685,17 @@ export function createSafetyMonitorScanner({
     lastScanAccount = '';
     lastDiscoverMs = 0;
     cachedSources = null;
+    persistTimer.clear();
     lastPersistMs = 0;
+    dirty = false;
+    dirtyUrgent = false;
     cachedSnapshot = null;
     hydrated = true;
   }
 
   return {
     refresh,
+    flush,
     reset,
     summarizeWindow: (sinceMs, untilMs) =>
       summarizeSafetyMonitorWindow(
@@ -670,12 +723,13 @@ const defaultSafetyMonitorScanner = createSafetyMonitorScanner({
   },
   saveState: (payload) => {
     if (smIsTestRuntime()) return;
-    saveJson(SAFETY_MONITOR_STATE_FILE, payload);
+    saveJson(SAFETY_MONITOR_STATE_FILE, payload, { indent: 0 });
   },
   discoverSources: (opts) => {
     if (smIsTestRuntime()) return [];
     return discoverSafetyMonitorLogSources(opts);
   },
+  enableTrailingTimer: true,
 });
 
 /**
@@ -683,6 +737,13 @@ const defaultSafetyMonitorScanner = createSafetyMonitorScanner({
  */
 export function refreshSafetyMonitorTelemetry(opts = {}) {
   return defaultSafetyMonitorScanner.refresh(opts);
+}
+
+/**
+ * 在退出或热重载前强制将待落盘的安全审查状态刷入磁盘。
+ */
+export function flushSafetyMonitorStateNow(nowMs = Date.now()) {
+  return defaultSafetyMonitorScanner.flush(nowMs);
 }
 
 /**

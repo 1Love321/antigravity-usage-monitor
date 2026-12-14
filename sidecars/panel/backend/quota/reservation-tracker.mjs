@@ -31,7 +31,7 @@ import {
 import { createQuotaBucketObserver } from './reservation-observe.mjs';
 import { parseIsoMs } from '../metrics/measurement.mjs';
 import { QUOTA_RESERVATION_STATE_FILE, lsRuntimeEndpoint } from '../core/environment.mjs';
-import { loadJson, saveJson } from '../storage/cache/json-files.mjs';
+import { createDeferredPersistTimer, loadJson, saveJson } from '../storage/cache/json-files.mjs';
 
 function qrSanitizePersistedBucket(raw, { preserveRate = true } = {}) {
   if (!raw || typeof raw !== 'object') return null;
@@ -100,14 +100,22 @@ function qrIsPeerExternalValidForTarget(allowExternal, targetSt, peerSt, peerExt
  *
  * @param {{ loadState?: () => object|null, saveState?: (payload: object) => void }} [options]
  */
-export function createQuotaReservationTracker({ loadState = null, saveState = null } = {}) {
+export function createQuotaReservationTracker({
+  loadState = null,
+  saveState = null,
+  persistMinIntervalMs = QR_PERSIST_MIN_INTERVAL_MS,
+  enableTrailingTimer = false,
+} = {}) {
   const buckets = new Map();
   const poolBootstraps = new Map();
   const eventLog = [];
   let hydrated = typeof loadState !== 'function';
   let lastPersistMs = 0;
+  let dirty = false;
   let batchingDepth = 0;
   let batchPendingEvent = null;
+  const minPersistIntervalMs = Math.max(0, Number(persistMinIntervalMs) || 0);
+  const persistTimer = createDeferredPersistTimer(() => flush(Date.now()), enableTrailingTimer);
 
   function ensureHydrated() {
     if (hydrated) return;
@@ -187,6 +195,20 @@ export function createQuotaReservationTracker({ loadState = null, saveState = nu
     return { version: QR_STATE_SCHEMA_VERSION, savedAt: new Date(nowMs).toISOString(), buckets: serializedBuckets, events: eventLog.slice(-QR_MAX_EVENT_LOG) };
   }
 
+  function persistNow(nowMs) {
+    if (typeof saveState !== 'function') return false;
+    persistTimer.clear();
+    lastPersistMs = nowMs;
+    dirty = false;
+    try {
+      saveState(serializeState(nowMs));
+      return true;
+    } catch {
+      // 持久化失败不影响内存态主流程
+      return false;
+    }
+  }
+
   function persistIfNeeded(eventKind, nowMs) {
     if (typeof saveState !== 'function') return;
     if (!eventKind || eventKind === 'idle' || eventKind === 'lag_pending' || eventKind === 'drop_pending' || eventKind === 'replica_flip' || eventKind === 'lease_tentative') {
@@ -198,13 +220,23 @@ export function createQuotaReservationTracker({ loadState = null, saveState = nu
       if (isUrgent || !batchPendingEvent) batchPendingEvent = isUrgent ? 'lease' : eventKind;
       return;
     }
-    if (!isUrgent && lastPersistMs > 0 && nowMs - lastPersistMs < QR_PERSIST_MIN_INTERVAL_MS) return;
-    lastPersistMs = nowMs;
-    try {
-      saveState(serializeState(nowMs));
-    } catch {
-      // 持久化失败不影响内存态主流程
+    dirty = true;
+    if (!isUrgent && lastPersistMs > 0 && minPersistIntervalMs > 0) {
+      const elapsed = nowMs - lastPersistMs;
+      if (elapsed >= 0 && elapsed < minPersistIntervalMs) {
+        persistTimer.schedule(minPersistIntervalMs - elapsed);
+        return;
+      }
     }
+    persistNow(nowMs);
+  }
+
+  function flush(nowMs = Date.now()) {
+    if (!dirty) {
+      persistTimer.clear();
+      return false;
+    }
+    return persistNow(nowMs);
   }
 
   function appendEventLog(entry, nowMs) {
@@ -564,10 +596,14 @@ export function createQuotaReservationTracker({ loadState = null, saveState = nu
       }
     } finally {
       batchingDepth = Math.max(0, batchingDepth - 1);
-      if (batchingDepth === 0 && batchPendingEvent) {
-        const pending = batchPendingEvent;
-        batchPendingEvent = null;
-        persistIfNeeded(pending, nowMs);
+      if (batchingDepth === 0) {
+        if (batchPendingEvent) {
+          const pending = batchPendingEvent;
+          batchPendingEvent = null;
+          persistIfNeeded(pending, nowMs);
+        } else if (dirty) {
+          persistIfNeeded('normal', nowMs);
+        }
       }
     }
   }
@@ -611,13 +647,15 @@ export function createQuotaReservationTracker({ loadState = null, saveState = nu
     buckets.clear();
     poolBootstraps.clear();
     eventLog.length = 0;
+    persistTimer.clear();
     lastPersistMs = 0;
+    dirty = false;
     batchingDepth = 0;
     batchPendingEvent = null;
     hydrated = true;
   }
 
-  return { observeBucket, updatePools, getLogSnapshot, reset, _buckets: buckets };
+  return { observeBucket, updatePools, getLogSnapshot, flush, reset, _buckets: buckets };
 }
 
 function qrIsTestRuntime() {
@@ -627,8 +665,9 @@ function qrIsTestRuntime() {
 const defaultQuotaReservationTracker = createQuotaReservationTracker({
   loadState: () => (qrIsTestRuntime() ? null : loadJson(QUOTA_RESERVATION_STATE_FILE, null)),
   saveState: (payload) => {
-    if (!qrIsTestRuntime()) saveJson(QUOTA_RESERVATION_STATE_FILE, payload);
+    if (!qrIsTestRuntime()) saveJson(QUOTA_RESERVATION_STATE_FILE, payload, { indent: 0 });
   },
+  enableTrailingTimer: true,
 });
 
 export function updatePoolQuotaReservationEstimates(params) {
@@ -637,6 +676,10 @@ export function updatePoolQuotaReservationEstimates(params) {
 
 export function getQuotaReservationLogSnapshot() {
   return defaultQuotaReservationTracker.getLogSnapshot();
+}
+
+export function flushQuotaReservationStateNow(nowMs = Date.now()) {
+  return defaultQuotaReservationTracker.flush(nowMs);
 }
 
 export function resetQuotaReservationState() {

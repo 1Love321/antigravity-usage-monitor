@@ -2639,6 +2639,8 @@ test('quota-reservation: batches multi-pool persistence and isolates slope/calib
     nowMs: ts,
   });
   assert.equal(pStep3.get('Claude & GPT').rateEstimate?.isPreliminaryWeekly, false, '3rd genuine clean step promotes to calibrated');
+  assert.equal(stored?.buckets?.['local::batch@example.com::Claude & GPT::weekly']?.rateWindow?.length, 2, 'normal tick within 30s throttle window defers disk rewrite');
+  assert.equal(tracker.flush(ts), true, 'explicit flush persists deferred normal tick immediately');
   assert.equal(stored?.buckets?.['local::batch@example.com::Claude & GPT::weekly']?.rateWindow?.length, 3, 'normal tick persisted weekly rateWindow');
 
   // 3. Unpriced calls & expired leases do NOT poison Tier 2 anchor_slope
@@ -6168,4 +6170,85 @@ test('quota-reservation: blocks anti-phase replica flips (+0.53%/-0.50%), revers
     nowMs: t,
   });
   assert.equal(pFlipB.get('Gemini').weeklyReservedPct, 1.0, 'weekly lease preserved intact across anti-phase flip round-trip');
+});
+
+test('quota-reservation: trailing timer flushes deferred normal writes while preserving immediate flush for urgent resets', async () => {
+  const T0 = Date.parse('2026-12-13T10:00:00.000Z');
+  const RESET_5H = T0 + 4 * 3600_000;
+  const mkPools = (u5, resetMs = RESET_5H) =>
+    new Map([
+      [
+        'Gemini',
+        {
+          poolKey: 'Gemini',
+          poolLabel: 'Gemini',
+          family: 'Gemini',
+          has5h: true,
+          hasWeekly: false,
+          remainingFraction: +(1 - u5 / 100).toFixed(6),
+          resetTime: new Date(resetMs).toISOString(),
+        },
+      ],
+    ]);
+  const mkStats = (costUsd, calls, ts) =>
+    new Map([
+      [
+        'Gemini',
+        {
+          exactCost5hUsd: costUsd,
+          cycle5h: { costUsd, calls, unpricedCalls: 0, tokens: calls * 10_000 },
+          recent10m: { lastActivityMs: ts, activeSessionCount: 1, costUsd },
+        },
+      ],
+    ]);
+
+  let saves = 0;
+  let lastSaved = null;
+  const tracker = createQuotaReservationTracker({
+    saveState: (payload) => {
+      saves += 1;
+      lastSaved = JSON.parse(JSON.stringify(payload));
+    },
+    persistMinIntervalMs: 50,
+    enableTrailingTimer: true,
+  });
+
+  tracker.updatePools({
+    endpointId: 'local',
+    accountScope: 'qr-io@example.com',
+    quotaPoolsMap: mkPools(10.0),
+    poolCycleStats: mkStats(1.0, 4, T0),
+    runningPoolKeys: new Set(['Gemini']),
+    quotaFetchedAtMs: T0,
+    nowMs: T0,
+  });
+  assert.equal(saves, 1, 'initial observation persists baseline');
+
+  // Normal spend inside 50ms throttle window defers to trailing timer
+  tracker.updatePools({
+    endpointId: 'local',
+    accountScope: 'qr-io@example.com',
+    quotaPoolsMap: mkPools(10.5),
+    poolCycleStats: mkStats(1.2, 5, T0 + 10),
+    runningPoolKeys: new Set(['Gemini']),
+    quotaFetchedAtMs: T0 + 10,
+    nowMs: T0 + 10,
+  });
+  assert.equal(saves, 1, 'normal event within throttle window defers disk write');
+  await new Promise((r) => setTimeout(r, 110));
+  assert.equal(saves, 2, 'trailing timer persisted deferred normal reservation state');
+  assert.equal(Number(lastSaved.buckets['local::qr-io@example.com::Gemini::5h'].lastOfficialUsedPct.toFixed(2)), 10.5);
+
+  // Urgent cycle reset bypasses throttle immediately
+  tracker.updatePools({
+    endpointId: 'local',
+    accountScope: 'qr-io@example.com',
+    quotaPoolsMap: mkPools(0.0, RESET_5H + 5 * 3600_000),
+    poolCycleStats: mkStats(0, 0, T0 + 20),
+    quotaFetchedAtMs: T0 + 20,
+    nowMs: T0 + 20,
+  });
+  assert.equal(saves, 3, 'urgent reset persists immediately without waiting for throttle window');
+  assert.equal(tracker.flush(T0 + 25), false, 'subsequent flush is a no-op when already clean');
+  tracker.reset();
 });

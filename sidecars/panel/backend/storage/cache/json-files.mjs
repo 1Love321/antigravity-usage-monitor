@@ -6,6 +6,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
 } from 'node:fs';
 import { computePrecomputedStepFlags, redactLedgerMetaObject, redactLedgerStepDetailObject } from '../ledger/codec.mjs';
 import { isPlainObject } from '../../core/http-helpers.mjs';
@@ -194,25 +195,203 @@ export function loadJson(filePath, fallback) {
 }
 
 /**
- * 将数据序列化为格式化 JSON 并写入 `DATA_DIR` 下的指定文件。
+ * 将数据序列化为 JSON 并原子写入 `DATA_DIR` 下的指定文件（默认 `indent = 2`，高频状态文件可传 `{ indent: 0 }`）。
  *
  * @param {string} filePath 目标文件绝对路径
  * @param {*} data 待写入的数据对象
+ * @param {Parameters<typeof writeJsonAtomicSync>[2]} [options] 可选序列化/写入参数
  * @returns {boolean} 是否写入成功
  */
-export function saveJson(filePath, data) {
+export function saveJson(filePath, data, options = undefined) {
   try {
     mkdirSync(dirname(filePath), { recursive: true });
     if (filePath === CACHE_FILE) {
       writeTrajectoryCacheFile(filePath, data);
     } else {
-      writeJsonAtomicSync(filePath, data);
+      writeJsonAtomicSync(filePath, data, options);
     }
     return true;
   } catch (err) {
     console.error(`Failed writing ${filePath}: ${err.message}`);
     return false;
   }
+}
+
+const CLI_SNAPSHOT_PERSIST_CACHE_LIMIT = 16;
+const CLI_SNAPSHOT_STAT_SAME_TICK_GUARD_MS = 50;
+const cliSnapshotPersistCache = new Map();
+
+function readCliSnapshotStatSig(filePath) {
+  try {
+    const st = statSync(filePath, { bigint: true });
+    return `${st.size}:${st.mtimeNs}:${st.ctimeNs}:${st.ino}`;
+  } catch {
+    return '';
+  }
+}
+
+function setCliSnapshotPersistCache(filePath, entry) {
+  if (cliSnapshotPersistCache.has(filePath)) {
+    cliSnapshotPersistCache.delete(filePath);
+  } else if (cliSnapshotPersistCache.size >= CLI_SNAPSHOT_PERSIST_CACHE_LIMIT) {
+    const oldestKey = cliSnapshotPersistCache.keys().next().value;
+    if (oldestKey !== undefined) cliSnapshotPersistCache.delete(oldestKey);
+  }
+  cliSnapshotPersistCache.set(filePath, entry);
+}
+
+function buildCliSnapshotSignatures(snapshot) {
+  const s = snapshot && typeof snapshot === 'object' ? snapshot : {};
+  const ac = s.activeConversation && typeof s.activeConversation === 'object' ? s.activeConversation : {};
+  return {
+    quotasSig: JSON.stringify(s.quotas ?? null),
+    structuralSig: JSON.stringify({
+      runningCount: Number(s.runningCount) || 0,
+      runningSubCount: Number(s.runningSubCount) || 0,
+      hasWaiting: Boolean(s.hasWaiting),
+      waitingCascadeIds: Array.isArray(s.waitingCascadeIds) ? s.waitingCascadeIds : [],
+      quotas: s.quotas ?? null,
+      cascadeId: ac.cascadeId || '',
+      isRunning: Boolean(ac.isRunning),
+      latestAnomaly: ac.latestAnomaly || null,
+      sessionAnomalyCount: Number(ac.sessionAnomalyCount) || 0,
+    }),
+    fullBodySig: JSON.stringify({ ...s, updatedAtMs: 0 }),
+  };
+}
+
+/**
+ * 双轨节流持久化 `cli-status-snapshot.json`：
+ * - `enableCliStatusLine === false`（或未安装 CLI）：仅在配额变化或超低频配额心跳到期时落盘，保留 `#usage` 离线查配额且消除桌面流式写盘；
+ * - `enableCliStatusLine === true`：结构状态跃迁（运行态/等待态/异常/配额/会话切换）立即落盘，纯流式指标抖动按 `liveMinIntervalMs` 合并，稳态按 `heartbeatMs` 续期。
+ *
+ * @param {string} filePath
+ * @param {object} snapshot
+ * @param {number} updatedAtMs
+ * @param {{
+ *   enableCliStatusLine?: boolean,
+ *   heartbeatMs?: number,
+ *   liveMinIntervalMs?: number,
+ *   quotaOnlyHeartbeatMs?: number,
+ * }} [options]
+ * @returns {boolean} 是否执行了实际写盘
+ */
+export function saveCliStatusSnapshotWithPolicy(filePath, snapshot, updatedAtMs, options = {}) {
+  const enableCliStatusLine = options?.enableCliStatusLine !== false;
+  const heartbeatMs = Math.max(0, Number(options?.heartbeatMs ?? 8000) || 0);
+  const liveMinIntervalMs = Math.max(0, Number(options?.liveMinIntervalMs ?? 3000) || 0);
+  const quotaOnlyHeartbeatMs = Math.max(0, Number(options?.quotaOnlyHeartbeatMs ?? 5 * 60_000) || 0);
+  const nextSigs = buildCliSnapshotSignatures(snapshot);
+  const wallNowMs = Date.now();
+  const statSig = readCliSnapshotStatSig(filePath);
+
+  let prevUpdatedAtMs = Number.NaN;
+  let prevSigs = null;
+  if (statSig) {
+    const cached = cliSnapshotPersistCache.get(filePath);
+    if (
+      cached &&
+      cached.statSig === statSig &&
+      wallNowMs - cached.checkedWallMs >= CLI_SNAPSHOT_STAT_SAME_TICK_GUARD_MS
+    ) {
+      prevUpdatedAtMs = cached.updatedAtMs;
+      prevSigs = cached.sigs;
+    } else {
+      const previous = loadJson(filePath, null);
+      if (previous && typeof previous === 'object') {
+        prevUpdatedAtMs = Number(previous.updatedAtMs);
+        prevSigs = buildCliSnapshotSignatures(previous);
+        setCliSnapshotPersistCache(filePath, {
+          statSig,
+          checkedWallMs: wallNowMs,
+          updatedAtMs: prevUpdatedAtMs,
+          sigs: prevSigs,
+        });
+      }
+    }
+  }
+
+  if (prevSigs && Number.isFinite(prevUpdatedAtMs)) {
+    const ageMs = updatedAtMs - prevUpdatedAtMs;
+    if (ageMs >= 0) {
+      if (!enableCliStatusLine) {
+        if (ageMs < quotaOnlyHeartbeatMs && prevSigs.quotasSig === nextSigs.quotasSig) {
+          return false;
+        }
+      } else if (prevSigs.structuralSig === nextSigs.structuralSig) {
+        if (prevSigs.fullBodySig === nextSigs.fullBodySig) {
+          if (ageMs < heartbeatMs) return false;
+        } else if (ageMs < liveMinIntervalMs) {
+          return false;
+        }
+      }
+    }
+  }
+
+  const ok = saveJson(filePath, snapshot, { indent: 0 });
+  if (ok) {
+    const writtenStatSig = readCliSnapshotStatSig(filePath);
+    if (writtenStatSig) {
+      setCliSnapshotPersistCache(filePath, {
+        statSig: writtenStatSig,
+        checkedWallMs: Date.now(),
+        updatedAtMs,
+        sigs: nextSigs,
+      });
+    } else {
+      cliSnapshotPersistCache.delete(filePath);
+    }
+  }
+  return ok;
+}
+
+export function resetCliStatusSnapshotPersistCache() {
+  cliSnapshotPersistCache.clear();
+}
+
+/**
+ * 创建一个轻量尾部刷盘定时器控制器：
+ * - 仅在 `enabled === true` 时安排 `.unref()` 定时器，避免阻塞进程退出或污染同步单测；
+ * - 若已有更早到期的定时器排队则保留更早的，若新请求更紧急则缩短等待窗口。
+ *
+ * @param {() => void} onFlush
+ * @param {boolean} [enabled=false]
+ * @returns {{ schedule: (delayMs: number) => void, clear: () => void }}
+ */
+export function createDeferredPersistTimer(onFlush, enabled = false) {
+  let timer = null;
+  let dueAtWallMs = 0;
+
+  function clear() {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    dueAtWallMs = 0;
+  }
+
+  function schedule(delayMs) {
+    if (!enabled || typeof onFlush !== 'function') return;
+    const waitMs = Math.max(10, Math.ceil(Number(delayMs) || 0));
+    const targetDue = Date.now() + waitMs;
+    if (timer !== null && dueAtWallMs > 0 && dueAtWallMs <= targetDue) {
+      return;
+    }
+    clear();
+    dueAtWallMs = targetDue;
+    timer = setTimeout(() => {
+      timer = null;
+      dueAtWallMs = 0;
+      try {
+        onFlush();
+      } catch {
+        // Best-effort deferred persistence
+      }
+    }, waitMs);
+    timer.unref?.();
+  }
+
+  return { schedule, clear };
 }
 
 // ---------------------------------------------------------------------------
