@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
+import './isolated-telemetry-env.mjs';
 import {
   lsRuntimeEndpoint,
   setLsRuntimeEndpoint,

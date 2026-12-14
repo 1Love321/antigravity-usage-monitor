@@ -2207,6 +2207,7 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
     const statusLineScript = fileURLToPath(new URL('../cli-statusline.mjs', import.meta.url));
     const installEnv = {
       ...process.env,
+      NO_COLOR: '',
       ANTIGRAVITY_GEMINI_DIR: tempRoot,
       ANTIGRAVITY_APP_DATA_DIR: '',
       USAGE_MONITOR_APP_DATA_DIR: '',

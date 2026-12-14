@@ -1250,10 +1250,13 @@ test('Issue #124: bridge locks targetProduct to current host (macOS Desktop vs I
     fs.writeFileSync(customDesktopBin, '', 'utf8');
     fs.writeFileSync(path.join(ideAppD, 'Contents', 'MacOS', 'Antigravity IDE'), '', 'utf8');
 
+    // Keep real /Applications bundles out of the simulated Mac.
+    const existsInHomeD = (p) => p.startsWith(macHomeD + path.sep) && fs.existsSync(p);
     const resolvedCustomStatic = resolveDesktopHostExecutable({
       env: { HOME: macHomeD },
       platform: 'darwin',
       homeDir: macHomeD,
+      existsFn: existsInHomeD,
       preferredProduct: 'desktop',
     });
     assert.equal(resolvedCustomStatic.found, true);
@@ -1283,6 +1286,7 @@ test('Issue #124: bridge locks targetProduct to current host (macOS Desktop vs I
       platform: 'darwin',
       homeDir: macHomeD,
       env: { HOME: macHomeD },
+      existsFn: existsInHomeD,
       preferredProduct: 'desktop',
       spawnFn: async (_cmd, _args, opts) => {
         spawnedEnvD = opts.env;
@@ -1302,7 +1306,7 @@ test('Issue #124: bridge locks targetProduct to current host (macOS Desktop vs I
       },
       platform: 'darwin',
       homeDir: macHomeD,
-      existsHostFn: (p) => fs.existsSync(p),
+      existsHostFn: existsInHomeD,
       autoConfigureIdeArgv: false,
       portProberOptions: refuseProber,
       getSettingsFn: () => ({ enableWindowOverlay: true, windowMountMode: 'dual', autoConfigureLaunch: false }),
