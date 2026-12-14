@@ -27,6 +27,9 @@ import {
   normalizeHoverModules,
   normalizeHoverSyncOverviewMetrics,
   normalizeModelDisplayMode,
+  normalizeModelHideEffortSuffix,
+  normalizeModelHideVendorPrefix,
+  normalizeModelPlaceholderCodeMode,
   normalizeNetworkProxyBypass,
   normalizeNetworkProxyMode,
   normalizeNetworkProxyUrl,
@@ -558,10 +561,26 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
       safePatch.showUpstreamModel
     );
     safePatch.modelDisplayMode = normDisp;
-    safePatch.showUpstreamModel = normDisp !== 'short';
+    safePatch.showUpstreamModel = normDisp === 'upstream' || normDisp === 'upstream_compact';
   } else if (Object.prototype.hasOwnProperty.call(safePatch, 'showUpstreamModel')) {
     safePatch.showUpstreamModel = Boolean(safePatch.showUpstreamModel);
-    safePatch.modelDisplayMode = safePatch.showUpstreamModel ? 'upstream' : 'short';
+    safePatch.modelDisplayMode = safePatch.showUpstreamModel ? 'upstream' : 'label';
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'modelHideVendorPrefix')) {
+    safePatch.modelHideVendorPrefix = normalizeModelHideVendorPrefix(
+      safePatch.modelHideVendorPrefix,
+      safePatch.modelDisplayMode
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'modelPlaceholderCodeMode')) {
+    safePatch.modelPlaceholderCodeMode = normalizeModelPlaceholderCodeMode(
+      safePatch.modelPlaceholderCodeMode
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'modelHideEffortSuffix')) {
+    safePatch.modelHideEffortSuffix = normalizeModelHideEffortSuffix(
+      safePatch.modelHideEffortSuffix
+    );
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'popoverWidthMode')) {
     safePatch.popoverWidthMode = normalizePopoverWidthMode(safePatch.popoverWidthMode);

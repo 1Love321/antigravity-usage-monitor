@@ -1520,7 +1520,7 @@ test('StepTableWidget, STEP_COLUMN_REGISTRY, and charts render failed attempt st
     telemetryStore.setState({
       telemetry: {
         settings: {
-          modelDisplayMode: 'short',
+          modelDisplayMode: 'label',
           stepTableColumns: ['step', 'model', 'tps', 'tokens_combo', 'cache', 'cost'],
           showStepTurnRail: true,
         },
@@ -1553,7 +1553,7 @@ test('StepTableWidget, STEP_COLUMN_REGISTRY, and charts render failed attempt st
     const tr = view.refs.stepsTbody.children[0];
     assert.ok(tr, 'failed attempt step renders directly in step table');
     assert.equal(tr.classList.contains('is-anomaly-danger'), true);
-    assert.equal(tr.children[1].textContent, 'neon-4-xhigh');
+    assert.equal(tr.children[1].textContent, 'Gemini 4 Neon (XHigh)');
     assert.equal(tr.children[3].textContent, '—');
     assert.equal(tr.children[4].textContent, '—');
     assert.equal(tr.children[5].textContent, '—');

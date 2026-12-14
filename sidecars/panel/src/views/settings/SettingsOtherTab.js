@@ -26,13 +26,13 @@ import {
   normalizeAutoConfigureLaunch as normalizeClientAutoConfigureLaunch,
   normalizeEnableRemoteSshTelemetry as normalizeClientEnableRemoteSshTelemetry,
   normalizeExperimentalQuotaReservation as normalizeClientExperimentalQuotaReservation,
-  normalizeModelDisplayMode as normalizeClientModelDisplayMode,
 } from '../../../shared/settings-normalization.mjs';
 import { rebuildTrajectoryCache, triggerBridgeHostRelaunch } from '../../store/maintenanceActions.js';
 import { resetAllSettings, saveModelContextWindow, saveSettingsPatch } from '../../store/settingsActions.js';
 import { CustomSelect } from '../../components/ui/CustomSelect.js';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch.js';
 import { BridgeStatusNotice } from '../../components/settings/BridgeStatusNotice.js';
+import { ModelDisplayCard } from '../../components/settings/ModelDisplayCard.js';
 import { NetworkProxyCard } from '../../components/settings/NetworkProxyCard.js';
 import { PromptCacheAlertConfig } from '../../components/settings/PromptCacheAlertConfig.js';
 import { lockDeepDeveloperMode } from '../../store/uiStore.js';
@@ -53,19 +53,10 @@ function formatQuotaReservationLogForClipboard(snapshot) {
   ].join('\n');
 }
 
-function getStepModelDisplayOptions() {
-  return [
-    { value: 'short', label: t('settings.oth.modelShort') },
-    { value: 'upstream', label: t('settings.oth.modelUpstream') },
-    { value: 'upstream_compact', label: t('settings.oth.modelUpstreamCompact') },
-  ];
-}
-
 export const SettingsOtherTab = defineComponent({
   name: 'SettingsOtherTab',
   setup({ onCleanup, getProps }) {
     let disposed = false;
-    let draftModelDisplayMode = 'short';
     let draftAutoConfigureLaunch = true;
     let draftEnableRemoteSshTelemetry = true;
     let draftDetectExternalQuotaUsage = false;
@@ -154,31 +145,12 @@ export const SettingsOtherTab = defineComponent({
     }
 
     // --- Card 1: 模型标识显示 ---
-    const modelCardTitleEl = h('span', { text: t('settings.oth.modelTitle') });
-
-    const stepModelSelect = CustomSelect({
-      ariaLabel: t('settings.oth.modelTitle'),
-      modelValue: 'short',
-      icon: 'table',
-      options: getStepModelDisplayOptions(),
-      onUpdateModelValue: async (val) => {
-        const nextMode = normalizeClientModelDisplayMode(val);
-        draftModelDisplayMode = nextMode;
-        stepModelSelect.setValue(nextMode);
-        await savePreferencePatch({
-            modelDisplayMode: nextMode,
-            showUpstreamModel: nextMode !== 'short',
-          }, showModelFeedback);
-      },
+    const modelDisplayCard = ModelDisplayCard({
+      statusEl: modelStatusText,
+      onSavePatch: (patch) => savePreferencePatch(patch, showModelFeedback),
     });
-
-    const modelPanel = Panel({
-      title: [createSvgIcon('sliders', { size: 13 }), modelCardTitleEl],
-      actions: modelStatusText,
-      content: [
-        stepModelSelect.el,
-      ],
-    }).el;
+    const modelPanel = modelDisplayCard.el;
+    const stepModelSelect = modelDisplayCard.refs.stepModelSelect;
 
     // --- Card 1.5: 宿主启动自愈与 IDE Remote-SSH ---
     const hostPanelTitleEl = h('span', { text: t('settings.oth.hostTitle') });
@@ -1316,10 +1288,7 @@ export const SettingsOtherTab = defineComponent({
       if (cliStatusLine !== undefined) latestCliStatusLine = cliStatusLine;
       if (cliUsageHook !== undefined) latestCliUsageHook = cliUsageHook;
       syncRebuildButtonState();
-      draftModelDisplayMode = normalizeClientModelDisplayMode(
-        settings.modelDisplayMode,
-        settings.showUpstreamModel
-      );
+      modelDisplayCard.refs.renderSettings(settings);
       draftAutoConfigureLaunch = normalizeClientAutoConfigureLaunch(settings.autoConfigureLaunch);
       draftEnableRemoteSshTelemetry = normalizeClientEnableRemoteSshTelemetry(
         settings.enableRemoteSshTelemetry
@@ -1347,11 +1316,6 @@ export const SettingsOtherTab = defineComponent({
           draftRiskyFeaturesEnabled &&
           settings.contextWindowSwarmEnabled === true;
       }
-      stepModelSelect.setProps({
-        ariaLabel: t('settings.oth.modelTitle'),
-        modelValue: draftModelDisplayMode,
-        options: getStepModelDisplayOptions(),
-      });
       autoLaunchToggle.setProps({
         modelValue: draftAutoConfigureLaunch ? 'on' : 'off',
       });
@@ -1378,7 +1342,7 @@ export const SettingsOtherTab = defineComponent({
     }
 
     function refreshLabels() {
-      patchText(modelCardTitleEl, t('settings.oth.modelTitle'));
+      modelDisplayCard.refs.refreshLabels();
       patchText(hostPanelTitleEl, t('settings.oth.hostTitle'));
       patchText(autoLaunchLabelEl, t('settings.oth.autoLaunchLabel'));
       patchText(autoLaunchDescEl, t('settings.oth.autoLaunchDesc'));
@@ -1439,18 +1403,12 @@ export const SettingsOtherTab = defineComponent({
           resetConfirmArmed ? t('settings.oth.resetConfirmBtn') : t('settings.oth.resetAllBtn')
         );
       }
-
-      stepModelSelect.setProps({
-        ariaLabel: t('settings.oth.modelTitle'),
-        modelValue: draftModelDisplayMode,
-        options: getStepModelDisplayOptions(),
-      });
     }
 
     onCleanup(() => {
       disposed = true;
       if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
-      stepModelSelect.destroy();
+      modelDisplayCard.destroy();
       autoLaunchToggle.destroy();
       remoteSshToggle.destroy();
       detectExternalQuotaToggle.destroy();
@@ -1471,6 +1429,7 @@ export const SettingsOtherTab = defineComponent({
       el: rootEl,
       refs: {
         stepModelSelect,
+        modelDisplayCard,
         autoLaunchToggle,
         remoteSshToggle,
         detectExternalQuotaToggle,

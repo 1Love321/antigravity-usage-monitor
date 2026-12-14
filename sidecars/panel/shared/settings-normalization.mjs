@@ -322,12 +322,20 @@ export function normalizeFontScale(scale) {
   return FONT_SCALE_KEYS.includes(clean) ? /** @type {any} */ (clean) : 'md';
 }
 
+export const MODEL_DISPLAY_MODES = Object.freeze([
+  'label',
+  'upstream',
+  'upstream_compact',
+]);
+export const MODEL_PLACEHOLDER_CODE_MODES = Object.freeze(['off', 'append', 'only']);
+export const DEFAULT_MODEL_PLACEHOLDER_CODE_MODE = 'off';
+
 /**
- * 归一化模型名称展示模式（`'short'` | `'upstream_compact'` | `'upstream'`），兼容历史 `showUpstreamModel`。
+ * 归一化模型名称展示模式（`'label'` | `'upstream'`，兼容历史 `'short'` -> `'label'`、`'upstream_compact'` 与 `showUpstreamModel`）。
  *
  * @param {unknown} mode
  * @param {unknown} [legacyShowUpstream]
- * @returns {'short'|'upstream_compact'|'upstream'}
+ * @returns {'label'|'upstream'|'upstream_compact'}
  */
 export function normalizeModelDisplayMode(mode, legacyShowUpstream) {
   const m = String(mode ?? '').trim().toLowerCase();
@@ -335,9 +343,109 @@ export function normalizeModelDisplayMode(mode, legacyShowUpstream) {
   if (m === 'upstream_compact' || m === 'compact_upstream' || m === 'trimmed') {
     return 'upstream_compact';
   }
-  if (m === 'short') return 'short';
+  if (m === 'label' || m === 'official' || m === 'name' || m === 'display' || m === 'short') {
+    return 'label';
+  }
   if (legacyShowUpstream === true) return 'upstream';
-  return 'short';
+  return 'label';
+}
+
+/**
+ * 归一化是否隐藏模型厂商前缀（默认 `false`；历史 `'upstream_compact'` 且未显式指定时自动视为 `true`）。
+ *
+ * @param {unknown} raw
+ * @param {unknown} [rawMode]
+ * @returns {boolean}
+ */
+export function normalizeModelHideVendorPrefix(raw, rawMode = undefined) {
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'string') {
+    const lower = raw.trim().toLowerCase();
+    if (lower === 'true' || lower === '1' || lower === 'on') return true;
+    if (lower === 'false' || lower === '0' || lower === 'off') return false;
+  }
+  if (rawMode !== undefined && normalizeModelDisplayMode(rawMode) === 'upstream_compact') {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 归一化宿主原始模型编号（如 `M429`）展示模式（`'off'` | `'append'` | `'only'`，默认 `'off'`）。
+ *
+ * @param {unknown} raw
+ * @returns {'off'|'append'|'only'}
+ */
+export function normalizeModelPlaceholderCodeMode(raw) {
+  if (raw === true) return 'append';
+  const m = String(raw ?? '').trim().toLowerCase();
+  if (m === 'only' || m === 'code_only' || m === 'id_only') return 'only';
+  if (m === 'append' || m === 'short' || m === 'code' || m === 'show' || m === 'true' || m === 'on') {
+    return 'append';
+  }
+  return DEFAULT_MODEL_PLACEHOLDER_CODE_MODE;
+}
+
+/**
+ * 归一化是否隐藏模型推理档位后缀（如 `(High)` / `-high` / `(Thinking)`，默认 `false`）。
+ *
+ * @param {unknown} raw
+ * @returns {boolean}
+ */
+export function normalizeModelHideEffortSuffix(raw) {
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'string') {
+    const lower = raw.trim().toLowerCase();
+    return lower === 'true' || lower === '1' || lower === 'on';
+  }
+  return false;
+}
+
+/**
+ * 统一解析生效的模型标识显示组合参数（兼容旧布尔 `showUpstreamModel` 与历史 `'upstream_compact'`）。
+ *
+ * @param {object|boolean|null|undefined} settings
+ */
+export function resolveEffectiveModelDisplaySettings(settings) {
+  if (typeof settings === 'boolean') {
+    return {
+      modelDisplayMode: settings ? 'upstream' : 'label',
+      baseMode: settings ? 'upstream' : 'label',
+      showUpstreamModel: settings,
+      modelHideVendorPrefix: false,
+      modelPlaceholderCodeMode: DEFAULT_MODEL_PLACEHOLDER_CODE_MODE,
+      modelHideEffortSuffix: false,
+    };
+  }
+  const s = settings && typeof settings === 'object' ? settings : {};
+  const modelDisplayMode = normalizeModelDisplayMode(s.modelDisplayMode, s.showUpstreamModel);
+  const isLegacyCompact = modelDisplayMode === 'upstream_compact';
+  const baseMode = isLegacyCompact ? 'upstream' : modelDisplayMode;
+  const modelHideVendorPrefix = normalizeModelHideVendorPrefix(
+    s.modelHideVendorPrefix,
+    modelDisplayMode
+  );
+  const modelPlaceholderCodeMode = normalizeModelPlaceholderCodeMode(s.modelPlaceholderCodeMode);
+  const modelHideEffortSuffix = normalizeModelHideEffortSuffix(s.modelHideEffortSuffix);
+  return {
+    modelDisplayMode,
+    baseMode,
+    showUpstreamModel: baseMode === 'upstream',
+    modelHideVendorPrefix,
+    modelPlaceholderCodeMode,
+    modelHideEffortSuffix,
+  };
+}
+
+/**
+ * 构建模型标识显示配置的稳定缓存签名，供表格、图表、汇总视图与对账器复用。
+ *
+ * @param {object|boolean|null|undefined} settings
+ * @returns {string}
+ */
+export function buildModelDisplaySettingsSig(settings) {
+  const eff = resolveEffectiveModelDisplaySettings(settings);
+  return `${eff.baseMode}:${eff.modelHideVendorPrefix ? 1 : 0}:${eff.modelPlaceholderCodeMode}:${eff.modelHideEffortSuffix ? 1 : 0}`;
 }
 
 /**

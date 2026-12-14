@@ -2,7 +2,7 @@
 'use strict';
 
 // --- shared/settings-normalization.mjs ---
-const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeModelDisplayMode, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
+const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
 const SUPPORTED_LOCALE_ENTRIES = Object.freeze([
 Object.freeze({
 locale: 'zh-CN',
@@ -279,6 +279,13 @@ function normalizeFontScale(scale){
 const clean = String(scale ?? '').trim().toLowerCase();
 return FONT_SCALE_KEYS.includes(clean)?  (clean): 'md';
 }
+const MODEL_DISPLAY_MODES = Object.freeze([
+'label',
+'upstream',
+'upstream_compact',
+]);
+const MODEL_PLACEHOLDER_CODE_MODES = Object.freeze(['off','append','only']);
+const DEFAULT_MODEL_PLACEHOLDER_CODE_MODE = 'off';
 
 function normalizeModelDisplayMode(mode,legacyShowUpstream){
 const m = String(mode ?? '').trim().toLowerCase();
@@ -286,9 +293,79 @@ if(m === 'upstream' || m === 'raw' || m === 'full')return 'upstream';
 if(m === 'upstream_compact' || m === 'compact_upstream' || m === 'trimmed'){
 return 'upstream_compact';
 }
-if(m === 'short')return 'short';
+if(m === 'label' || m === 'official' || m === 'name' || m === 'display' || m === 'short'){
+return 'label';
+}
 if(legacyShowUpstream === true)return 'upstream';
-return 'short';
+return 'label';
+}
+
+function normalizeModelHideVendorPrefix(raw,rawMode = undefined){
+if(typeof raw === 'boolean')return raw;
+if(typeof raw === 'string'){
+const lower = raw.trim().toLowerCase();
+if(lower === 'true' || lower === '1' || lower === 'on')return true;
+if(lower === 'false' || lower === '0' || lower === 'off')return false;
+}
+if(rawMode !== undefined && normalizeModelDisplayMode(rawMode)=== 'upstream_compact'){
+return true;
+}
+return false;
+}
+
+function normalizeModelPlaceholderCodeMode(raw){
+if(raw === true)return 'append';
+const m = String(raw ?? '').trim().toLowerCase();
+if(m === 'only' || m === 'code_only' || m === 'id_only')return 'only';
+if(m === 'append' || m === 'short' || m === 'code' || m === 'show' || m === 'true' || m === 'on'){
+return 'append';
+}
+return DEFAULT_MODEL_PLACEHOLDER_CODE_MODE;
+}
+
+function normalizeModelHideEffortSuffix(raw){
+if(typeof raw === 'boolean')return raw;
+if(typeof raw === 'string'){
+const lower = raw.trim().toLowerCase();
+return lower === 'true' || lower === '1' || lower === 'on';
+}
+return false;
+}
+
+function resolveEffectiveModelDisplaySettings(settings){
+if(typeof settings === 'boolean'){
+return{
+modelDisplayMode: settings ? 'upstream' : 'label',
+baseMode: settings ? 'upstream' : 'label',
+showUpstreamModel: settings,
+modelHideVendorPrefix: false,
+modelPlaceholderCodeMode: DEFAULT_MODEL_PLACEHOLDER_CODE_MODE,
+modelHideEffortSuffix: false,
+};
+}
+const s = settings && typeof settings === 'object' ? settings :{};
+const modelDisplayMode = normalizeModelDisplayMode(s.modelDisplayMode,s.showUpstreamModel);
+const isLegacyCompact = modelDisplayMode === 'upstream_compact';
+const baseMode = isLegacyCompact ? 'upstream' : modelDisplayMode;
+const modelHideVendorPrefix = normalizeModelHideVendorPrefix(
+s.modelHideVendorPrefix,
+modelDisplayMode
+);
+const modelPlaceholderCodeMode = normalizeModelPlaceholderCodeMode(s.modelPlaceholderCodeMode);
+const modelHideEffortSuffix = normalizeModelHideEffortSuffix(s.modelHideEffortSuffix);
+return{
+modelDisplayMode,
+baseMode,
+showUpstreamModel: baseMode === 'upstream',
+modelHideVendorPrefix,
+modelPlaceholderCodeMode,
+modelHideEffortSuffix,
+};
+}
+
+function buildModelDisplaySettingsSig(settings){
+const eff = resolveEffectiveModelDisplaySettings(settings);
+return `${eff.baseMode}:${eff.modelHideVendorPrefix ? 1 : 0}:${eff.modelPlaceholderCodeMode}:${eff.modelHideEffortSuffix ? 1 : 0}`;
 }
 
 function normalizePopoverWidthMode(mode){
@@ -2522,7 +2599,7 @@ family,
 familyDefaultSec,
 };
 }
-return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeModelDisplayMode, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
+return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
 })();
 
 // --- shared/currency-catalog.mjs ---
@@ -5019,9 +5096,18 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'settings.mock.turnPromptPrev': '梳理路由守卫与过期会话清理逻辑',
 
 'settings.oth.modelTitle': '模型标识显示',
-'settings.oth.modelShort': '精简代号 (如 argon-4-high)',
+'settings.oth.modelModeLabel': '显示格式',
 'settings.oth.modelUpstream': '原始模型 ID (如 gemini-3.8-flash-n)',
-'settings.oth.modelUpstreamCompact': '去前缀原始 ID (如 3.8-flash-n / sonnet-4-6 / 5.4-mini)',
+'settings.oth.modelLabel': '官方名称 (如 Gemini 4 Carbon (High))',
+'settings.oth.modelCodeLabel': '原始模型编号',
+'settings.oth.modelCodeDesc': '显示宿主占位短号（如 M429），悬停查看完整编号',
+'settings.oth.modelCodeOff': '关闭',
+'settings.oth.modelCodeAppend': '附带',
+'settings.oth.modelCodeOnly': '仅短号',
+'settings.oth.modelHidePrefixLabel': '隐藏厂商前缀',
+'settings.oth.modelHidePrefixDesc': '省略开头的 gemini- / claude- / gpt- 等前缀',
+'settings.oth.modelHideEffortLabel': '隐藏推理档位',
+'settings.oth.modelHideEffortDesc': '省略末尾的 (High) / -low / (Thinking) 等后缀',
 'settings.oth.hostTitle': '运行设置',
 'settings.oth.autoLaunchLabel': '自动维护宿主启动参数',
 'settings.oth.autoLaunchDesc': '自动为 Antigravity Desktop 与 IDE 维护调试端口参数',
@@ -6773,9 +6859,18 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "settings.mock.turnPromptLatest": "修復並行重新整理權杖時的競態條件並補齊單元測試",
 "settings.mock.turnPromptPrev": "盤點路由守衛與過期工作階段清理邏輯",
 "settings.oth.modelTitle": "模型識別顯示",
-"settings.oth.modelShort": "精簡代號 (如 argon-4-high)",
+"settings.oth.modelModeLabel": "顯示格式",
 "settings.oth.modelUpstream": "原始模型 ID (如 gemini-3.8-flash-n)",
-"settings.oth.modelUpstreamCompact": "去前綴原始 ID (隱藏 gemini- / claude- / gpt-)",
+"settings.oth.modelLabel": "官方名稱 (如 Gemini 4 Carbon (High))",
+"settings.oth.modelCodeLabel": "原始模型編號",
+"settings.oth.modelCodeDesc": "顯示宿主佔位短號（如 M429），懸停查看完整編號",
+"settings.oth.modelCodeOff": "關閉",
+"settings.oth.modelCodeAppend": "附帶",
+"settings.oth.modelCodeOnly": "僅短號",
+"settings.oth.modelHidePrefixLabel": "隱藏廠商前綴",
+"settings.oth.modelHidePrefixDesc": "省略開頭的 gemini- / claude- / gpt- 等前綴",
+"settings.oth.modelHideEffortLabel": "隱藏推理檔位",
+"settings.oth.modelHideEffortDesc": "省略末尾的 (High) / -low / (Thinking) 等後綴",
 "settings.oth.hostTitle": "執行設定",
 "settings.oth.autoLaunchLabel": "自動維護宿主啟動參數",
 "settings.oth.autoLaunchDesc": "自動為 Antigravity Desktop 與 IDE 維護偵錯連接埠參數",
@@ -8543,9 +8638,18 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'settings.mock.turnPromptPrev': 'Audit route guards and expired session cleanup logic',
 
 'settings.oth.modelTitle': 'Model Identity Display',
-'settings.oth.modelShort': 'Short Alias (e.g. argon-4-high)',
+'settings.oth.modelModeLabel': 'Display Format',
 'settings.oth.modelUpstream': 'Raw Upstream ID (e.g. gemini-3.8-flash-n)',
-'settings.oth.modelUpstreamCompact': 'Trimmed Raw ID (hide gemini- / claude- / gpt-)',
+'settings.oth.modelLabel': 'Official Name (e.g. Gemini 4 Carbon (High))',
+'settings.oth.modelCodeLabel': 'Raw Model Code',
+'settings.oth.modelCodeDesc': 'Show host placeholder code (e.g. M429); hover reveals full ID',
+'settings.oth.modelCodeOff': 'Off',
+'settings.oth.modelCodeAppend': 'Append',
+'settings.oth.modelCodeOnly': 'Only',
+'settings.oth.modelHidePrefixLabel': 'Hide Vendor Prefix',
+'settings.oth.modelHidePrefixDesc': 'Strip leading gemini- / claude- / gpt- prefixes',
+'settings.oth.modelHideEffortLabel': 'Hide Effort Tier',
+'settings.oth.modelHideEffortDesc': 'Strip trailing (High) / -low / (Thinking) suffixes',
 'settings.oth.hostTitle': 'Runtime Settings',
 'settings.oth.autoLaunchLabel': 'Auto-Maintain Host Launch Flags',
 'settings.oth.autoLaunchDesc': 'Automatically maintain debug-port flags for Antigravity Desktop and IDE',
@@ -10296,9 +10400,18 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "settings.mock.turnPromptLatest": "並列リクエスト時のトークン更新競合を修正し単体テストを追加",
 "settings.mock.turnPromptPrev": "ルートガードと期限切れセッション削除ロジックを確認",
 "settings.oth.modelTitle": "モデル名表示形式",
-"settings.oth.modelShort": "短縮エイリアス (例: argon-4-high)",
+"settings.oth.modelModeLabel": "表示形式",
 "settings.oth.modelUpstream": "元のモデル ID (例: gemini-3.8-flash-n)",
-"settings.oth.modelUpstreamCompact": "接頭辞省略 ID (gemini- / claude- / gpt- を省略)",
+"settings.oth.modelLabel": "公式モデル名 (例: Gemini 4 Carbon (High))",
+"settings.oth.modelCodeLabel": "元のモデル番号",
+"settings.oth.modelCodeDesc": "ホスト短縮コード (例: M429) を表示、ホバーで完全な ID",
+"settings.oth.modelCodeOff": "オフ",
+"settings.oth.modelCodeAppend": "併記",
+"settings.oth.modelCodeOnly": "番号のみ",
+"settings.oth.modelHidePrefixLabel": "ベンダー接頭辞を隠す",
+"settings.oth.modelHidePrefixDesc": "先頭の gemini- / claude- / gpt- を省略",
+"settings.oth.modelHideEffortLabel": "推論レベルを隠す",
+"settings.oth.modelHideEffortDesc": "末尾の (High) / -low / (Thinking) を省略",
 "settings.oth.hostTitle": "実行設定",
 "settings.oth.autoLaunchLabel": "ホスト起動引数を自動管理",
 "settings.oth.autoLaunchDesc": "Antigravity Desktop と IDE のデバッグポート引数を自動管理します",
@@ -12045,9 +12158,18 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "settings.mock.turnPromptLatest": "동시 요청 시 토큰 갱신 경쟁 상태(race condition) 수정 및 테스트 추가",
 "settings.mock.turnPromptPrev": "라우트 가드 및 만료 세션 정리 로직 점검",
 "settings.oth.modelTitle": "모델 식별자 표시",
-"settings.oth.modelShort": "짧은 별칭 (예: argon-4-high)",
+"settings.oth.modelModeLabel": "표시 형식",
 "settings.oth.modelUpstream": "원본 업스트림 ID (예: gemini-3.8-flash-n)",
-"settings.oth.modelUpstreamCompact": "접두사 생략 원본 ID (gemini- / claude- / gpt- 숨김)",
+"settings.oth.modelLabel": "공식 이름 (예: Gemini 4 Carbon (High))",
+"settings.oth.modelCodeLabel": "원본 모델 번호",
+"settings.oth.modelCodeDesc": "호스트 플레이스홀더 코드(예: M429) 표시, 호버 시 전체 ID",
+"settings.oth.modelCodeOff": "끄기",
+"settings.oth.modelCodeAppend": "함께",
+"settings.oth.modelCodeOnly": "번호만",
+"settings.oth.modelHidePrefixLabel": "제공사 접두사 숨기기",
+"settings.oth.modelHidePrefixDesc": "앞쪽의 gemini- / claude- / gpt- 접두사 생략",
+"settings.oth.modelHideEffortLabel": "추론 단계 숨기기",
+"settings.oth.modelHideEffortDesc": "끝의 (High) / -low / (Thinking) 접미사 생략",
 "settings.oth.hostTitle": "실행 설정",
 "settings.oth.autoLaunchLabel": "호스트 실행 플래그 자동 유지",
 "settings.oth.autoLaunchDesc": "Antigravity Desktop 및 IDE의 디버그 포트 플래그를 자동 유지",
@@ -13794,9 +13916,18 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "settings.mock.turnPromptLatest": "Race-Condition beim Token-Refresh unter parallelen Requests beheben und Tests ergänzen",
 "settings.mock.turnPromptPrev": "Route-Guards und Bereinigung abgelaufener Sitzungen prüfen",
 "settings.oth.modelTitle": "Modell-ID-Anzeige",
-"settings.oth.modelShort": "Kurzer Alias (z. B. argon-4-high)",
+"settings.oth.modelModeLabel": "Anzeigeformat",
 "settings.oth.modelUpstream": "Originale Upstream-ID (z. B. gemini-3.8-flash-n)",
-"settings.oth.modelUpstreamCompact": "Gekürzte Roh-ID (ohne gemini- / claude- / gpt-)",
+"settings.oth.modelLabel": "Offizieller Name (z. B. Gemini 4 Carbon (High))",
+"settings.oth.modelCodeLabel": "Roher Modellcode",
+"settings.oth.modelCodeDesc": "Host-Code (z. B. M429) anzeigen; Hover zeigt volle ID",
+"settings.oth.modelCodeOff": "Aus",
+"settings.oth.modelCodeAppend": "Anhängen",
+"settings.oth.modelCodeOnly": "Nur Code",
+"settings.oth.modelHidePrefixLabel": "Anbieterpräfix ausblenden",
+"settings.oth.modelHidePrefixDesc": "Führende gemini- / claude- / gpt- Präfixe entfernen",
+"settings.oth.modelHideEffortLabel": "Denkstufe ausblenden",
+"settings.oth.modelHideEffortDesc": "Nachgestellte (High) / -low / (Thinking) Zusätze entfernen",
 "settings.oth.hostTitle": "Laufzeiteinstellungen",
 "settings.oth.autoLaunchLabel": "Host-Startflags automatisch pflegen",
 "settings.oth.autoLaunchDesc": "Debug-Port-Flags für Antigravity Desktop und IDE automatisch pflegen",
@@ -15543,9 +15674,18 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "settings.mock.turnPromptLatest": "Corriger la concurrence de rafraîchissement de token et ajouter des tests",
 "settings.mock.turnPromptPrev": "Auditer les gardes de route et le nettoyage des sessions expirées",
 "settings.oth.modelTitle": "Affichage identité modèle",
-"settings.oth.modelShort": "Alias court (ex. argon-4-high)",
+"settings.oth.modelModeLabel": "Format d'affichage",
 "settings.oth.modelUpstream": "ID amont brut (ex. gemini-3.8-flash-n)",
-"settings.oth.modelUpstreamCompact": "ID brut court (masquer gemini- / claude- / gpt-)",
+"settings.oth.modelLabel": "Nom officiel (ex. Gemini 4 Carbon (High))",
+"settings.oth.modelCodeLabel": "Code modèle brut",
+"settings.oth.modelCodeDesc": "Afficher le code hôte (ex. M429) ; survol pour l'ID complet",
+"settings.oth.modelCodeOff": "Désactivé",
+"settings.oth.modelCodeAppend": "Ajouter",
+"settings.oth.modelCodeOnly": "Code seul",
+"settings.oth.modelHidePrefixLabel": "Masquer le préfixe fournisseur",
+"settings.oth.modelHidePrefixDesc": "Retirer les préfixes gemini- / claude- / gpt-",
+"settings.oth.modelHideEffortLabel": "Masquer le niveau d'effort",
+"settings.oth.modelHideEffortDesc": "Retirer les suffixes (High) / -low / (Thinking)",
 "settings.oth.hostTitle": "Paramètres d'exécution",
 "settings.oth.autoLaunchLabel": "Maintien auto des options de lancement",
 "settings.oth.autoLaunchDesc": "Maintient automatiquement les options de port de débogage pour Antigravity Desktop et l'IDE",
@@ -17313,9 +17453,18 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'settings.mock.turnPromptPrev': 'Kiểm tra route guard và logic dọn phiên hết hạn',
 
 'settings.oth.modelTitle': 'Hiển thị tên Model',
-'settings.oth.modelShort': 'Tên rút gọn (vd: argon-4-high)',
+'settings.oth.modelModeLabel': 'Định dạng',
 'settings.oth.modelUpstream': 'ID gốc đầy đủ (vd: gemini-3.8-flash-n)',
-'settings.oth.modelUpstreamCompact': 'ID gốc rút gọn (ẩn gemini- / claude- / gpt-)',
+'settings.oth.modelLabel': 'Tên chính thức (vd: Gemini 4 Carbon (High))',
+'settings.oth.modelCodeLabel': 'Mã model gốc',
+'settings.oth.modelCodeDesc': 'Hiện mã ngắn của host (vd: M429), di chuột xem ID đầy đủ',
+'settings.oth.modelCodeOff': 'Tắt',
+'settings.oth.modelCodeAppend': 'Kèm mã',
+'settings.oth.modelCodeOnly': 'Chỉ mã',
+'settings.oth.modelHidePrefixLabel': 'Ẩn tiền tố hãng',
+'settings.oth.modelHidePrefixDesc': 'Bỏ tiền tố gemini- / claude- / gpt- ở đầu',
+'settings.oth.modelHideEffortLabel': 'Ẩn mức suy luận',
+'settings.oth.modelHideEffortDesc': 'Bỏ hậu tố (High) / -low / (Thinking) ở cuối',
 'settings.oth.hostTitle': 'Cài đặt vận hành',
 'settings.oth.autoLaunchLabel': 'Tự động duy trì cờ khởi chạy Host',
 'settings.oth.autoLaunchDesc': 'Tự động duy trì cờ debug-port cho Antigravity Desktop và IDE',
@@ -19087,9 +19236,18 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'settings.mock.turnPromptPrev': 'Проверить защиту маршрутов и очистку истёкших сессий',
 
 'settings.oth.modelTitle': 'Отображение имён моделей',
-'settings.oth.modelShort': 'Короткий псевдоним (напр. argon-4-high)',
+'settings.oth.modelModeLabel': 'Формат',
 'settings.oth.modelUpstream': 'Исходный Upstream ID (напр. gemini-3.8-flash-n)',
-'settings.oth.modelUpstreamCompact': 'Сокращённый Raw ID (скрыть gemini- / claude- / gpt-)',
+'settings.oth.modelLabel': 'Официальное название (напр. Gemini 4 Carbon (High))',
+'settings.oth.modelCodeLabel': 'Исходный код модели',
+'settings.oth.modelCodeDesc': 'Короткий код хоста (напр. M429); при наведении полный ID',
+'settings.oth.modelCodeOff': 'Выкл.',
+'settings.oth.modelCodeAppend': 'Добавить',
+'settings.oth.modelCodeOnly': 'Только код',
+'settings.oth.modelHidePrefixLabel': 'Скрыть префикс провайдера',
+'settings.oth.modelHidePrefixDesc': 'Убирать префиксы gemini- / claude- / gpt- в начале',
+'settings.oth.modelHideEffortLabel': 'Скрыть уровень рассуждения',
+'settings.oth.modelHideEffortDesc': 'Убирать суффиксы (High) / -low / (Thinking) в конце',
 'settings.oth.hostTitle': 'Параметры среды выполнения',
 'settings.oth.autoLaunchLabel': 'Автоподдержка флагов запуска хоста',
 'settings.oth.autoLaunchDesc': 'Автоматически поддерживать флаги порта отладки для Antigravity Desktop и IDE',
@@ -20861,9 +21019,18 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'settings.mock.turnPromptPrev': 'Verifica guardie di rotta e pulizia delle sessioni scadute',
 
 'settings.oth.modelTitle': 'Visualizzazione nome modello',
-'settings.oth.modelShort': 'Alias breve (es. argon-4-high)',
+'settings.oth.modelModeLabel': 'Formato',
 'settings.oth.modelUpstream': 'ID upstream grezzo (es. gemini-3.8-flash-n)',
-'settings.oth.modelUpstreamCompact': 'ID compatto (nascondi gemini- / claude- / gpt-)',
+'settings.oth.modelLabel': 'Nome ufficiale (es. Gemini 4 Carbon (High))',
+'settings.oth.modelCodeLabel': 'Codice modello grezzo',
+'settings.oth.modelCodeDesc': 'Mostra il codice host (es. M429); passaggio per ID completo',
+'settings.oth.modelCodeOff': 'Off',
+'settings.oth.modelCodeAppend': 'Aggiungi',
+'settings.oth.modelCodeOnly': 'Solo codice',
+'settings.oth.modelHidePrefixLabel': 'Nascondi prefisso fornitore',
+'settings.oth.modelHidePrefixDesc': 'Rimuove i prefissi gemini- / claude- / gpt-',
+'settings.oth.modelHideEffortLabel': 'Nascondi livello ragionamento',
+'settings.oth.modelHideEffortDesc': 'Rimuove i suffissi (High) / -low / (Thinking)',
 'settings.oth.hostTitle': 'Impostazioni di esecuzione',
 'settings.oth.autoLaunchLabel': 'Mantieni flag di avvio host',
 'settings.oth.autoLaunchDesc': 'Mantiene automaticamente i flag porta di debug per Antigravity Desktop e IDE',
@@ -24130,11 +24297,114 @@ return { formatShortMonthName, formatShortWeekdayName, resolveFormatterLocale, f
 })();
 
 // --- src/domain/modelPresentation.js ---
-const { stripVendorModelPrefix, resolveModelDisplayInfo, mergeModelsByDisplayName, getCanonicalModelColorSeed, resolveDeterministicModelColor, buildDeterministicModelColorMap } = (() => {
+const { stripVendorModelPrefix, stripModelVendorPrefix, stripModelEffortSuffix, extractModelPlaceholderCodeInfo, resolveModelDisplayInfo, mergeModelsByDisplayName, getCanonicalModelColorSeed, resolveDeterministicModelColor, buildDeterministicModelColorMap } = (() => {
 function stripVendorModelPrefix(rawText){
 return String(rawText || '')
 .trim()
 .replace(/^(?:gemini|claude|gpt)-(?=.+)/i,'');
+}
+
+function stripModelVendorPrefix(rawText){
+const s = String(rawText || '').trim();
+if(!s)return '';
+const slugStripped = s.replace(/^(?:gemini|claude|gpt|openai|anthropic)-(?=.+)/i,'');
+if(slugStripped !== s && slugStripped.trim())return slugStripped.trim();
+const labelMatch = s.match(/^(?:google\s+gemini|gemini\s+pro(?=\s+orchestrator\b)|gemini|claude|openai|anthropic|google)\s+(.+)$/i);
+if(labelMatch){
+const rest = labelMatch[1].trim();
+if(rest && /[a-z]/i.test(rest))return rest;
+}
+const gptLabelMatch = s.match(/^gpt[-\s]+(.+)$/i);
+if(gptLabelMatch){
+const rest = gptLabelMatch[1].trim();
+if(rest && /[a-z]/i.test(rest))return rest;
+}
+return s;
+}
+
+function stripModelEffortSuffix(rawText){
+let s = String(rawText || '').trim();
+if(!s)return '';
+for(let i = 0;i < 3;i += 1){
+const nextParen = s
+.replace(
+/\s*\(\s*(?:extra[\s_-]*low|extra[\s_-]*high|xlow|xhigh|high|medium|low|thinking|max)\s*\)\s*$/i,
+''
+)
+.trim();
+if(nextParen && nextParen !== s){
+s = nextParen;
+continue;
+}
+const nextSlug = s
+.replace(/-(?:extra-low|extra-high|xlow|xhigh|high|medium|low|thinking|max)$/i,'')
+.trim();
+if(nextSlug && nextSlug !== s){
+s = nextSlug;
+continue;
+}
+break;
+}
+return s;
+}
+const PLACEHOLDER_MODEL_CODE_RE = /^(?:MODEL_PLACEHOLDER_)?(M\d+)$/i;
+
+function extractModelPlaceholderCodeInfo(target){
+if(!target || typeof target !== 'object'){
+return{primaryCode: '',shortCodes:[],rawKeys:[],badgeText: ''};
+}
+const candidates =[];
+if(Array.isArray(target.modelKeys)){
+for(const k of target.modelKeys)candidates.push(k);
+}
+candidates.push(
+target.activeModelKey,
+target.latestModelKey,
+target.modelKey,
+target.rawModel,
+target.latestRawModel,
+target.baseItem?.modelKey,
+target.baseItem?.rawModel
+);
+if(Array.isArray(target.baseItem?.modelKeys)){
+for(const k of target.baseItem.modelKeys)candidates.push(k);
+}
+const seenShort = new Set();
+const shortCodes =[];
+const rawKeys =[];
+for(const cand of candidates){
+const raw = String(cand || '').trim();
+if(!raw)continue;
+const match = raw.match(PLACEHOLDER_MODEL_CODE_RE);
+if(!match)continue;
+const shortCode = match[1].toUpperCase();
+if(seenShort.has(shortCode))continue;
+seenShort.add(shortCode);
+shortCodes.push(shortCode);
+rawKeys.push(/^MODEL_PLACEHOLDER_/i.test(raw)? `MODEL_PLACEHOLDER_${shortCode}` : shortCode);
+}
+const primaryCode = shortCodes[0]|| '';
+const badgeText =
+shortCodes.length > 1 ? `${primaryCode} +${shortCodes.length - 1}` : primaryCode;
+return{primaryCode,shortCodes,rawKeys,badgeText};
+}
+function applyPlaceholderCodeToText(coreBase,codeInfo,placeholderCodeMode){
+if(placeholderCodeMode === 'off' || !codeInfo?.badgeText)return coreBase;
+if(placeholderCodeMode === 'only')return codeInfo.badgeText;
+const escapedPrimary = codeInfo.primaryCode.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+if(escapedPrimary && new RegExp(`(?:^|[^a-z0-9])${escapedPrimary}(?:$|[^a-z0-9])`,'i').test(coreBase)){
+return coreBase;
+}
+return `${coreBase} [${codeInfo.badgeText}]`;
+}
+function enrichTitleWithPlaceholderCodes(baseTitle,codeInfo,placeholderCodeMode){
+if(placeholderCodeMode === 'off' || !codeInfo?.rawKeys?.length)return baseTitle;
+const safeBase = String(baseTitle || '').trim();
+const missing = codeInfo.rawKeys.filter(
+(rk)=> !safeBase.toLowerCase().includes(rk.toLowerCase())
+);
+if(!missing.length)return safeBase;
+return safeBase ? `${safeBase} · ${missing.join(' / ')}` : missing.join(' / ');
 }
 function stripCompactionMarker(rawText){
 return String(rawText || '')
@@ -24230,14 +24500,14 @@ return '';
 }
 
 function resolveModelDisplayInfo(target,settings ={},options ={}){
-const modelDisplayMode =
-typeof settings === 'boolean'
-? settings
-? 'upstream'
-: 'short'
-: normalizeModelDisplayMode(settings?.modelDisplayMode,settings?.showUpstreamModel);
-const showUpstream = modelDisplayMode !== 'short';
-const preferLabelInShort = Boolean(options?.preferLabelInShort);
+const effDisplay = resolveEffectiveModelDisplaySettings(settings);
+const{
+baseMode,
+showUpstreamModel: showUpstream,
+modelHideVendorPrefix: hideVendorPrefix,
+modelPlaceholderCodeMode: placeholderCodeMode,
+modelHideEffortSuffix: hideEffortSuffix,
+} = effDisplay;
 const explicitLocale = typeof options?.locale === 'string' && options.locale.trim().length > 0;
 const resolvedLocale = explicitLocale
 ? resolveFormatterLocale(options.locale)
@@ -24249,12 +24519,17 @@ if(!target || typeof target !== 'object'){
 return{
 text: fallback,
 baseText: fallback,
+coreText: fallback,
+placeholderCode: '',
+placeholderCodes:[],
+rawPlaceholderKeys:[],
 compactionSuffix: '',
 isCompaction: false,
 title: fallback,
 isOrchestratorSeries: false,
 };
 }
+const codeInfo = extractModelPlaceholderCodeInfo(target);
 const shortText = String(
 target.activeBaseModelShort ??
 target.baseModelShort ??
@@ -24382,16 +24657,34 @@ fullId = isNonGeminiOrch
 }
 }
 if(compactId){
-const baseText = modelDisplayMode === 'upstream' ? fullId : compactId;
+let coreBase =
+baseMode === 'upstream'
+? hideVendorPrefix
+? compactId
+: fullId
+: stripCompactionMarker(labelText)|| compactId;
+if(hideVendorPrefix && baseMode !== 'upstream'){
+coreBase = stripModelVendorPrefix(coreBase)|| coreBase;
+}
+if(hideEffortSuffix){
+coreBase = stripModelEffortSuffix(coreBase)|| coreBase;
+}
+const baseText = applyPlaceholderCodeToText(coreBase,codeInfo,placeholderCodeMode);
+const coreText = `${coreBase}${compactionSuffix}`;
 const text = `${baseText}${compactionSuffix}`;
 const multiUpstream =
 Array.isArray(target.upstreamModels)&& target.upstreamModels.length > 1
 ? target.upstreamModels.join(' / ')
 : '';
-const title = multiUpstream || `${fullId}${compactionSuffix}`;
+const rawTitle = multiUpstream || `${fullId}${compactionSuffix}`;
+const title = enrichTitleWithPlaceholderCodes(rawTitle,codeInfo,placeholderCodeMode);
 return{
 text,
 baseText,
+coreText,
+placeholderCode: codeInfo.primaryCode,
+placeholderCodes: codeInfo.shortCodes,
+rawPlaceholderKeys: codeInfo.rawKeys,
 compactionSuffix,
 isCompaction,
 title,
@@ -24400,27 +24693,39 @@ isOrchestratorSeries: true,
 }
 }
 const rawSelected =
-(showUpstream
-? upstreamText || responseText || shortText || labelText
-: preferLabelInShort
-? labelText || shortText
-: shortText || labelText)|| fallback;
+(baseMode === 'upstream'
+? upstreamText || responseText || labelText || shortText
+: labelText || shortText || upstreamText)|| fallback;
 const cleanRawBase = stripCompactionMarker(rawSelected)|| fallback;
-const baseText =
-modelDisplayMode === 'upstream_compact'
-? stripVendorModelPrefix(cleanRawBase)|| cleanRawBase
-: cleanRawBase;
+let coreBase = cleanRawBase;
+if(hideVendorPrefix){
+coreBase = stripModelVendorPrefix(coreBase)|| coreBase;
+}
+if(hideEffortSuffix){
+coreBase = stripModelEffortSuffix(coreBase)|| coreBase;
+}
+const baseText = applyPlaceholderCodeToText(coreBase,codeInfo,placeholderCodeMode);
+const coreText = `${coreBase}${compactionSuffix}`;
 const text = `${baseText}${compactionSuffix}`;
-const fullUpstreamWithSuffix = `${cleanRawBase}${compactionSuffix}`;
-const standardTitle =
+const fullUnstrippedWithSuffix = `${cleanRawBase}${compactionSuffix}`;
+const rawStandardTitle =
 showUpstream && Array.isArray(target.upstreamModels)&& target.upstreamModels.length > 1
 ? target.upstreamModels.join(' / ')
-: showUpstream
-? fullUpstreamWithSuffix
+: showUpstream || hideVendorPrefix || hideEffortSuffix || placeholderCodeMode !== 'off'
+? fullUnstrippedWithSuffix
 : text;
+const standardTitle = enrichTitleWithPlaceholderCodes(
+rawStandardTitle,
+codeInfo,
+placeholderCodeMode
+);
 return{
 text,
 baseText,
+coreText,
+placeholderCode: codeInfo.primaryCode,
+placeholderCodes: codeInfo.shortCodes,
+rawPlaceholderKeys: codeInfo.rawKeys,
 compactionSuffix,
 isCompaction,
 title: standardTitle,
@@ -24430,15 +24735,14 @@ isOrchestratorSeries: false,
 
 function mergeModelsByDisplayName(models =[],settings ={},options ={}){
 if(!Array.isArray(models)|| models.length === 0)return[];
-const showUpstream =
-typeof settings === 'boolean'
-? settings
-: normalizeModelDisplayMode(settings?.modelDisplayMode,settings?.showUpstreamModel)!== 'short';
+const effDisplay = resolveEffectiveModelDisplaySettings(settings);
+const showUpstream = effDisplay.showUpstreamModel;
+const placeholderCodeMode = effDisplay.modelPlaceholderCodeMode;
 const byDisplay = new Map();
 for(const m of models){
 if(!m || typeof m !== 'object')continue;
 const disp = resolveModelDisplayInfo(m,settings,options);
-const key = String(disp.text || options?.fallback || '—').trim()|| '—';
+const coreKey = String(disp.coreText || disp.text || options?.fallback || '—').trim()|| '—';
 const calls = Math.max(0,Number(m.calls || 0));
 const inTok = Math.max(0,Number(m.inputTokens || 0));
 const cacheTok = Math.max(0,Number(m.cacheReadTokens || 0));
@@ -24467,7 +24771,7 @@ const ttftSampleCount = Math.max(0,Number(m.ttftSampleCount || 0));
 const ttftWeight = ttftSampleCount > 0 ? ttftSampleCount : Math.max(1,calls || 1);
 const hasTtft =
 m.avgTtftSec != null && Number.isFinite(Number(m.avgTtftSec))&& Number(m.avgTtftSec)>= 0;
-let acc = byDisplay.get(key);
+let acc = byDisplay.get(coreKey);
 if(!acc){
 const initExcludedReasons ={};
 if(m.speedSummary?.excludedReasons && typeof m.speedSummary.excludedReasons === 'object'){
@@ -24476,15 +24780,25 @@ const cnt = Math.max(0,Number(rv || 0));
 if(cnt > 0)initExcludedReasons[rk]= cnt;
 }
 }
+const initModelKeys = new Set();
+if(Array.isArray(m.modelKeys)){
+for(const k of m.modelKeys){
+if(k)initModelKeys.add(k);
+}
+}
+if(m.modelKey)initModelKeys.add(m.modelKey);
+if(m.rawModel)initModelKeys.add(m.rawModel);
 acc ={
 baseItem: m,
 mergedCount: 1,
-displayText: key,
-firstTitle: disp.title || key,
+coreKey,
+displayText: disp.text || coreKey,
+firstTitle: disp.title || disp.text || coreKey,
 titleSet: new Set(disp.title ?[disp.title]:[]),
 upstreamSet: new Set(
 Array.isArray(m.upstreamModels)? m.upstreamModels.filter(Boolean):[]
 ),
+modelKeySet: initModelKeys,
 sourceLabels: m.label ?[m.label]:[],
 calls,
 inputTokens: inTok,
@@ -24522,7 +24836,7 @@ estOutputTokensLower: Math.max(0,Number(m.estOutputTokensLower || 0)),
 estOutputTokensUpper: Math.max(0,Number(m.estOutputTokensUpper || 0)),
 };
 if(m.upstreamName)acc.upstreamSet.add(m.upstreamName);
-byDisplay.set(key,acc);
+byDisplay.set(coreKey,acc);
 continue;
 }
 acc.mergedCount += 1;
@@ -24532,6 +24846,13 @@ for(const u of m.upstreamModels){
 if(u)acc.upstreamSet.add(u);
 }
 }
+if(Array.isArray(m.modelKeys)){
+for(const k of m.modelKeys){
+if(k)acc.modelKeySet.add(k);
+}
+}
+if(m.modelKey)acc.modelKeySet.add(m.modelKey);
+if(m.rawModel)acc.modelKeySet.add(m.rawModel);
 if(m.upstreamName)acc.upstreamSet.add(m.upstreamName);
 if(m.label && !acc.sourceLabels.includes(m.label)){
 acc.sourceLabels.push(m.label);
@@ -24590,6 +24911,7 @@ return Array.from(byDisplay.values()).map((acc)=>{
 if(acc.mergedCount === 1){
 return{
 ...acc.baseItem,
+coreDisplayText: acc.coreKey,
 displayText: acc.displayText,
 displayTitle: acc.firstTitle,
 sourceLabels: acc.sourceLabels,
@@ -24611,10 +24933,22 @@ const avgTokPerSec = rawAvgTps !== null ? +rawAvgTps.toFixed(1): null;
 const avgTtftSec =
 acc.ttftWeight > 0 ? +(acc.ttftWeightedSum / acc.ttftWeight).toFixed(1): null;
 const upstreamModels = Array.from(acc.upstreamSet);
-const displayTitle =
+const mergedModelKeys = Array.from(acc.modelKeySet);
+const mergedCodeInfo = extractModelPlaceholderCodeInfo({modelKeys: mergedModelKeys});
+const mergedDisplayText = applyPlaceholderCodeToText(
+acc.coreKey,
+mergedCodeInfo,
+placeholderCodeMode
+);
+const rawMergedTitle =
 showUpstream && upstreamModels.length > 1
 ? upstreamModels.join(' / ')
-: Array.from(acc.titleSet).join(' / ')|| acc.displayText;
+: Array.from(acc.titleSet).join(' / ')|| acc.coreKey;
+const displayTitle = enrichTitleWithPlaceholderCodes(
+rawMergedTitle,
+mergedCodeInfo,
+placeholderCodeMode
+);
 return{
 ...acc.baseItem,
 calls: acc.calls,
@@ -24663,7 +24997,11 @@ avgTokPerSec: rawAvgTps,
 }
 : undefined,
 upstreamModels,
-displayText: acc.displayText,
+...(mergedModelKeys.length > 0
+?{modelKey: mergedModelKeys[0],modelKeys: mergedModelKeys}
+:{}),
+coreDisplayText: acc.coreKey,
+displayText: mergedDisplayText,
 displayTitle,
 sourceLabels: acc.sourceLabels,
 };
@@ -24707,6 +25045,7 @@ model.sourceLabels[0]
 return String(model.sourceLabels[0]).trim().toLowerCase().replace(/\s+/g,' ');
 }
 const raw =
+model.coreDisplayText ||
 model.displayText ||
 model.label ||
 model.modelId ||
@@ -24793,7 +25132,7 @@ colorMap.set(seed,formatRingSlotHsl(nat,shift));
 }
 return colorMap;
 }
-return { stripVendorModelPrefix, resolveModelDisplayInfo, mergeModelsByDisplayName, getCanonicalModelColorSeed, resolveDeterministicModelColor, buildDeterministicModelColorMap };
+return { stripVendorModelPrefix, stripModelVendorPrefix, stripModelEffortSuffix, extractModelPlaceholderCodeInfo, resolveModelDisplayInfo, mergeModelsByDisplayName, getCanonicalModelColorSeed, resolveDeterministicModelColor, buildDeterministicModelColorMap };
 })();
 
 // --- src/domain/agentPresentation.js ---
@@ -25981,13 +26320,29 @@ positiveBudgetField('weeklyCostBudget',100),
 exportTo:(src,out)=>{
 const mode = normalizeModelDisplayMode(src.modelDisplayMode,src.showUpstreamModel);
 out.modelDisplayMode = mode;
-out.showUpstreamModel = mode !== 'short';
+out.showUpstreamModel = mode === 'upstream' || mode === 'upstream_compact';
+out.modelHideVendorPrefix = normalizeModelHideVendorPrefix(src.modelHideVendorPrefix,mode);
+out.modelPlaceholderCodeMode = normalizeModelPlaceholderCodeMode(src.modelPlaceholderCodeMode);
+out.modelHideEffortSuffix = normalizeModelHideEffortSuffix(src.modelHideEffortSuffix);
 },
 importTo:(src,hasKey,patch)=>{
 if(hasKey('modelDisplayMode')|| hasKey('showUpstreamModel')){
 const mode = normalizeModelDisplayMode(src.modelDisplayMode,src.showUpstreamModel);
 patch.modelDisplayMode = mode;
-patch.showUpstreamModel = mode !== 'short';
+patch.showUpstreamModel = mode === 'upstream' || mode === 'upstream_compact';
+if(hasKey('modelHideVendorPrefix')){
+patch.modelHideVendorPrefix = normalizeModelHideVendorPrefix(src.modelHideVendorPrefix,mode);
+} else if(mode === 'upstream_compact'){
+patch.modelHideVendorPrefix = true;
+}
+} else if(hasKey('modelHideVendorPrefix')){
+patch.modelHideVendorPrefix = normalizeModelHideVendorPrefix(src.modelHideVendorPrefix);
+}
+if(hasKey('modelPlaceholderCodeMode')){
+patch.modelPlaceholderCodeMode = normalizeModelPlaceholderCodeMode(src.modelPlaceholderCodeMode);
+}
+if(hasKey('modelHideEffortSuffix')){
+patch.modelHideEffortSuffix = normalizeModelHideEffortSuffix(src.modelHideEffortSuffix);
 }
 },
 },
@@ -30128,7 +30483,8 @@ return false;
 }
 if(
 normalizeModelDisplayMode(pSet?.modelDisplayMode,pSet?.showUpstreamModel)!==
-normalizeModelDisplayMode(nSet?.modelDisplayMode,nSet?.showUpstreamModel)
+normalizeModelDisplayMode(nSet?.modelDisplayMode,nSet?.showUpstreamModel)||
+buildModelDisplaySettingsSig(pSet)!== buildModelDisplaySettingsSig(nSet)
 ){
 return false;
 }
@@ -30553,6 +30909,7 @@ if(pAct?.aggregated?.latestStepCostUsd !== nAct?.aggregated?.latestStepCostUsd)r
 if(pAct?.aggregated?.sessionCostUsd !== nAct?.aggregated?.sessionCostUsd)return false;
 if(pAct?.aggregated?.sessionUnpricedCalls !== nAct?.aggregated?.sessionUnpricedCalls)return false;
 if(pAct?.aggregated?.sessionCacheHitPct !== nAct?.aggregated?.sessionCacheHitPct)return false;
+if(pAct?.aggregated?.activeModelKey !== nAct?.aggregated?.activeModelKey)return false;
 if(pAct?.aggregated?.activeModelShort !== nAct?.aggregated?.activeModelShort)return false;
 if(pAct?.aggregated?.activeModelUpstream !== nAct?.aggregated?.activeModelUpstream)return false;
 if(pAct?.aggregated?.latestCacheHitPct !== nAct?.aggregated?.latestCacheHitPct)return false;
@@ -30573,6 +30930,7 @@ if(pAct?.latestSpeedReason !== nAct?.latestSpeedReason)return false;
 if(pAct?.ttftSummary?.avgSec !== nAct?.ttftSummary?.avgSec)return false;
 if(pAct?.speedSummary?.sampleCount !== nAct?.speedSummary?.sampleCount)return false;
 if(
+pAct?.activeModelKey !== nAct?.activeModelKey ||
 pAct?.activeModelShort !== nAct?.activeModelShort ||
 pAct?.activeModelLabel !== nAct?.activeModelLabel ||
 pAct?.activeModelUpstream !== nAct?.activeModelUpstream
@@ -30619,6 +30977,7 @@ pa?.latestSpeedReason !== na?.latestSpeedReason ||
 pa?.latestStepCostUsd !== na?.latestStepCostUsd ||
 pa?.sessionCostUsd !== na?.sessionCostUsd ||
 pa?.sessionUnpricedCalls !== na?.sessionUnpricedCalls ||
+pa?.activeModelKey !== na?.activeModelKey ||
 pa?.activeModelShort !== na?.activeModelShort ||
 pa?.activeModelUpstream !== na?.activeModelUpstream ||
 pa?.context?.totalTokens !== na?.context?.totalTokens ||
@@ -30804,10 +31163,14 @@ const a = pList ||[];
 const b = nList ||[];
 if(a.length !== b.length)return false;
 for(let k = 0;k < a.length;k++){
+const pKeys = Array.isArray(a[k]?.modelKeys)? a[k].modelKeys.join(','): '';
+const nKeys = Array.isArray(b[k]?.modelKeys)? b[k].modelKeys.join(','): '';
 if(
 a[k]?.label !== b[k]?.label ||
 a[k]?.shortName !== b[k]?.shortName ||
 a[k]?.upstreamName !== b[k]?.upstreamName ||
+(a[k]?.modelKey || '')!==(b[k]?.modelKey || '')||
+pKeys !== nKeys ||
 a[k]?.costUsd !== b[k]?.costUsd ||
 a[k]?.unpricedCalls !== b[k]?.unpricedCalls ||
 a[k]?.totalTokens !== b[k]?.totalTokens ||
@@ -32671,10 +33034,26 @@ safePatch.modelDisplayMode,
 safePatch.showUpstreamModel
 );
 safePatch.modelDisplayMode = normDisp;
-safePatch.showUpstreamModel = normDisp !== 'short';
+safePatch.showUpstreamModel = normDisp === 'upstream' || normDisp === 'upstream_compact';
 } else if(Object.prototype.hasOwnProperty.call(safePatch,'showUpstreamModel')){
 safePatch.showUpstreamModel = Boolean(safePatch.showUpstreamModel);
-safePatch.modelDisplayMode = safePatch.showUpstreamModel ? 'upstream' : 'short';
+safePatch.modelDisplayMode = safePatch.showUpstreamModel ? 'upstream' : 'label';
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'modelHideVendorPrefix')){
+safePatch.modelHideVendorPrefix = normalizeModelHideVendorPrefix(
+safePatch.modelHideVendorPrefix,
+safePatch.modelDisplayMode
+);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'modelPlaceholderCodeMode')){
+safePatch.modelPlaceholderCodeMode = normalizeModelPlaceholderCodeMode(
+safePatch.modelPlaceholderCodeMode
+);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'modelHideEffortSuffix')){
+safePatch.modelHideEffortSuffix = normalizeModelHideEffortSuffix(
+safePatch.modelHideEffortSuffix
+);
 }
 if(Object.prototype.hasOwnProperty.call(safePatch,'popoverWidthMode')){
 safePatch.popoverWidthMode = normalizePopoverWidthMode(safePatch.popoverWidthMode);
@@ -40205,7 +40584,7 @@ for(let i = 0;i < matchedSteps.length;i += 1){
 const s = matchedSteps[i];
 preStepParts += `${s.stepIndex ?? i},${s.agentIndex ?? 0},${s.modelKey || s.modelShort || ''},${s.inputTokens || 0},${s.cacheReadTokens || 0},${s.outputTokens || 0},${s.contextTokens || 0},${s.tokPerSec ?? ''},${s.ttftSec ?? ''},${s.costUsd ?? ''},${s.anomalySig || ''};`;
 }
-const preSig = `${locale}|${viewW}|${metric}|${showAgentPrefix}|${displaySettings?.modelDisplayMode || ''}|${Boolean(displaySettings?.showUpstreamModel)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
+const preSig = `${locale}|${viewW}|${metric}|${showAgentPrefix}|${buildModelDisplaySettingsSig(displaySettings)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
 if(preSig === lastPreSig && lastSummaryBadge){
 return{summaryBadge: lastSummaryBadge};
 }
@@ -53997,7 +54376,7 @@ if(needTime && !bestTimeObj && Number(st.createdAtMs || 0)> 0){
 bestTimeObj = st;
 }
 if(modelCandidates){
-const mKey = `${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+const mKey = `${st.modelKey || ''}|${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}`;
 if(!modelCandidates.has(mKey)){
 modelCandidates.set(mKey,st);
 }
@@ -55765,7 +56144,7 @@ const normFontScale = fontScale ? normalizeClientFontScale(fontScale): '';
 const renderOptions = JSON.stringify([
 cascadeId,locale,colOrderSig,effectiveScopes,hasSubagents,isMergedMultiAgents,
 effectiveTurnRail,showStepAgentBadge,showStepSpeedColor,showStepSafetyReview,normTokenFmt,
-displaySettings.modelDisplayMode,displaySettings.showUpstreamModel,
+buildModelDisplaySettingsSig(displaySettings),
 displaySettings.stepColumnConfigs || null,displaySettings.metricStageRules || null,
 normFontScale,normSortKey,normSortDir,
 ]);
@@ -59896,6 +60275,234 @@ actionsRowEl,
 },
 });
 return { BridgeStatusNotice };
+})();
+
+// --- src/components/settings/ModelDisplayCard.js ---
+const { ModelDisplayCard } = (() => {
+function splitSelectOptionLabel(rawText){
+const str = String(rawText || '').trim();
+const match = str.match(/^(.+?)\s*[(（](.+)[)）]$/);
+if(!match){
+return{label: str,shortLabel: str,subLabel: ''};
+}
+const title = match[1].trim();
+return{
+label: title,
+shortLabel: title,
+subLabel: match[2].trim(),
+};
+}
+function getStepModelDisplayOptions(){
+return[
+{value: 'label',...splitSelectOptionLabel(t('settings.oth.modelLabel'))},
+{value: 'upstream',...splitSelectOptionLabel(t('settings.oth.modelUpstream'))},
+];
+}
+function getModelCodeOptions(){
+return[
+{value: 'off',label: t('settings.oth.modelCodeOff')},
+{value: 'append',label: t('settings.oth.modelCodeAppend')},
+{value: 'only',label: t('settings.oth.modelCodeOnly')},
+];
+}
+const ModelDisplayCard = defineComponent({
+name: 'ModelDisplayCard',
+setup({props,onCleanup}){
+const onSavePatch = typeof props.onSavePatch === 'function' ? props.onSavePatch : null;
+const statusEl = props.statusEl || null;
+let draftBaseMode = 'label';
+let draftHideVendorPrefix = false;
+let draftPlaceholderCodeMode = DEFAULT_MODEL_PLACEHOLDER_CODE_MODE;
+let draftHideEffortSuffix = false;
+const titleEl = h('span',{text: t('settings.oth.modelTitle')});
+const modeLabelEl = h('span',{
+className: 'form-label',
+text: t('settings.oth.modelModeLabel'),
+});
+const stepModelSelect = CustomSelect({
+ariaLabel: t('settings.oth.modelModeLabel'),
+modelValue: 'label',
+options: getStepModelDisplayOptions(),
+onUpdateModelValue: async(val)=>{
+const norm = normalizeModelDisplayMode(val);
+draftBaseMode = norm === 'upstream_compact' ? 'upstream' : norm;
+if(norm === 'upstream_compact'){
+draftHideVendorPrefix = true;
+hidePrefixToggle.setProps({modelValue: 'on'});
+}
+stepModelSelect.setValue(draftBaseMode);
+await onSavePatch?.({
+modelDisplayMode: draftBaseMode,
+showUpstreamModel: draftBaseMode === 'upstream',
+modelHideVendorPrefix: draftHideVendorPrefix,
+});
+},
+});
+const codeLabelEl = h('span',{
+className: 'form-label',
+text: t('settings.oth.modelCodeLabel'),
+});
+const codeDescEl = h('span',{
+className: 'settings-action-desc',
+text: t('settings.oth.modelCodeDesc'),
+});
+const placeholderCodeSeg = SegmentedControl({
+ariaLabel: t('settings.oth.modelCodeLabel'),
+modelValue: DEFAULT_MODEL_PLACEHOLDER_CODE_MODE,
+options: getModelCodeOptions(),
+onUpdateModelValue: async(val)=>{
+draftPlaceholderCodeMode = normalizeModelPlaceholderCodeMode(val);
+placeholderCodeSeg.setProps({modelValue: draftPlaceholderCodeMode});
+await onSavePatch?.({modelPlaceholderCodeMode: draftPlaceholderCodeMode});
+},
+});
+const hidePrefixLabelEl = h('span',{
+className: 'form-label',
+text: t('settings.oth.modelHidePrefixLabel'),
+});
+const hidePrefixDescEl = h('span',{
+className: 'settings-action-desc',
+text: t('settings.oth.modelHidePrefixDesc'),
+});
+const hidePrefixToggle = ToggleSwitch({
+modelValue: 'off',
+ariaLabelKey: 'settings.oth.modelHidePrefixLabel',
+preset: 'enable',
+onUpdateModelValue: async(val)=>{
+draftHideVendorPrefix = val === 'on';
+hidePrefixToggle.setProps({modelValue: draftHideVendorPrefix ? 'on' : 'off'});
+await onSavePatch?.({
+modelDisplayMode: draftBaseMode,
+showUpstreamModel: draftBaseMode === 'upstream',
+modelHideVendorPrefix: draftHideVendorPrefix,
+});
+},
+});
+const hideEffortLabelEl = h('span',{
+className: 'form-label',
+text: t('settings.oth.modelHideEffortLabel'),
+});
+const hideEffortDescEl = h('span',{
+className: 'settings-action-desc',
+text: t('settings.oth.modelHideEffortDesc'),
+});
+const hideEffortToggle = ToggleSwitch({
+modelValue: 'off',
+ariaLabelKey: 'settings.oth.modelHideEffortLabel',
+preset: 'enable',
+onUpdateModelValue: async(val)=>{
+draftHideEffortSuffix = val === 'on';
+hideEffortToggle.setProps({modelValue: draftHideEffortSuffix ? 'on' : 'off'});
+await onSavePatch?.({modelHideEffortSuffix: draftHideEffortSuffix});
+},
+});
+const rootEl = Panel({
+headerClass: 'settings-panel-header',
+title:[createSvgIcon('sliders',{size: 13}),titleEl],
+actions: statusEl,
+content:[
+SettingRow({
+label: modeLabelEl,
+control: stepModelSelect.el,
+inline: true,
+wrapNarrow: true,
+}).el,
+SettingRow({
+label: codeLabelEl,
+subtitle: codeDescEl,
+control: placeholderCodeSeg.el,
+inline: true,
+wrapNarrow: true,
+className: 'model-display-option-row',
+}).el,
+SettingRow({
+label: hidePrefixLabelEl,
+subtitle: hidePrefixDescEl,
+control: hidePrefixToggle.el,
+inline: true,
+wrapNarrow: true,
+className: 'model-display-option-row',
+}).el,
+SettingRow({
+label: hideEffortLabelEl,
+subtitle: hideEffortDescEl,
+control: hideEffortToggle.el,
+inline: true,
+wrapNarrow: true,
+className: 'model-display-option-row',
+}).el,
+],
+}).el;
+function renderSettings(settings){
+if(!settings)return;
+const eff = resolveEffectiveModelDisplaySettings(settings);
+draftBaseMode = eff.baseMode;
+draftHideVendorPrefix = eff.modelHideVendorPrefix;
+draftPlaceholderCodeMode = eff.modelPlaceholderCodeMode;
+draftHideEffortSuffix = eff.modelHideEffortSuffix;
+stepModelSelect.setProps({
+ariaLabel: t('settings.oth.modelModeLabel'),
+modelValue: draftBaseMode,
+options: getStepModelDisplayOptions(),
+});
+placeholderCodeSeg.setProps({
+ariaLabel: t('settings.oth.modelCodeLabel'),
+modelValue: draftPlaceholderCodeMode,
+options: getModelCodeOptions(),
+});
+hidePrefixToggle.setProps({
+modelValue: draftHideVendorPrefix ? 'on' : 'off',
+});
+hideEffortToggle.setProps({
+modelValue: draftHideEffortSuffix ? 'on' : 'off',
+});
+}
+function refreshLabels(){
+patchText(titleEl,t('settings.oth.modelTitle'));
+patchText(modeLabelEl,t('settings.oth.modelModeLabel'));
+patchText(codeLabelEl,t('settings.oth.modelCodeLabel'));
+patchText(codeDescEl,t('settings.oth.modelCodeDesc'));
+patchText(hidePrefixLabelEl,t('settings.oth.modelHidePrefixLabel'));
+patchText(hidePrefixDescEl,t('settings.oth.modelHidePrefixDesc'));
+patchText(hideEffortLabelEl,t('settings.oth.modelHideEffortLabel'));
+patchText(hideEffortDescEl,t('settings.oth.modelHideEffortDesc'));
+stepModelSelect.setProps({
+ariaLabel: t('settings.oth.modelModeLabel'),
+modelValue: draftBaseMode,
+options: getStepModelDisplayOptions(),
+});
+placeholderCodeSeg.setProps({
+ariaLabel: t('settings.oth.modelCodeLabel'),
+modelValue: draftPlaceholderCodeMode,
+options: getModelCodeOptions(),
+});
+hidePrefixToggle.setProps({
+modelValue: draftHideVendorPrefix ? 'on' : 'off',
+});
+hideEffortToggle.setProps({
+modelValue: draftHideEffortSuffix ? 'on' : 'off',
+});
+}
+onCleanup(()=>{
+stepModelSelect.destroy();
+placeholderCodeSeg.destroy();
+hidePrefixToggle.destroy();
+hideEffortToggle.destroy();
+});
+return{
+el: rootEl,
+refs:{
+stepModelSelect,
+placeholderCodeSeg,
+hidePrefixToggle,
+hideEffortToggle,
+renderSettings,
+refreshLabels,
+},
+};
+},
+});
+return { ModelDisplayCard };
 })();
 
 // --- src/components/settings/NetworkProxyCard.js ---
@@ -75819,7 +76426,6 @@ const { SettingsOtherTab } = (() => {
 const normalizeClientAutoConfigureLaunch = normalizeAutoConfigureLaunch;
 const normalizeClientEnableRemoteSshTelemetry = normalizeEnableRemoteSshTelemetry;
 const normalizeClientExperimentalQuotaReservation = normalizeExperimentalQuotaReservation;
-const normalizeClientModelDisplayMode = normalizeModelDisplayMode;
 function formatQuotaReservationLogForClipboard(snapshot){
 const safe = snapshot && typeof snapshot === 'object' ? snapshot :{};
 const buckets = Array.isArray(safe.buckets)? safe.buckets :[];
@@ -75835,18 +76441,10 @@ return[
 '}',
 ].join('\n');
 }
-function getStepModelDisplayOptions(){
-return[
-{value: 'short',label: t('settings.oth.modelShort')},
-{value: 'upstream',label: t('settings.oth.modelUpstream')},
-{value: 'upstream_compact',label: t('settings.oth.modelUpstreamCompact')},
-];
-}
 const SettingsOtherTab = defineComponent({
 name: 'SettingsOtherTab',
 setup({onCleanup,getProps}){
 let disposed = false;
-let draftModelDisplayMode = 'short';
 let draftAutoConfigureLaunch = true;
 let draftEnableRemoteSshTelemetry = true;
 let draftDetectExternalQuotaUsage = false;
@@ -75931,29 +76529,12 @@ showFeedback(t('settings.saveFailed'),2500);
 }
 }
 
-const modelCardTitleEl = h('span',{text: t('settings.oth.modelTitle')});
-const stepModelSelect = CustomSelect({
-ariaLabel: t('settings.oth.modelTitle'),
-modelValue: 'short',
-icon: 'table',
-options: getStepModelDisplayOptions(),
-onUpdateModelValue: async(val)=>{
-const nextMode = normalizeClientModelDisplayMode(val);
-draftModelDisplayMode = nextMode;
-stepModelSelect.setValue(nextMode);
-await savePreferencePatch({
-modelDisplayMode: nextMode,
-showUpstreamModel: nextMode !== 'short',
-},showModelFeedback);
-},
+const modelDisplayCard = ModelDisplayCard({
+statusEl: modelStatusText,
+onSavePatch:(patch)=> savePreferencePatch(patch,showModelFeedback),
 });
-const modelPanel = Panel({
-title:[createSvgIcon('sliders',{size: 13}),modelCardTitleEl],
-actions: modelStatusText,
-content:[
-stepModelSelect.el,
-],
-}).el;
+const modelPanel = modelDisplayCard.el;
+const stepModelSelect = modelDisplayCard.refs.stepModelSelect;
 
 const hostPanelTitleEl = h('span',{text: t('settings.oth.hostTitle')});
 const autoLaunchLabelEl = h('span',{
@@ -77046,10 +77627,7 @@ if(networkProxy !== undefined)latestNetworkProxy = networkProxy;
 if(cliStatusLine !== undefined)latestCliStatusLine = cliStatusLine;
 if(cliUsageHook !== undefined)latestCliUsageHook = cliUsageHook;
 syncRebuildButtonState();
-draftModelDisplayMode = normalizeClientModelDisplayMode(
-settings.modelDisplayMode,
-settings.showUpstreamModel
-);
+modelDisplayCard.refs.renderSettings(settings);
 draftAutoConfigureLaunch = normalizeClientAutoConfigureLaunch(settings.autoConfigureLaunch);
 draftEnableRemoteSshTelemetry = normalizeClientEnableRemoteSshTelemetry(
 settings.enableRemoteSshTelemetry
@@ -77077,11 +77655,6 @@ draftDeveloperModeEnabled &&
 draftRiskyFeaturesEnabled &&
 settings.contextWindowSwarmEnabled === true;
 }
-stepModelSelect.setProps({
-ariaLabel: t('settings.oth.modelTitle'),
-modelValue: draftModelDisplayMode,
-options: getStepModelDisplayOptions(),
-});
 autoLaunchToggle.setProps({
 modelValue: draftAutoConfigureLaunch ? 'on' : 'off',
 });
@@ -77107,7 +77680,7 @@ networkProxy: latestNetworkProxy,
 });
 }
 function refreshLabels(){
-patchText(modelCardTitleEl,t('settings.oth.modelTitle'));
+modelDisplayCard.refs.refreshLabels();
 patchText(hostPanelTitleEl,t('settings.oth.hostTitle'));
 patchText(autoLaunchLabelEl,t('settings.oth.autoLaunchLabel'));
 patchText(autoLaunchDescEl,t('settings.oth.autoLaunchDesc'));
@@ -77167,16 +77740,11 @@ resetBtnText,
 resetConfirmArmed ? t('settings.oth.resetConfirmBtn'): t('settings.oth.resetAllBtn')
 );
 }
-stepModelSelect.setProps({
-ariaLabel: t('settings.oth.modelTitle'),
-modelValue: draftModelDisplayMode,
-options: getStepModelDisplayOptions(),
-});
 }
 onCleanup(()=>{
 disposed = true;
 if(resetConfirmTimer)clearTimeout(resetConfirmTimer);
-stepModelSelect.destroy();
+modelDisplayCard.destroy();
 autoLaunchToggle.destroy();
 remoteSshToggle.destroy();
 detectExternalQuotaToggle.destroy();
@@ -77196,6 +77764,7 @@ return{
 el: rootEl,
 refs:{
 stepModelSelect,
+modelDisplayCard,
 autoLaunchToggle,
 remoteSshToggle,
 detectExternalQuotaToggle,
@@ -77884,6 +78453,12 @@ slice.modelDisplayMode,
 slice.showUpstreamModel
 ),
 showUpstreamModel: Boolean(slice.showUpstreamModel),
+modelHideVendorPrefix: normalizeModelHideVendorPrefix(
+slice.modelHideVendorPrefix,
+slice.modelDisplayMode
+),
+modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(slice.modelPlaceholderCodeMode),
+modelHideEffortSuffix: normalizeModelHideEffortSuffix(slice.modelHideEffortSuffix),
 };
 const mergeAndSortBucketModels =(rawList)=>
 mergeModelsByDisplayName(rawList ||[],displaySettings,{
@@ -77956,7 +78531,7 @@ allSourceMergedModels.push(m);
 return{...s,mergedModels};
 });
 const monthlySeries = cons.monthlySeries ||[];
-const monthlyDisplayKey = `${displaySettings.modelDisplayMode}|${displaySettings.showUpstreamModel ? 1 : 0}`;
+const monthlyDisplayKey = buildModelDisplaySettingsSig(displaySettings);
 let monthsMergedModels;
 let allMonthMergedModels;
 if(
@@ -78890,6 +79465,9 @@ if(!cons)return;
 const displaySettings ={
 modelDisplayMode: latestSlice?.modelDisplayMode,
 showUpstreamModel: latestSlice?.showUpstreamModel,
+modelHideVendorPrefix: latestSlice?.modelHideVendorPrefix,
+modelPlaceholderCodeMode: latestSlice?.modelPlaceholderCodeMode,
+modelHideEffortSuffix: latestSlice?.modelHideEffortSuffix,
 };
 const bytes = buildConsumptionXlsx(cons,latestSlice?.modelBreakdown ||[],{
 displaySettings,
@@ -78915,6 +79493,9 @@ if(!cons)return;
 const displaySettings ={
 modelDisplayMode: latestSlice?.modelDisplayMode,
 showUpstreamModel: latestSlice?.showUpstreamModel,
+modelHideVendorPrefix: latestSlice?.modelHideVendorPrefix,
+modelPlaceholderCodeMode: latestSlice?.modelPlaceholderCodeMode,
+modelHideEffortSuffix: latestSlice?.modelHideEffortSuffix,
 };
 const md = buildConsumptionMarkdownReport(cons,latestSlice?.modelBreakdown ||[],{
 displaySettings,
@@ -79191,8 +79772,7 @@ cycleOptionsSig,
 Boolean(rangeInfo.isFallbackWeek),
 slice.customStartMs,
 slice.customEndMs,
-slice.modelDisplayMode,
-slice.showUpstreamModel,
+buildModelDisplaySettingsSig(slice),
 dateSpan,
 preset?.label || rangeInfo.label,
 acct,
@@ -79371,6 +79951,16 @@ st.telemetry?.settings?.modelDisplayMode,
 st.telemetry?.settings?.showUpstreamModel
 ),
 showUpstreamModel: Boolean(st.telemetry?.settings?.showUpstreamModel),
+modelHideVendorPrefix: normalizeModelHideVendorPrefix(
+st.telemetry?.settings?.modelHideVendorPrefix,
+st.telemetry?.settings?.modelDisplayMode
+),
+modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(
+st.telemetry?.settings?.modelPlaceholderCodeMode
+),
+modelHideEffortSuffix: normalizeModelHideEffortSuffix(
+st.telemetry?.settings?.modelHideEffortSuffix
+),
 displayCurrency: normalizeDisplayCurrency(st.telemetry?.settings?.displayCurrency),
 fxStatus: st.telemetry?.fxStatus || null,
 isRemote: Boolean(st.telemetry?.endpoint?.isRemote),
@@ -80893,6 +81483,12 @@ slice.modelDisplayMode,
 slice.showUpstreamModel
 ),
 showUpstreamModel: Boolean(slice.showUpstreamModel),
+modelHideVendorPrefix: normalizeModelHideVendorPrefix(
+slice.modelHideVendorPrefix,
+slice.modelDisplayMode
+),
+modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(slice.modelPlaceholderCodeMode),
+modelHideEffortSuffix: normalizeModelHideEffortSuffix(slice.modelHideEffortSuffix),
 metricStageRules: slice.metricStageRules,
 stepColumnConfigs: slice.stepColumnConfigs,
 };
@@ -81037,7 +81633,7 @@ anomalyKindFilter: onlyAnomalies ? anomalyKindFilter : '',
 displaySettings,
 });
 const normTokenFmt = normalizeClientStepTokenComboFormat(slice.stepTokenComboFormat);
-const sortSig = `${sortKey}:${sortDir}:${normTokenFmt}:${displaySettings.modelDisplayMode}:${displaySettings.showUpstreamModel ? 1 : 0}`;
+const sortSig = `${sortKey}:${sortDir}:${normTokenFmt}:${buildModelDisplaySettingsSig(displaySettings)}`;
 let tableSteps = filteredTableSteps;
 if(sortKey && sortDir){
 if(cachedSortSrc === filteredTableSteps && cachedSortSig === sortSig){
@@ -81152,6 +81748,16 @@ st.telemetry?.settings?.modelDisplayMode,
 st.telemetry?.settings?.showUpstreamModel
 ),
 showUpstreamModel: Boolean(st.telemetry?.settings?.showUpstreamModel),
+modelHideVendorPrefix: normalizeModelHideVendorPrefix(
+st.telemetry?.settings?.modelHideVendorPrefix,
+st.telemetry?.settings?.modelDisplayMode
+),
+modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(
+st.telemetry?.settings?.modelPlaceholderCodeMode
+),
+modelHideEffortSuffix: normalizeModelHideEffortSuffix(
+st.telemetry?.settings?.modelHideEffortSuffix
+),
 showStepTurnRail: st.telemetry?.settings?.showStepTurnRail === true,
 showStepAgentBadge: st.telemetry?.settings?.showStepAgentBadge !== false,
 showStepSpeedColor: st.telemetry?.settings?.showStepSpeedColor === true,

@@ -740,6 +740,7 @@ export const jsOrder = [
   'src/components/settings/StructurePresetBar.js',
   'src/components/settings/ThemeColorPicker.js',
   'src/components/settings/BridgeStatusNotice.js',
+  'src/components/settings/ModelDisplayCard.js',
   'src/components/settings/NetworkProxyCard.js',
   'src/components/settings/PromptCacheAlertConfig.js',
   'src/features/sessions/sessionManagerController.js',

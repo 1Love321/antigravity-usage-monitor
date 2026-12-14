@@ -3,7 +3,7 @@
  */
 
 import { getEffectiveLocale, t, tForLocale } from '../i18n/index.js';
-import { normalizeModelDisplayMode } from '../../shared/settings-normalization.mjs';
+import { resolveEffectiveModelDisplaySettings } from '../../shared/settings-normalization.mjs';
 import { resolveFormatterLocale } from '../core/formatters.js';
 
 /**
@@ -16,6 +16,131 @@ export function stripVendorModelPrefix(rawText) {
   return String(rawText || '')
     .trim()
     .replace(/^(?:gemini|claude|gpt)-(?=.+)/i, '');
+}
+
+/**
+ * 统一剥离模型代号、上游 ID 或官方展示名开头的厂商前缀（支持连字符及空格写法，并避免剥离后只剩纯数字）。
+ *
+ * @param {string} rawText
+ * @returns {string}
+ */
+export function stripModelVendorPrefix(rawText) {
+  const s = String(rawText || '').trim();
+  if (!s) return '';
+  const slugStripped = s.replace(/^(?:gemini|claude|gpt|openai|anthropic)-(?=.+)/i, '');
+  if (slugStripped !== s && slugStripped.trim()) return slugStripped.trim();
+  const labelMatch = s.match(/^(?:google\s+gemini|gemini\s+pro(?=\s+orchestrator\b)|gemini|claude|openai|anthropic|google)\s+(.+)$/i);
+  if (labelMatch) {
+    const rest = labelMatch[1].trim();
+    if (rest && /[a-z]/i.test(rest)) return rest;
+  }
+  const gptLabelMatch = s.match(/^gpt[-\s]+(.+)$/i);
+  if (gptLabelMatch) {
+    const rest = gptLabelMatch[1].trim();
+    if (rest && /[a-z]/i.test(rest)) return rest;
+  }
+  return s;
+}
+
+/**
+ * 剥离模型名称末尾的推理档位/思考模式后缀（如 `(High)`、`[High]`、`-high`、`-xhigh`、`-max`、`(Thinking)`），
+ * 不触碰 `-tiered` / `(Tiered)` 分级路由变体、灰测后缀（如 `-n`/`-b`/`-trial`）或编排器底层模型标注（如 `(carbon-4)`、`Orchestrator (Carbon)`）。
+ *
+ * @param {string} rawText
+ * @returns {string}
+ */
+export function stripModelEffortSuffix(rawText) {
+  let s = String(rawText || '').trim();
+  if (!s) return '';
+  for (let i = 0; i < 3; i += 1) {
+    const nextParen = s
+      .replace(
+        /\s*\(\s*(?:extra[\s_-]*low|extra[\s_-]*high|xlow|xhigh|high|medium|low|thinking|max)\s*\)\s*$/i,
+        ''
+      )
+      .trim();
+    if (nextParen && nextParen !== s) {
+      s = nextParen;
+      continue;
+    }
+    const nextSlug = s
+      .replace(/-(?:extra-low|extra-high|xlow|xhigh|high|medium|low|thinking|max)$/i, '')
+      .trim();
+    if (nextSlug && nextSlug !== s) {
+      s = nextSlug;
+      continue;
+    }
+    break;
+  }
+  return s;
+}
+
+const PLACEHOLDER_MODEL_CODE_RE = /^(?:MODEL_PLACEHOLDER_)?(M\d+)$/i;
+
+/**
+ * 从单步或聚合模型对象中提取宿主原始占位符编号（如 `MODEL_PLACEHOLDER_M429` -> `M429`）。
+ *
+ * @param {object|null|undefined} target
+ * @returns {{ primaryCode: string, shortCodes: string[], rawKeys: string[], badgeText: string }}
+ */
+export function extractModelPlaceholderCodeInfo(target) {
+  if (!target || typeof target !== 'object') {
+    return { primaryCode: '', shortCodes: [], rawKeys: [], badgeText: '' };
+  }
+  const candidates = [];
+  if (Array.isArray(target.modelKeys)) {
+    for (const k of target.modelKeys) candidates.push(k);
+  }
+  candidates.push(
+    target.activeModelKey,
+    target.latestModelKey,
+    target.modelKey,
+    target.rawModel,
+    target.latestRawModel,
+    target.baseItem?.modelKey,
+    target.baseItem?.rawModel
+  );
+  if (Array.isArray(target.baseItem?.modelKeys)) {
+    for (const k of target.baseItem.modelKeys) candidates.push(k);
+  }
+  const seenShort = new Set();
+  const shortCodes = [];
+  const rawKeys = [];
+  for (const cand of candidates) {
+    const raw = String(cand || '').trim();
+    if (!raw) continue;
+    const match = raw.match(PLACEHOLDER_MODEL_CODE_RE);
+    if (!match) continue;
+    const shortCode = match[1].toUpperCase();
+    if (seenShort.has(shortCode)) continue;
+    seenShort.add(shortCode);
+    shortCodes.push(shortCode);
+    rawKeys.push(/^MODEL_PLACEHOLDER_/i.test(raw) ? `MODEL_PLACEHOLDER_${shortCode}` : shortCode);
+  }
+  const primaryCode = shortCodes[0] || '';
+  const badgeText =
+    shortCodes.length > 1 ? `${primaryCode} +${shortCodes.length - 1}` : primaryCode;
+  return { primaryCode, shortCodes, rawKeys, badgeText };
+}
+
+function applyPlaceholderCodeToText(coreBase, codeInfo, placeholderCodeMode) {
+  if (placeholderCodeMode === 'off' || !codeInfo?.badgeText) return coreBase;
+  if (placeholderCodeMode === 'only') return codeInfo.badgeText;
+  const escapedPrimary = codeInfo.primaryCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (escapedPrimary && new RegExp(`(?:^|[^a-z0-9])${escapedPrimary}(?:$|[^a-z0-9])`, 'i').test(coreBase)) {
+    return coreBase;
+  }
+  return `${coreBase} [${codeInfo.badgeText}]`;
+}
+
+function enrichTitleWithPlaceholderCodes(baseTitle, codeInfo, placeholderCodeMode) {
+  if (placeholderCodeMode === 'off' || !codeInfo?.rawKeys?.length) return baseTitle;
+  const safeBase = String(baseTitle || '').trim();
+  const missing = codeInfo.rawKeys.filter(
+    (rk) => !safeBase.toLowerCase().includes(rk.toLowerCase())
+  );
+  if (!missing.length) return safeBase;
+  return safeBase ? `${safeBase} · ${missing.join(' / ')}` : missing.join(' / ');
 }
 
 function stripCompactionMarker(rawText) {
@@ -131,14 +256,14 @@ function extractDynamicOrchVariant(fields = []) {
  * @returns {{ text: string, baseText: string, compactionSuffix: string, isCompaction: boolean, title: string, isOrchestratorSeries: boolean }}
  */
 export function resolveModelDisplayInfo(target, settings = {}, options = {}) {
-  const modelDisplayMode =
-    typeof settings === 'boolean'
-      ? settings
-        ? 'upstream'
-        : 'short'
-      : normalizeModelDisplayMode(settings?.modelDisplayMode, settings?.showUpstreamModel);
-  const showUpstream = modelDisplayMode !== 'short';
-  const preferLabelInShort = Boolean(options?.preferLabelInShort);
+  const effDisplay = resolveEffectiveModelDisplaySettings(settings);
+  const {
+    baseMode,
+    showUpstreamModel: showUpstream,
+    modelHideVendorPrefix: hideVendorPrefix,
+    modelPlaceholderCodeMode: placeholderCodeMode,
+    modelHideEffortSuffix: hideEffortSuffix,
+  } = effDisplay;
   const explicitLocale = typeof options?.locale === 'string' && options.locale.trim().length > 0;
   const resolvedLocale = explicitLocale
     ? resolveFormatterLocale(options.locale)
@@ -151,12 +276,18 @@ export function resolveModelDisplayInfo(target, settings = {}, options = {}) {
     return {
       text: fallback,
       baseText: fallback,
+      coreText: fallback,
+      placeholderCode: '',
+      placeholderCodes: [],
+      rawPlaceholderKeys: [],
       compactionSuffix: '',
       isCompaction: false,
       title: fallback,
       isOrchestratorSeries: false,
     };
   }
+
+  const codeInfo = extractModelPlaceholderCodeInfo(target);
 
   const shortText = String(
     target.activeBaseModelShort ??
@@ -289,16 +420,34 @@ export function resolveModelDisplayInfo(target, settings = {}, options = {}) {
       }
     }
     if (compactId) {
-      const baseText = modelDisplayMode === 'upstream' ? fullId : compactId;
+      let coreBase =
+        baseMode === 'upstream'
+          ? hideVendorPrefix
+            ? compactId
+            : fullId
+          : stripCompactionMarker(labelText) || compactId;
+      if (hideVendorPrefix && baseMode !== 'upstream') {
+        coreBase = stripModelVendorPrefix(coreBase) || coreBase;
+      }
+      if (hideEffortSuffix) {
+        coreBase = stripModelEffortSuffix(coreBase) || coreBase;
+      }
+      const baseText = applyPlaceholderCodeToText(coreBase, codeInfo, placeholderCodeMode);
+      const coreText = `${coreBase}${compactionSuffix}`;
       const text = `${baseText}${compactionSuffix}`;
       const multiUpstream =
         Array.isArray(target.upstreamModels) && target.upstreamModels.length > 1
           ? target.upstreamModels.join(' / ')
           : '';
-      const title = multiUpstream || `${fullId}${compactionSuffix}`;
+      const rawTitle = multiUpstream || `${fullId}${compactionSuffix}`;
+      const title = enrichTitleWithPlaceholderCodes(rawTitle, codeInfo, placeholderCodeMode);
       return {
         text,
         baseText,
+        coreText,
+        placeholderCode: codeInfo.primaryCode,
+        placeholderCodes: codeInfo.shortCodes,
+        rawPlaceholderKeys: codeInfo.rawKeys,
         compactionSuffix,
         isCompaction,
         title,
@@ -308,27 +457,39 @@ export function resolveModelDisplayInfo(target, settings = {}, options = {}) {
   }
 
   const rawSelected =
-    (showUpstream
-      ? upstreamText || responseText || shortText || labelText
-      : preferLabelInShort
-        ? labelText || shortText
-        : shortText || labelText) || fallback;
+    (baseMode === 'upstream'
+      ? upstreamText || responseText || labelText || shortText
+      : labelText || shortText || upstreamText) || fallback;
   const cleanRawBase = stripCompactionMarker(rawSelected) || fallback;
-  const baseText =
-    modelDisplayMode === 'upstream_compact'
-      ? stripVendorModelPrefix(cleanRawBase) || cleanRawBase
-      : cleanRawBase;
+  let coreBase = cleanRawBase;
+  if (hideVendorPrefix) {
+    coreBase = stripModelVendorPrefix(coreBase) || coreBase;
+  }
+  if (hideEffortSuffix) {
+    coreBase = stripModelEffortSuffix(coreBase) || coreBase;
+  }
+  const baseText = applyPlaceholderCodeToText(coreBase, codeInfo, placeholderCodeMode);
+  const coreText = `${coreBase}${compactionSuffix}`;
   const text = `${baseText}${compactionSuffix}`;
-  const fullUpstreamWithSuffix = `${cleanRawBase}${compactionSuffix}`;
-  const standardTitle =
+  const fullUnstrippedWithSuffix = `${cleanRawBase}${compactionSuffix}`;
+  const rawStandardTitle =
     showUpstream && Array.isArray(target.upstreamModels) && target.upstreamModels.length > 1
       ? target.upstreamModels.join(' / ')
-      : showUpstream
-        ? fullUpstreamWithSuffix
+      : showUpstream || hideVendorPrefix || hideEffortSuffix || placeholderCodeMode !== 'off'
+        ? fullUnstrippedWithSuffix
         : text;
+  const standardTitle = enrichTitleWithPlaceholderCodes(
+    rawStandardTitle,
+    codeInfo,
+    placeholderCodeMode
+  );
   return {
     text,
     baseText,
+    coreText,
+    placeholderCode: codeInfo.primaryCode,
+    placeholderCodes: codeInfo.shortCodes,
+    rawPlaceholderKeys: codeInfo.rawKeys,
     compactionSuffix,
     isCompaction,
     title: standardTitle,
@@ -348,16 +509,15 @@ export function resolveModelDisplayInfo(target, settings = {}, options = {}) {
  */
 export function mergeModelsByDisplayName(models = [], settings = {}, options = {}) {
   if (!Array.isArray(models) || models.length === 0) return [];
-  const showUpstream =
-    typeof settings === 'boolean'
-      ? settings
-      : normalizeModelDisplayMode(settings?.modelDisplayMode, settings?.showUpstreamModel) !== 'short';
+  const effDisplay = resolveEffectiveModelDisplaySettings(settings);
+  const showUpstream = effDisplay.showUpstreamModel;
+  const placeholderCodeMode = effDisplay.modelPlaceholderCodeMode;
   const byDisplay = new Map();
 
   for (const m of models) {
     if (!m || typeof m !== 'object') continue;
     const disp = resolveModelDisplayInfo(m, settings, options);
-    const key = String(disp.text || options?.fallback || '—').trim() || '—';
+    const coreKey = String(disp.coreText || disp.text || options?.fallback || '—').trim() || '—';
 
     const calls = Math.max(0, Number(m.calls || 0));
     const inTok = Math.max(0, Number(m.inputTokens || 0));
@@ -390,7 +550,7 @@ export function mergeModelsByDisplayName(models = [], settings = {}, options = {
     const hasTtft =
       m.avgTtftSec != null && Number.isFinite(Number(m.avgTtftSec)) && Number(m.avgTtftSec) >= 0;
 
-    let acc = byDisplay.get(key);
+    let acc = byDisplay.get(coreKey);
     if (!acc) {
       const initExcludedReasons = {};
       if (m.speedSummary?.excludedReasons && typeof m.speedSummary.excludedReasons === 'object') {
@@ -399,15 +559,25 @@ export function mergeModelsByDisplayName(models = [], settings = {}, options = {
           if (cnt > 0) initExcludedReasons[rk] = cnt;
         }
       }
+      const initModelKeys = new Set();
+      if (Array.isArray(m.modelKeys)) {
+        for (const k of m.modelKeys) {
+          if (k) initModelKeys.add(k);
+        }
+      }
+      if (m.modelKey) initModelKeys.add(m.modelKey);
+      if (m.rawModel) initModelKeys.add(m.rawModel);
       acc = {
         baseItem: m,
         mergedCount: 1,
-        displayText: key,
-        firstTitle: disp.title || key,
+        coreKey,
+        displayText: disp.text || coreKey,
+        firstTitle: disp.title || disp.text || coreKey,
         titleSet: new Set(disp.title ? [disp.title] : []),
         upstreamSet: new Set(
           Array.isArray(m.upstreamModels) ? m.upstreamModels.filter(Boolean) : []
         ),
+        modelKeySet: initModelKeys,
         sourceLabels: m.label ? [m.label] : [],
         calls,
         inputTokens: inTok,
@@ -445,7 +615,7 @@ export function mergeModelsByDisplayName(models = [], settings = {}, options = {
         estOutputTokensUpper: Math.max(0, Number(m.estOutputTokensUpper || 0)),
       };
       if (m.upstreamName) acc.upstreamSet.add(m.upstreamName);
-      byDisplay.set(key, acc);
+      byDisplay.set(coreKey, acc);
       continue;
     }
 
@@ -456,6 +626,13 @@ export function mergeModelsByDisplayName(models = [], settings = {}, options = {
         if (u) acc.upstreamSet.add(u);
       }
     }
+    if (Array.isArray(m.modelKeys)) {
+      for (const k of m.modelKeys) {
+        if (k) acc.modelKeySet.add(k);
+      }
+    }
+    if (m.modelKey) acc.modelKeySet.add(m.modelKey);
+    if (m.rawModel) acc.modelKeySet.add(m.rawModel);
     if (m.upstreamName) acc.upstreamSet.add(m.upstreamName);
     if (m.label && !acc.sourceLabels.includes(m.label)) {
       acc.sourceLabels.push(m.label);
@@ -519,6 +696,7 @@ export function mergeModelsByDisplayName(models = [], settings = {}, options = {
     if (acc.mergedCount === 1) {
       return {
         ...acc.baseItem,
+        coreDisplayText: acc.coreKey,
         displayText: acc.displayText,
         displayTitle: acc.firstTitle,
         sourceLabels: acc.sourceLabels,
@@ -540,10 +718,22 @@ export function mergeModelsByDisplayName(models = [], settings = {}, options = {
     const avgTtftSec =
       acc.ttftWeight > 0 ? +(acc.ttftWeightedSum / acc.ttftWeight).toFixed(1) : null;
     const upstreamModels = Array.from(acc.upstreamSet);
-    const displayTitle =
+    const mergedModelKeys = Array.from(acc.modelKeySet);
+    const mergedCodeInfo = extractModelPlaceholderCodeInfo({ modelKeys: mergedModelKeys });
+    const mergedDisplayText = applyPlaceholderCodeToText(
+      acc.coreKey,
+      mergedCodeInfo,
+      placeholderCodeMode
+    );
+    const rawMergedTitle =
       showUpstream && upstreamModels.length > 1
         ? upstreamModels.join(' / ')
-        : Array.from(acc.titleSet).join(' / ') || acc.displayText;
+        : Array.from(acc.titleSet).join(' / ') || acc.coreKey;
+    const displayTitle = enrichTitleWithPlaceholderCodes(
+      rawMergedTitle,
+      mergedCodeInfo,
+      placeholderCodeMode
+    );
 
     return {
       ...acc.baseItem,
@@ -593,7 +783,11 @@ export function mergeModelsByDisplayName(models = [], settings = {}, options = {
           }
         : undefined,
       upstreamModels,
-      displayText: acc.displayText,
+      ...(mergedModelKeys.length > 0
+        ? { modelKey: mergedModelKeys[0], modelKeys: mergedModelKeys }
+        : {}),
+      coreDisplayText: acc.coreKey,
+      displayText: mergedDisplayText,
       displayTitle,
       sourceLabels: acc.sourceLabels,
     };
@@ -650,6 +844,7 @@ export function getCanonicalModelColorSeed(model) {
     return String(model.sourceLabels[0]).trim().toLowerCase().replace(/\s+/g, ' ');
   }
   const raw =
+    model.coreDisplayText ||
     model.displayText ||
     model.label ||
     model.modelId ||

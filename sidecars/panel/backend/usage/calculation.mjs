@@ -362,6 +362,7 @@ export function accumulateStepIntoModelMap(perModelStats, st, mInfo, stepCost) {
           ? formatUpstreamModelId(mInfo.modelId, mInfo)
           : '',
       upstreamModelCounts: new Map(),
+      modelKeyCounts: new Map(),
       family: mInfo.family,
       calls: 0,
       inputTokens: 0,
@@ -391,6 +392,10 @@ export function accumulateStepIntoModelMap(perModelStats, st, mInfo, stepCost) {
       formattedResp,
       (agg.upstreamModelCounts.get(formattedResp) || 0) + 1
     );
+  }
+  const rawModelKey = String(st?.modelKey || mInfo?.rawModel || '').trim();
+  if (rawModelKey && rawModelKey !== 'unknown') {
+    agg.modelKeyCounts.set(rawModelKey, (agg.modelKeyCounts.get(rawModelKey) || 0) + 1);
   }
   if (st?.anomaly && Number(st.anomaly.count) > 0) {
     agg.anomalySteps += 1;
@@ -456,6 +461,7 @@ export function finalizeModelBreakdownMap(perModelStats) {
         speedAccumulator,
         shortNameCounts,
         upstreamModelCounts,
+        modelKeyCounts,
         fallbackModelId,
         ttftSumSec,
         ttftSampleCount,
@@ -470,6 +476,9 @@ export function finalizeModelBreakdownMap(perModelStats) {
         const sortedUpstream = Array.from((upstreamModelCounts || new Map()).entries())
           .sort((a, b) => b[1] - a[1])
           .map(([name]) => name);
+        const sortedModelKeys = Array.from((modelKeyCounts || new Map()).entries())
+          .sort((a, b) => b[1] - a[1])
+          .map(([key]) => key);
         const primaryUpstream =
           sortedUpstream.length > 0
             ? sortedUpstream[0]
@@ -486,6 +495,9 @@ export function finalizeModelBreakdownMap(perModelStats) {
           shortName: primaryShortName,
           upstreamName: primaryUpstream,
           upstreamModels: sortedUpstream,
+          ...(sortedModelKeys.length > 0
+            ? { modelKey: sortedModelKeys[0], modelKeys: sortedModelKeys }
+            : {}),
           costUsd: +m.costUsd.toFixed(6),
           cacheHitPct,
           avgTtftSec,
@@ -885,6 +897,7 @@ export function buildUsageTrendSeries(
                 ? formatUpstreamModelId(mInfo.modelId, mInfo)
                 : '',
             upstreamModelCounts: new Map(),
+            modelKeyCounts: new Map(),
             family: mInfo.family,
             calls: 0,
             inputTokens: 0,
@@ -911,6 +924,13 @@ export function buildUsageTrendSeries(
             (bModel.upstreamModelCounts.get(formattedResp) || 0) + 1
           );
         }
+        const itemModelKey = String(item.modelKey || mInfo?.rawModel || '').trim();
+        if (itemModelKey && itemModelKey !== 'unknown') {
+          bModel.modelKeyCounts.set(
+            itemModelKey,
+            (bModel.modelKeyCounts.get(itemModelKey) || 0) + 1
+          );
+        }
         bModel.calls += 1;
         bModel.inputTokens += item.inputTokens || 0;
         bModel.cacheReadTokens += item.cacheReadTokens || 0;
@@ -927,11 +947,14 @@ export function buildUsageTrendSeries(
       if (b.perModelStats) {
         b.models = Array.from(b.perModelStats.values())
           .sort((a, c) => c.totalTokens - a.totalTokens || c.calls - a.calls)
-          .map(({ shortNameCounts, upstreamModelCounts, fallbackModelId, ...m }) => {
+          .map(({ shortNameCounts, upstreamModelCounts, modelKeyCounts, fallbackModelId, ...m }) => {
             const primaryShortName = resolvePrimaryShortName(shortNameCounts, m.shortName);
             const sortedUpstream = Array.from(upstreamModelCounts.entries())
               .sort((a, c) => c[1] - a[1])
               .map(([name]) => name);
+            const sortedModelKeys = Array.from((modelKeyCounts || new Map()).entries())
+              .sort((a, c) => c[1] - a[1])
+              .map(([key]) => key);
             const primaryUpstream =
               sortedUpstream.length > 0
                 ? sortedUpstream[0]
@@ -941,6 +964,9 @@ export function buildUsageTrendSeries(
               shortName: primaryShortName,
               upstreamName: primaryUpstream,
               upstreamModels: sortedUpstream,
+              ...(sortedModelKeys.length > 0
+                ? { modelKey: sortedModelKeys[0], modelKeys: sortedModelKeys }
+                : {}),
               costUsd: +m.costUsd.toFixed(6),
             };
           });

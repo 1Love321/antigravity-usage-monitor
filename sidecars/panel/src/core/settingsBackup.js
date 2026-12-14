@@ -32,6 +32,9 @@ import {
   normalizeLanguageSetting,
   normalizeMetricStageRules,
   normalizeModelDisplayMode,
+  normalizeModelHideEffortSuffix,
+  normalizeModelHideVendorPrefix,
+  normalizeModelPlaceholderCodeMode,
   normalizeModuleConfigs,
   normalizeMultiSessionCapsuleStyle,
   normalizeOverviewMetricRows,
@@ -125,13 +128,29 @@ const PORTABLE_SETTING_DESCRIPTORS = Object.freeze([
     exportTo: (src, out) => {
       const mode = normalizeModelDisplayMode(src.modelDisplayMode, src.showUpstreamModel);
       out.modelDisplayMode = mode;
-      out.showUpstreamModel = mode !== 'short';
+      out.showUpstreamModel = mode === 'upstream' || mode === 'upstream_compact';
+      out.modelHideVendorPrefix = normalizeModelHideVendorPrefix(src.modelHideVendorPrefix, mode);
+      out.modelPlaceholderCodeMode = normalizeModelPlaceholderCodeMode(src.modelPlaceholderCodeMode);
+      out.modelHideEffortSuffix = normalizeModelHideEffortSuffix(src.modelHideEffortSuffix);
     },
     importTo: (src, hasKey, patch) => {
       if (hasKey('modelDisplayMode') || hasKey('showUpstreamModel')) {
         const mode = normalizeModelDisplayMode(src.modelDisplayMode, src.showUpstreamModel);
         patch.modelDisplayMode = mode;
-        patch.showUpstreamModel = mode !== 'short';
+        patch.showUpstreamModel = mode === 'upstream' || mode === 'upstream_compact';
+        if (hasKey('modelHideVendorPrefix')) {
+          patch.modelHideVendorPrefix = normalizeModelHideVendorPrefix(src.modelHideVendorPrefix, mode);
+        } else if (mode === 'upstream_compact') {
+          patch.modelHideVendorPrefix = true;
+        }
+      } else if (hasKey('modelHideVendorPrefix')) {
+        patch.modelHideVendorPrefix = normalizeModelHideVendorPrefix(src.modelHideVendorPrefix);
+      }
+      if (hasKey('modelPlaceholderCodeMode')) {
+        patch.modelPlaceholderCodeMode = normalizeModelPlaceholderCodeMode(src.modelPlaceholderCodeMode);
+      }
+      if (hasKey('modelHideEffortSuffix')) {
+        patch.modelHideEffortSuffix = normalizeModelHideEffortSuffix(src.modelHideEffortSuffix);
       }
     },
   },

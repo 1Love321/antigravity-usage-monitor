@@ -1165,7 +1165,7 @@ test('StepTableWidget virtualizes large sessions (>80 rows) with exact turn-rail
   assert.equal(initialSizers.length, 1, 'Virtualized table mounts one zero-height global width sizer row');
   assert.match(
     initialSizers[0].children[1].textContent,
-    /4-hydrogen/,
+    /Gemini 4 Hydrogen/,
     'Sizer row pre-measures global widest model from off-screen row #900 on frame 1'
   );
   assert.ok(

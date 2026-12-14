@@ -193,7 +193,7 @@ export function buildColumnSizerSpec(tableSteps, colKeys, wantedSet, cellCtx) {
     }
 
     if (modelCandidates) {
-      const mKey = `${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+      const mKey = `${st.modelKey || ''}|${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}`;
       if (!modelCandidates.has(mKey)) {
         modelCandidates.set(mKey, st);
       }
