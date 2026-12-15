@@ -94,6 +94,9 @@ export const THEME_ACCENT_KEYS = Object.freeze([
 
 export const FONT_SCALE_KEYS = Object.freeze(['sm', 'md', 'lg', 'xl']);
 
+export const TOKEN_UNIT_MODES = Object.freeze(['compact', 'cjk', 'auto']);
+export const DEFAULT_TOKEN_UNIT_MODE = 'compact';
+
 export const TOPBAR_SLOT_KEYS = Object.freeze([
   'context',
   'tps',
@@ -320,6 +323,26 @@ export function normalizeThemeAccent(accent) {
 export function normalizeFontScale(scale) {
   const clean = String(scale ?? '').trim().toLowerCase();
   return FONT_SCALE_KEYS.includes(clean) ? /** @type {any} */ (clean) : 'md';
+}
+
+/**
+ * 归一化 Token 用量单位模式（默认 `'compact'` 国际简写 k/M/B；支持 `'cjk'` 万/亿 与 `'auto'` 跟随界面语言）。
+ *
+ * @param {unknown} mode
+ * @returns {'compact'|'cjk'|'auto'}
+ */
+export function normalizeTokenUnitMode(mode) {
+  const clean = String(mode ?? '').trim().toLowerCase();
+  if (clean === 'cjk' || clean === 'zh' || clean === 'cn' || clean === 'wanyi' || clean === 'wan_yi') {
+    return 'cjk';
+  }
+  if (clean === 'auto' || clean === 'system' || clean === 'locale') {
+    return 'auto';
+  }
+  if (clean === 'compact' || clean === 'en' || clean === 'intl' || clean === 'kmb' || clean === 'short') {
+    return 'compact';
+  }
+  return DEFAULT_TOKEN_UNIT_MODE;
 }
 
 export const MODEL_DISPLAY_MODES = Object.freeze([

@@ -438,10 +438,11 @@ function cliRenderSingleSlot(
       slotCtx.sessionTokens != null &&
       Number.isFinite(Number(slotCtx.sessionTokens)) &&
       Number(slotCtx.sessionTokens) >= 0;
+    const tokOpts = { tokenUnitMode: settings?.tokenUnitMode, locale };
     const textVal = valid
       ? isCompactSlot
-        ? cliFormatTokens(Number(slotCtx.sessionTokens))
-        : `${cliFormatTokens(Number(slotCtx.sessionTokens))} tok`
+        ? cliFormatTokens(Number(slotCtx.sessionTokens), tokOpts)
+        : `${cliFormatTokens(Number(slotCtx.sessionTokens), tokOpts)} tok`
       : isCompactSlot
         ? '--'
         : '-- tok';

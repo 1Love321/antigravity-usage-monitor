@@ -12,7 +12,7 @@ import {
   resolveModelAnomalySummary,
   summarizeStepListCacheMisses,
 } from '../../domain/stepDiagnostics.js';
-import { formatMetric, formatPctNumber, formatSpeedMetric, formatTokens, formatTokensPrecise, formatUsd } from '../../core/formatters.js';
+import { formatMetric, formatPctNumber, formatSpeedMetric, formatTokens, formatTokensPrecise, formatUsd, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { mergeModelsByDisplayName } from '../../domain/modelPresentation.js';
 import { t } from '../../i18n/index.js';
 import { getStepModelGroupKey, toChronologicalSteps } from '../../components/charts/stepChartMath.js';
@@ -422,7 +422,7 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
       const cacheSig = hasCacheMisses
         ? `${effectiveCacheMissSummary.totalCount}:${effectiveCacheMissSummary.totalPenaltyUsd}:${effectiveCacheMissSummary.totalMissedTokens}:${cacheReasonsSig}:${currencyOpts?.displayCurrency || ''}:${currencyOpts?.fxStatus?.fetchedAtMs || 0}`
         : '';
-      const stripSig = `${locale}:${sumAnomalyCount}:${sumAnomalySteps}:${sortedKinds.map(([k, v]) => `${k}=${v}`).join(',')}|${cacheSig}`;
+      const stripSig = `${locale}:${getEffectiveTokenUnitSig(locale)}:${sumAnomalyCount}:${sumAnomalySteps}:${sortedKinds.map(([k, v]) => `${k}=${v}`).join(',')}|${cacheSig}`;
       if (stripSig !== lastAnomalyStripSig) {
         lastAnomalyStripSig = stripSig;
         if (hasAnomalies) {

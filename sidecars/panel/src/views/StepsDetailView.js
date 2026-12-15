@@ -29,6 +29,7 @@ import {
   normalizeModelPlaceholderCodeMode,
   normalizeStepTableColumns as normalizeClientStepColumns,
   normalizeStepTokenComboFormat as normalizeClientStepTokenComboFormat,
+  normalizeTokenUnitMode,
 } from '../../shared/settings-normalization.mjs';
 import {
   computeStepQuickChipCounts,
@@ -1001,6 +1002,7 @@ export const StepsDetailView = defineComponent({
         metricStageRules: st.telemetry?.settings?.metricStageRules,
         fontScale: normalizeClientFontScale(st.telemetry?.settings?.fontScale),
         displayCurrency: normalizeDisplayCurrency(st.telemetry?.settings?.displayCurrency),
+        tokenUnitMode: normalizeTokenUnitMode(st.telemetry?.settings?.tokenUnitMode),
         fxStatus: st.telemetry?.fxStatus || null,
       }),
       (slice) => {

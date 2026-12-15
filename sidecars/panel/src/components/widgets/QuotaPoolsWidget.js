@@ -23,6 +23,7 @@ import {
   formatSecondaryCostApprox,
   formatTokens,
   formatUsd,
+  getEffectiveTokenUnitSig,
   resolveMetricStageStyle,
 } from '../../core/formatters.js';
 import { CustomScrollbar } from '../ui/CustomScrollbar.js';
@@ -1253,7 +1254,7 @@ export function quotaPoolRowSig(item, idx) {
   const fw = item.fallbackWeekly;
   const qCfg = item.quotaCfg || {};
   const qStageSig = JSON.stringify(item.settings?.metricStageRules?.quota || null);
-  return `${getEffectiveLocale()}:${idx}:${item.poolLabel}:${item.isActivePool}:${Boolean(item.isPending)}:${Boolean(item.showReserved)}:${Boolean(item.showExternal)}:${item.quotaDisplayMode || 'used'}:${item.quotaResetTimeFormat || 'relative'}:${item.quotaPaceMarker || 'off'}:${qCfg.rowStyle || 'bar'}:${qCfg.showUsage !== false}:${qCfg.showResetTime !== false}:${qCfg.showPct !== false}:${qCfg.showReservedBar !== false}:${(qCfg.hiddenWindows || []).join(',')}:${qStageSig}:${item.displayCurrency || 'auto'}:${item.fxStatus?.source || ''}:${Number(item.fxStatus?.fetchedAtMs || 0)}:${item.minuteTick}:${item.poolData?.usedPct}:${item.poolData?.remainingPct}:${item.poolData?.reservedPct}:${item.poolData?.reservedLeaseCount}:${item.poolData?.externalUsedPct}:${item.poolData?.safetyReviewUsedPct}:${item.poolData?.resetTime}:${item.poolData?.weeklyUsedPct}:${item.poolData?.weeklyRemainingPct}:${item.poolData?.weeklyReservedPct}:${item.poolData?.weeklyReservedLeaseCount}:${item.poolData?.weeklyExternalUsedPct}:${item.poolData?.weeklySafetyReviewUsedPct}:${item.poolData?.weeklyResetTime}:${c5h?.tokens}:${c5h?.costUsd}:${c5h?.calls}:${cWk?.tokens}:${cWk?.costUsd}:${cWk?.calls}:${est?.eqFull5hUsd}:${est?.eqFull5hTokens}:${est?.eqFullWeeklyUsd}:${est?.eqFullWeeklyTokens}:${fw?.isOfficial}:${fw?.usedPct}:${fw?.remainingPct}:${fw?.resetTime}:${fw?.title}:${fw?.tokens}:${fw?.costUsd}:${fw?.calls}`;
+  return `${getEffectiveLocale()}:${getEffectiveTokenUnitSig()}:${idx}:${item.poolLabel}:${item.isActivePool}:${Boolean(item.isPending)}:${Boolean(item.showReserved)}:${Boolean(item.showExternal)}:${item.quotaDisplayMode || 'used'}:${item.quotaResetTimeFormat || 'relative'}:${item.quotaPaceMarker || 'off'}:${qCfg.rowStyle || 'bar'}:${qCfg.showUsage !== false}:${qCfg.showResetTime !== false}:${qCfg.showPct !== false}:${qCfg.showReservedBar !== false}:${(qCfg.hiddenWindows || []).join(',')}:${qStageSig}:${item.displayCurrency || 'auto'}:${item.fxStatus?.source || ''}:${Number(item.fxStatus?.fetchedAtMs || 0)}:${item.minuteTick}:${item.poolData?.usedPct}:${item.poolData?.remainingPct}:${item.poolData?.reservedPct}:${item.poolData?.reservedLeaseCount}:${item.poolData?.externalUsedPct}:${item.poolData?.safetyReviewUsedPct}:${item.poolData?.resetTime}:${item.poolData?.weeklyUsedPct}:${item.poolData?.weeklyRemainingPct}:${item.poolData?.weeklyReservedPct}:${item.poolData?.weeklyReservedLeaseCount}:${item.poolData?.weeklyExternalUsedPct}:${item.poolData?.weeklySafetyReviewUsedPct}:${item.poolData?.weeklyResetTime}:${c5h?.tokens}:${c5h?.costUsd}:${c5h?.calls}:${cWk?.tokens}:${cWk?.costUsd}:${cWk?.calls}:${est?.eqFull5hUsd}:${est?.eqFull5hTokens}:${est?.eqFullWeeklyUsd}:${est?.eqFullWeeklyTokens}:${fw?.isOfficial}:${fw?.usedPct}:${fw?.remainingPct}:${fw?.resetTime}:${fw?.title}:${fw?.tokens}:${fw?.costUsd}:${fw?.calls}`;
 }
 
 export function buildExternalChannelItems(
@@ -1313,7 +1314,7 @@ export function buildExternalChannelItems(
 
 export function externalChannelRowSig(item, idx) {
   const tot = item.total || {};
-  return `${getEffectiveLocale()}:${idx}:${item.channelKey}:${item.label}:${item.subText}:${Boolean(item.runtimeActive)}:${Boolean(item.hasActivity)}:${item.summaryText}:${tot.tokens || 0}:${tot.costUsd || 0}:${tot.calls || 0}:${(item.models || []).join(',')}:${item.displayCurrency || 'auto'}:${item.fxStatus?.source || ''}`;
+  return `${getEffectiveLocale()}:${getEffectiveTokenUnitSig()}:${idx}:${item.channelKey}:${item.label}:${item.subText}:${Boolean(item.runtimeActive)}:${Boolean(item.hasActivity)}:${item.summaryText}:${tot.tokens || 0}:${tot.costUsd || 0}:${tot.calls || 0}:${(item.models || []).join(',')}:${item.displayCurrency || 'auto'}:${item.fxStatus?.source || ''}`;
 }
 
 function createExternalChannelRow(hoverHandlers = null) {

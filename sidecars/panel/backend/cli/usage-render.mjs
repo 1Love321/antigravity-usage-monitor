@@ -14,6 +14,7 @@ import {
 } from '../../shared/currency-catalog.mjs';
 import {
   normalizeLanguageSetting,
+  normalizeTokenUnitMode,
   resolveLocaleFromLanguageTag,
 } from '../../shared/settings-normalization.mjs';
 import {
@@ -677,6 +678,8 @@ export function renderCliUsageReport(
   const displayCurrency = currency
     ? normalizeDisplayCurrency(currency)
     : report?.settings?.displayCurrency || 'auto';
+  const tokenUnitMode = normalizeTokenUnitMode(report?.settings?.tokenUnitMode);
+  const fmtTok = (n) => formatCompactTokens(n, { tokenUnitMode, locale });
   const fxStatus = report?.fxStatus || null;
   const maxWidth = Math.max(40, Math.min(140, Math.floor(Number(width) || 76)));
   const ruleWidth = Math.min(maxWidth, 64);
@@ -762,11 +765,11 @@ export function renderCliUsageReport(
     lines.push(`  ${muted(metaParts.join(' · '))}`);
 
     const tokParts = [
-      `↑${bold(formatCompactTokens(sess.inputTokens + sess.cacheReadTokens))}`,
-      `↓${bold(formatCompactTokens(sess.outputTokens))}`,
+      `↑${bold(fmtTok(sess.inputTokens + sess.cacheReadTokens))}`,
+      `↓${bold(fmtTok(sess.outputTokens))}`,
       dim(
-        `(${w.cache} ${formatCompactTokens(sess.cacheReadTokens)}${
-          sess.thinkingTokens > 0 ? ` · think ${formatCompactTokens(sess.thinkingTokens)}` : ''
+        `(${w.cache} ${fmtTok(sess.cacheReadTokens)}${
+          sess.thinkingTokens > 0 ? ` · think ${fmtTok(sess.thinkingTokens)}` : ''
         })`
       ),
     ];
@@ -805,7 +808,7 @@ export function renderCliUsageReport(
       const ctxSgr = sess.usedPct >= 88 ? pal.danger : sess.usedPct >= 70 ? pal.warn : pal.accent;
       costParts.push(
         `${w.context} ${paint(`${Math.round(sess.usedPct)}%`, ctxSgr)}${
-          sess.limitTokens ? dim(`/${formatCompactTokens(sess.limitTokens)}`) : ''
+          sess.limitTokens ? dim(`/${fmtTok(sess.limitTokens)}`) : ''
         }`
       );
     }
@@ -845,7 +848,7 @@ export function renderCliUsageReport(
           7
         );
         const tokCol = cliUsagePadLeftCols(
-          formatCompactTokens(st.inputTokens + st.cacheReadTokens + st.outputTokens),
+          fmtTok(st.inputTokens + st.cacheReadTokens + st.outputTokens),
           8
         );
         const cacheCol = cliUsagePadLeftCols(
@@ -887,7 +890,7 @@ export function renderCliUsageReport(
     for (const [key, label] of rows) {
       const b = report.windows?.[key];
       if (!b) continue;
-      const tokCol = cliUsagePadLeftCols(bold(formatCompactTokens(b.totalTokens)), tokW);
+      const tokCol = cliUsagePadLeftCols(bold(fmtTok(b.totalTokens)), tokW);
       const cacheStr = b.cacheHitPct != null ? `${Math.round(b.cacheHitPct)}%` : '--';
       const cacheCol = cliUsagePadLeftCols(
         paint(cacheStr, b.cacheHitPct != null ? cliTierToSgr(classifyCacheTier(b.cacheHitPct)) : pal.muted),
@@ -947,7 +950,7 @@ export function renderCliUsageReport(
       for (const m of visible) {
         const nameCol = cliUsagePadRightCols(cliUsageTruncateCols(m.shortName || m.label, 21), 22);
         const callsCol = cliUsagePadLeftCols(String(m.calls), callsW);
-        const tokCol = cliUsagePadLeftCols(formatCompactTokens(m.totalTokens), tokW);
+        const tokCol = cliUsagePadLeftCols(fmtTok(m.totalTokens), tokW);
         const cacheCol = cliUsagePadLeftCols(
           m.cacheHitPct != null ? `${Math.round(m.cacheHitPct)}%` : '--',
           cacheW
@@ -966,7 +969,7 @@ export function renderCliUsageReport(
         const filled = Math.max(0, Math.min(10, Math.round(m.tokenSharePct / 10)));
         const bar = `${paint('█'.repeat(filled), pal.accent)}${dim('░'.repeat(10 - filled))}`;
         const nameCol = cliUsagePadRightCols(cliUsageTruncateCols(m.shortName || m.label, 22), 23);
-        const tokCol = cliUsagePadLeftCols(formatCompactTokens(m.totalTokens), 7);
+        const tokCol = cliUsagePadLeftCols(fmtTok(m.totalTokens), 7);
         const mCostText = fmtBucketCost(m.costUsd, m.calls, m.unpricedCalls, false);
         const costCol = cliUsagePadLeftCols(
           paint(mCostText, mCostText === '--' ? pal.muted : pal.cost),
@@ -985,7 +988,7 @@ export function renderCliUsageReport(
     if (Array.isArray(report.sources) && report.sources.length > 1) {
       const parts = report.sources.map(
         (s) =>
-          `${w.srcLabels[s.source] || s.source} ${formatCompactTokens(s.totalTokens)} (${fmtBucketCost(s.costUsd, s.calls, s.unpricedCalls, false)})`
+          `${w.srcLabels[s.source] || s.source} ${fmtTok(s.totalTokens)} (${fmtBucketCost(s.costUsd, s.calls, s.unpricedCalls, false)})`
       );
       lines.push('', `${bold(w.sources)}  ${muted(parts.join(' · '))}`);
     }
@@ -1028,7 +1031,7 @@ export function renderCliUsageReport(
         : item.title || item.workspaceName || item.shortId || w.untitled;
       const titleCol = cliUsagePadRightCols(cliUsageTruncateCols(label, titleWidth), titleWidth + 1);
       const modCol = cliUsagePadRightCols(cliUsageTruncateCols(item.primaryModel, 12), 13);
-      const tokCol = cliUsagePadLeftCols(formatCompactTokens(item.totalTokens), 7);
+      const tokCol = cliUsagePadLeftCols(fmtTok(item.totalTokens), 7);
       const hCostText = fmtBucketCost(item.costUsd, item.stepCount, item.unpricedCalls, false);
       const costCol = cliUsagePadLeftCols(
         paint(hCostText, hCostText === '--' ? pal.muted : pal.cost),

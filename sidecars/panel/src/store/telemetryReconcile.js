@@ -31,6 +31,7 @@ import {
   normalizeQuotaDisplayMode,
   normalizeQuotaPaceMarker,
   normalizeQuotaResetTimeFormat,
+  normalizeTokenUnitMode,
   normalizeTopbarMultiSessionMode,
   normalizeVsCodeMountMode,
   normalizeWindowMountMode,
@@ -125,6 +126,12 @@ export function isEquivalentTelemetry(prev, next) {
   if (
     normalizeDisplayCurrency(pSet?.displayCurrency) !==
     normalizeDisplayCurrency(nSet?.displayCurrency)
+  ) {
+    return false;
+  }
+  if (
+    normalizeTokenUnitMode(pSet?.tokenUnitMode) !==
+    normalizeTokenUnitMode(nSet?.tokenUnitMode)
   ) {
     return false;
   }

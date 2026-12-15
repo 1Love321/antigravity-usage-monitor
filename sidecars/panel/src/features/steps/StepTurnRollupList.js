@@ -29,6 +29,7 @@ import {
   formatSecondaryCostApprox,
   formatTokens,
   formatUsd,
+  getEffectiveTokenUnitSig,
 } from '../../core/formatters.js';
 import { t } from '../../i18n/index.js';
 import { createSvgIcon, patchSvgIcon } from '../../icons/SvgIcon.js';
@@ -411,7 +412,8 @@ export function createStepTurnRollupList({
     const locale = ctx?.locale || 'zh-CN';
     const displayCurrency = ctx?.displayCurrency || 'auto';
     const fxStatusSig = ctx?.fxStatusSig || '';
-    const key = `${locale}|${displayCurrency}|${fxStatusSig}`;
+    const tokenUnitSig = getEffectiveTokenUnitSig(locale);
+    const key = `${locale}|${tokenUnitSig}|${displayCurrency}|${fxStatusSig}`;
     if (key !== displayCacheKey) {
       displayCacheKey = key;
       displayCache = new WeakMap();
@@ -1161,7 +1163,8 @@ export function createStepTurnRollupList({
       force = true;
     }
 
-    const nextCtxSig = `${cascadeId}|${locale}|${displayCurrency}|${fxStatusSig}|${tableOptsSig}|${expandedTurnIds.size}`;
+    const tokenUnitSig = getEffectiveTokenUnitSig(locale);
+    const nextCtxSig = `${cascadeId}|${locale}|${tokenUnitSig}|${displayCurrency}|${fxStatusSig}|${tableOptsSig}|${expandedTurnIds.size}`;
     if (
       !force &&
       safeTurns === lastTurns &&

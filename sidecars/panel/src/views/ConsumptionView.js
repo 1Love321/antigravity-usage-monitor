@@ -22,6 +22,7 @@ import {
   normalizeModelHideEffortSuffix,
   normalizeModelHideVendorPrefix,
   normalizeModelPlaceholderCodeMode,
+  normalizeTokenUnitMode,
 } from '../../shared/settings-normalization.mjs';
 import { normalizeDisplayCurrency } from '../../shared/currency-catalog.mjs';
 import { scaleBucketsExact } from '../../shared/telemetry-display-rules.mjs';
@@ -833,6 +834,7 @@ export const ConsumptionView = defineComponent({
           st.telemetry?.settings?.modelHideEffortSuffix
         ),
         displayCurrency: normalizeDisplayCurrency(st.telemetry?.settings?.displayCurrency),
+        tokenUnitMode: normalizeTokenUnitMode(st.telemetry?.settings?.tokenUnitMode),
         fxStatus: st.telemetry?.fxStatus || null,
         isRemote: Boolean(st.telemetry?.endpoint?.isRemote),
         safetyMonitor: st.telemetry?.safetyMonitor || null,

@@ -30,6 +30,7 @@ import {
   normalizeHoverModuleConfigs,
   normalizeHoverSyncOverviewMetrics,
   normalizeLanguageSetting,
+  normalizeTokenUnitMode,
   normalizeMetricStageRules,
   normalizeModelDisplayMode,
   normalizeModelHideEffortSuffix,
@@ -119,6 +120,7 @@ const positiveBudgetField = (key, fallbackVal) => ({
 const PORTABLE_SETTING_DESCRIPTORS = Object.freeze([
   normField('language', normalizeLanguageSetting),
   normField('displayCurrency', normalizeDisplayCurrency),
+  normField('tokenUnitMode', normalizeTokenUnitMode),
   normField('themeAccent', normalizeThemeAccent),
   normField('fontScale', normalizeFontScale),
   normField('weeklyLimitMode', normalizeWeeklyLimitMode),

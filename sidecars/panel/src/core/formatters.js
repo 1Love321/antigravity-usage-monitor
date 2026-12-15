@@ -5,6 +5,8 @@
 
 import { getEffectiveLocale, t, tForLocale } from '../i18n/index.js';
 import {
+  DEFAULT_TOKEN_UNIT_MODE,
+  normalizeTokenUnitMode,
   resolveLocaleFromLanguageTag,
 } from '../../shared/settings-normalization.mjs';
 import {
@@ -22,6 +24,8 @@ import {
   evaluateMetricStage,
   formatCompactTokens,
   formatPctNumber,
+  formatTokensWithUnit,
+  resolveTokenUnitProfile,
 } from '../../shared/telemetry-display-rules.mjs';
 
 const LOCALE_MONTH_SHORT = Object.freeze({
@@ -146,15 +150,32 @@ export function getTtftToneClass(ttftSec, settings = null) {
   return stage.toneClass;
 }
 
-export const formatTokens = formatCompactTokens;
+let activeTokenUnitMode = DEFAULT_TOKEN_UNIT_MODE;
 
-export function formatTokensPrecise(num) {
-  const n = Number(num || 0);
-  if (n <= 0) return '0';
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
-  return String(Math.round(n));
+export function setTokenUnitMode(rawMode) {
+  activeTokenUnitMode = normalizeTokenUnitMode(rawMode);
+  return activeTokenUnitMode;
+}
+
+export function getTokenUnitMode() {
+  return activeTokenUnitMode;
+}
+
+export function getEffectiveTokenUnitSig(locale = getEffectiveLocale()) {
+  const units = resolveTokenUnitProfile(activeTokenUnitMode, locale);
+  return units ? `${units.tenThousand}/${units.hundredMillion}` : 'kmb';
+}
+
+export function formatTokens(num, options = undefined) {
+  const mode = options?.tokenUnitMode !== undefined ? options.tokenUnitMode : activeTokenUnitMode;
+  const locale = options?.locale !== undefined ? resolveFormatterLocale(options.locale) : getEffectiveLocale();
+  return formatTokensWithUnit(num, { tokenUnitMode: mode, locale, precise: false });
+}
+
+export function formatTokensPrecise(num, options = undefined) {
+  const mode = options?.tokenUnitMode !== undefined ? options.tokenUnitMode : activeTokenUnitMode;
+  const locale = options?.locale !== undefined ? resolveFormatterLocale(options.locale) : getEffectiveLocale();
+  return formatTokensWithUnit(num, { tokenUnitMode: mode, locale, precise: true });
 }
 
 /**
