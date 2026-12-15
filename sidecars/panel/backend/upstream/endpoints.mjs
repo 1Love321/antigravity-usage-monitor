@@ -171,6 +171,7 @@ const LOOPBACK_HTTP_ORIGIN_RE = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):
  *   tier1Verified?: boolean,
  *   tier1Only?: boolean,
  *   isLocalVsCode?: boolean,
+ *   isDesktopSsh?: boolean,
  *   clearConnection?: boolean,
  *   onDisposeKey?: string,
  *   onDispose?: (() => void)|null,
@@ -296,6 +297,13 @@ export function registerRemoteEndpoint(info = {}) {
   }
 
   if (cleanWsUrl) {
+    // A still-open window may switch from a host key to origin isolation. TTL
+    // pruning cannot detach it while its WebSocket remains in the active set.
+    if (info.isDesktopSsh) {
+      for (const other of remoteEndpointRegistry.values()) {
+        if (other !== entry) other.targets.delete(cleanWsUrl);
+      }
+    }
     entry.targets.set(cleanWsUrl, {
       wsUrl: cleanWsUrl,
       origin: cleanOrigin || entry.origin,
