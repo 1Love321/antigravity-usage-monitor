@@ -4590,15 +4590,43 @@ test('persistCliStatusSnapshot dual-track throttling, compact JSON output, and d
     assert.equal(readSnap().updatedAtMs, 4201);
 
     // Quota change still writes immediately for #usage offline lookup
-    payload.quotas = { activePool: { poolKey: 'Gemini', remainingPct: 87.2 } };
+    payload.quotas = {
+      meta: { fetchedAtMs: 60_500, hasOfficialData: true },
+      activePool: { poolKey: 'Gemini', remainingPct: 87.2 },
+    };
     assert.equal(persistCliStatusSnapshot(payload, 61_000, { enableCliStatusLine: false }), true);
     assert.equal(readSnap().updatedAtMs, 61_000);
     assert.equal(readSnap().quotas.activePool.remainingPct, 87.2);
 
+    // Pure quotas.meta.fetchedAtMs timestamp churn (and adding/removing fetchedAtMs alone)
+    // must NOT break quota-only or live throttling
+    payload.quotas = {
+      meta: { fetchedAtMs: 90_000, hasOfficialData: true },
+      activePool: { poolKey: 'Gemini', remainingPct: 87.2 },
+    };
+    assert.equal(persistCliStatusSnapshot(payload, 91_000, { enableCliStatusLine: false }), false);
+    assert.equal(readSnap().updatedAtMs, 61_000);
+    assert.equal(persistCliStatusSnapshot(payload, 62_000, { enableCliStatusLine: true }), false);
+
+    payload.quotas = {
+      meta: { hasOfficialData: true },
+      activePool: { poolKey: 'Gemini', remainingPct: 87.2 },
+    };
+    assert.equal(persistCliStatusSnapshot(payload, 92_000, { enableCliStatusLine: false }), false);
+
+    // Substantive quotas.meta change (e.g. isStale flip) still writes immediately
+    payload.quotas = {
+      meta: { fetchedAtMs: 95_000, hasOfficialData: true, isStale: true },
+      activePool: { poolKey: 'Gemini', remainingPct: 87.2 },
+    };
+    assert.equal(persistCliStatusSnapshot(payload, 96_000, { enableCliStatusLine: false }), true);
+    assert.equal(readSnap().updatedAtMs, 96_000);
+    assert.equal(readSnap().quotas.meta.isStale, true);
+
     // Unchanged quota stays silent until 5-minute quota-only heartbeat expires
-    assert.equal(persistCliStatusSnapshot(payload, 61_000 + 299_000, { enableCliStatusLine: false }), false);
-    assert.equal(persistCliStatusSnapshot(payload, 61_000 + 300_000, { enableCliStatusLine: false }), true);
-    assert.equal(readSnap().updatedAtMs, 361_000);
+    assert.equal(persistCliStatusSnapshot(payload, 96_000 + 299_000, { enableCliStatusLine: false }), false);
+    assert.equal(persistCliStatusSnapshot(payload, 96_000 + 300_000, { enableCliStatusLine: false }), true);
+    assert.equal(readSnap().updatedAtMs, 396_000);
   `;
   execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     env: {
