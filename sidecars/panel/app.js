@@ -2,7 +2,7 @@
 'use strict';
 
 // --- shared/settings-normalization.mjs ---
-const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
+const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_MODES, DEFAULT_CAPSULE_QUOTA_WINDOW, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, normalizeCapsuleQuotaWindow, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
 const SUPPORTED_LOCALE_ENTRIES = Object.freeze([
 Object.freeze({
 locale: 'zh-CN',
@@ -102,9 +102,12 @@ const TOPBAR_SLOT_KEYS = Object.freeze([
 'cache_ttl',
 'session_tokens',
 'quota_auto',
+'quota_current',
+'gemini_quota',
+'claude_quota',
+'argon_weekly',
 'gemini_5h',
 'gemini_weekly',
-'argon_weekly',
 'claude_5h',
 'claude_weekly',
 ]);
@@ -1474,12 +1477,23 @@ const CAPSULE_PCT_SLOT_KEYS = Object.freeze([
 'context',
 'cache_hit',
 'quota_auto',
+'quota_current',
+'gemini_quota',
+'claude_quota',
+'argon_weekly',
 'gemini_5h',
 'gemini_weekly',
-'argon_weekly',
 'claude_5h',
 'claude_weekly',
 ]);
+const CAPSULE_QUOTA_WINDOW_SLOT_KEYS = Object.freeze([
+'quota_current',
+'gemini_quota',
+'claude_quota',
+'argon_weekly',
+]);
+const CAPSULE_QUOTA_WINDOW_MODES = Object.freeze(['both','5h','weekly']);
+const DEFAULT_CAPSULE_QUOTA_WINDOW = 'both';
 const CAPSULE_GRAPHIC_MODES = Object.freeze(['ring','bar','text']);
 const CAPSULE_CONTEXT_HOVER_LEGEND_MODES = Object.freeze([
 'detailed_list',
@@ -1666,6 +1680,9 @@ if(k === 'cache_hit' || k === 'cache')return 'cache';
 if(k === 'context' || k === 'context_usage')return 'context';
 if(
 k === 'quota_auto' ||
+k === 'quota_current' ||
+k === 'gemini_quota' ||
+k === 'claude_quota' ||
 k === 'quota_tightest' ||
 k === 'gemini_5h' ||
 k === 'gemini_weekly' ||
@@ -1724,10 +1741,21 @@ if(val === 'detailed')return 'detailed';
 if(val === 'hidden')return 'hidden';
 return DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE;
 }
+function normalizeCapsuleQuotaWindow(raw){
+const val = String(raw ?? '')
+.trim()
+.toLowerCase();
+if(val === '5h' || val === 'five_hour' || val === '5hour')return '5h';
+if(val === 'weekly' || val === 'week' || val === 'wk')return 'weekly';
+return DEFAULT_CAPSULE_QUOTA_WINDOW;
+}
 function getDefaultCapsuleSlotConfig(slotKey){
 const hasRingDefault =
 slotKey === 'context' ||
 slotKey === 'quota_auto' ||
+slotKey === 'quota_current' ||
+slotKey === 'gemini_quota' ||
+slotKey === 'claude_quota' ||
 slotKey === 'gemini_5h' ||
 slotKey === 'gemini_weekly' ||
 slotKey === 'argon_weekly' ||
@@ -1740,6 +1768,9 @@ graphic: hasRingDefault ? 'ring' : 'text',
 if(slotKey === 'context'){
 base.hoverLegendMode = DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE;
 }
+if(CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)){
+base.quotaWindow = DEFAULT_CAPSULE_QUOTA_WINDOW;
+}
 return base;
 }
 function resolveCapsuleSlotConfig(slotKey,settings = null){
@@ -1750,11 +1781,14 @@ const density = raw.density === 'compact' ? 'compact' : 'full';
 const canGraphic = CAPSULE_PCT_SLOT_KEYS.includes(slotKey);
 const graphic =
 canGraphic && CAPSULE_GRAPHIC_MODES.includes(raw.graphic)? raw.graphic : def.graphic;
+const out ={density,graphic};
 if(slotKey === 'context'){
-const hoverLegendMode = normalizeCapsuleContextHoverLegendMode(raw.hoverLegendMode);
-return{density,graphic,hoverLegendMode};
+out.hoverLegendMode = normalizeCapsuleContextHoverLegendMode(raw.hoverLegendMode);
 }
-return{density,graphic};
+if(CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)){
+out.quotaWindow = normalizeCapsuleQuotaWindow(raw.quotaWindow);
+}
+return out;
 }
 function normalizeCapsuleSlotConfigs(raw){
 if(!raw || typeof raw !== 'object' || Array.isArray(raw))return{};
@@ -1773,8 +1807,14 @@ key === 'context'
 ? normalizeCapsuleContextHoverLegendMode(val.hoverLegendMode)
 : undefined;
 const legendChanged = key === 'context' && hoverLegendMode !== def.hoverLegendMode;
-if(density !== def.density || graphic !== def.graphic || legendChanged){
-out[key]= legendChanged ?{density,graphic,hoverLegendMode} :{density,graphic};
+const hasQuotaWindow = CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(key);
+const quotaWindow = hasQuotaWindow ? normalizeCapsuleQuotaWindow(val.quotaWindow): undefined;
+const windowChanged = hasQuotaWindow && quotaWindow !== def.quotaWindow;
+if(density !== def.density || graphic !== def.graphic || legendChanged || windowChanged){
+const entry ={density,graphic};
+if(legendChanged)entry.hoverLegendMode = hoverLegendMode;
+if(windowChanged)entry.quotaWindow = quotaWindow;
+out[key]= entry;
 }
 }
 return out;
@@ -1963,15 +2003,22 @@ function getDefaultCliSlotConfig(slotKey){
 const hasGaugeDefault =
 slotKey === 'context' ||
 slotKey === 'quota_auto' ||
+slotKey === 'quota_current' ||
+slotKey === 'gemini_quota' ||
+slotKey === 'claude_quota' ||
 slotKey === 'gemini_5h' ||
 slotKey === 'gemini_weekly' ||
 slotKey === 'argon_weekly' ||
 slotKey === 'claude_5h' ||
 slotKey === 'claude_weekly';
-return{
+const base ={
 density: 'full',
 graphic: hasGaugeDefault ? 'pill' : 'text',
 };
+if(CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)){
+base.quotaWindow = DEFAULT_CAPSULE_QUOTA_WINDOW;
+}
+return base;
 }
 function resolveCliSlotConfig(slotKey,settings = null){
 const def = getDefaultCliSlotConfig(slotKey);
@@ -1981,7 +2028,11 @@ const density = raw.density === 'compact' ? 'compact' : 'full';
 const canGraphic = CAPSULE_PCT_SLOT_KEYS.includes(slotKey);
 const graphic =
 canGraphic && CLI_GRAPHIC_MODES.includes(raw.graphic)? raw.graphic : def.graphic;
-return{density,graphic};
+const out ={density,graphic};
+if(CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)){
+out.quotaWindow = normalizeCapsuleQuotaWindow(raw.quotaWindow);
+}
+return out;
 }
 function normalizeCliSlotConfigs(raw){
 if(!raw || typeof raw !== 'object' || Array.isArray(raw))return{};
@@ -1995,8 +2046,11 @@ const density = val.density === 'compact' ? 'compact' : 'full';
 const canGraphic = CAPSULE_PCT_SLOT_KEYS.includes(key);
 const graphic =
 canGraphic && CLI_GRAPHIC_MODES.includes(val.graphic)? val.graphic : def.graphic;
-if(density !== def.density || graphic !== def.graphic){
-out[key]={density,graphic};
+const hasQuotaWindow = CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(key);
+const quotaWindow = hasQuotaWindow ? normalizeCapsuleQuotaWindow(val.quotaWindow): undefined;
+const windowChanged = hasQuotaWindow && quotaWindow !== def.quotaWindow;
+if(density !== def.density || graphic !== def.graphic || windowChanged){
+out[key]= windowChanged ?{density,graphic,quotaWindow} :{density,graphic};
 }
 }
 return out;
@@ -2599,7 +2653,7 @@ family,
 familyDefaultSec,
 };
 }
-return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
+return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_MODES, DEFAULT_CAPSULE_QUOTA_WINDOW, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, normalizeCapsuleQuotaWindow, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
 })();
 
 // --- shared/currency-catalog.mjs ---
@@ -2752,7 +2806,7 @@ return { DEFAULT_DISPLAY_CURRENCY, LOCALE_DEFAULT_CURRENCY, CURRENCY_CATALOG, SU
 })();
 
 // --- shared/telemetry-display-rules.mjs ---
-const { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier } = (() => {
+const { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, resolveQuotaPoolKeyFromModelText, applyHostSelectedModelToQuotas, resolveQuotaSlotWindowCapabilities, resolveQuotaSlotPair, resolveCurrentModelQuotaPair, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier } = (() => {
 const THIRD_PARTY_POOL_RE =
 /3p|claude|anthropic|fable|gpt|openai|oss|sonnet|opus|haiku|third[-_\s]?party/i;
 
@@ -2895,10 +2949,220 @@ if(!pool || typeof pool !== 'object')return false;
 if(pool.poolKey === 'Argon' || pool.family === 'Argon')return true;
 return /\bargon\b/i.test(String(pool.poolKey || pool.poolLabel || pool.family || ''));
 }
+function isCarbonPoolObject(pool){
+if(!pool || typeof pool !== 'object')return false;
+if(pool.poolKey === 'Carbon' || pool.family === 'Carbon')return true;
+return /\bcarbon\b/i.test(String(pool.poolKey || pool.poolLabel || pool.family || ''));
+}
+function isStandardGeminiPoolObject(pool){
+if(!pool || typeof pool !== 'object')return false;
+if(pool.poolKey === 'Gemini' || pool.family === 'Gemini')return true;
+const label = String(pool.poolKey || pool.poolLabel || pool.family || '');
+return /gemini/i.test(label)&& !isArgonPoolObject(pool)&& !isCarbonPoolObject(pool);
+}
 function isClaudePoolObject(pool){
 if(!pool || typeof pool !== 'object')return false;
 if(pool.poolKey === 'Claude & GPT' || pool.family === 'Claude & GPT')return true;
 return isThirdPartyPoolText(pool.poolKey || pool.poolLabel || pool.family || '');
+}
+function resolveQuotaPoolPrefixLetter(pool){
+if(!pool || typeof pool !== 'object')return '';
+if(isClaudePoolObject(pool))return 'C';
+if(isArgonPoolObject(pool))return 'A';
+const label = String(pool.poolKey || pool.poolLabel || pool.family || '');
+if(/gemini|carbon|neon|flash|pro/i.test(label))return 'G';
+return '';
+}
+
+function resolveQuotaPoolKeyFromModelText(rawText,quotas = null){
+const clean = String(rawText || '').trim();
+if(!clean)return '';
+const pools = Array.isArray(quotas?.pools)? quotas.pools :[];
+if(
+/\b(?:claude|sonnet|opus|haiku|fable|gpt|chatgpt|openai|o[134](?:[-_\s]|$)|llama|deepseek|qwen|mistral|oss)\b/i.test(
+clean
+)
+){
+return 'Claude & GPT';
+}
+if(/\bcarbon\b/i.test(clean)){
+return pools.some(isCarbonPoolObject)? 'Carbon' : 'Gemini';
+}
+if(/\bargon\b/i.test(clean)){
+return pools.some(isArgonPoolObject)? 'Argon' : 'Gemini';
+}
+if(/\b(?:gemini|neon|hydrogen|helix|flash|pro|orchestrator)\b/i.test(clean)){
+return 'Gemini';
+}
+return '';
+}
+
+function applyHostSelectedModelToQuotas(quotas,selectedModelText){
+if(!quotas || typeof quotas !== 'object' || !selectedModelText)return quotas;
+const targetPoolKey = resolveQuotaPoolKeyFromModelText(selectedModelText,quotas);
+if(!targetPoolKey)return quotas;
+const pools = Array.isArray(quotas.pools)? quotas.pools :[];
+let matched = null;
+if(targetPoolKey === 'Claude & GPT'){
+matched = pools.find(isClaudePoolObject)|| null;
+} else if(targetPoolKey === 'Argon'){
+matched = pools.find(isArgonPoolObject)|| null;
+} else if(targetPoolKey === 'Carbon'){
+matched = pools.find(isCarbonPoolObject)|| null;
+} else if(targetPoolKey === 'Gemini'){
+matched =
+pools.find(isStandardGeminiPoolObject)||
+pools.find((p)=> !isClaudePoolObject(p)&& hasPoolQuotaNumbers(p))||
+null;
+}
+if(!matched)return quotas;
+const curPool = quotas.activePool;
+if(
+curPool &&
+(curPool === matched ||
+(curPool.poolKey && matched.poolKey && curPool.poolKey === matched.poolKey))
+){
+return quotas;
+}
+return{
+...quotas,
+activePool: matched,
+};
+}
+function buildPoolWindowDetail(pool,windowTag,pct,fallbackLabel = ''){
+if(pct == null || !Number.isFinite(Number(pct)))return null;
+return{
+roundedPct: Math.max(0,Math.min(100,Math.round(Number(pct)))),
+prefixLetter: resolveQuotaPoolPrefixLetter(pool),
+poolKey: String(pool?.poolKey || pool?.family || ''),
+poolLabel: String(pool?.poolLabel || pool?.family || fallbackLabel || ''),
+windowTag,
+};
+}
+function resolveTargetPoolForQuotaSlot(quotas,slotKey){
+if(!quotas || typeof quotas !== 'object')return null;
+const pools = Array.isArray(quotas.pools)? quotas.pools :[];
+const activePool = quotas.activePool || null;
+if(slotKey === 'gemini_quota'){
+const stdGemini = pools.find(isStandardGeminiPoolObject);
+if(stdGemini && hasPoolQuotaNumbers(stdGemini))return stdGemini;
+if(isStandardGeminiPoolObject(activePool)&& hasPoolQuotaNumbers(activePool)){
+return activePool;
+}
+return stdGemini || null;
+}
+if(slotKey === 'claude_quota'){
+const claudePool = pools.find(isClaudePoolObject);
+if(claudePool && hasPoolQuotaNumbers(claudePool))return claudePool;
+if(isClaudePoolObject(activePool)&& hasPoolQuotaNumbers(activePool)){
+return activePool;
+}
+return claudePool || null;
+}
+if(slotKey === 'argon_weekly'){
+const argonPool = pools.find(isArgonPoolObject);
+if(argonPool && hasPoolQuotaNumbers(argonPool))return argonPool;
+if(isArgonPoolObject(activePool)&& hasPoolQuotaNumbers(activePool)){
+return activePool;
+}
+return argonPool || null;
+}
+if(slotKey === 'quota_current'){
+if(activePool && hasPoolQuotaNumbers(activePool))return activePool;
+const stdGemini = pools.find((p)=> isStandardGeminiPoolObject(p)&& hasPoolQuotaNumbers(p));
+if(stdGemini)return stdGemini;
+const claudePool = pools.find((p)=> isClaudePoolObject(p)&& hasPoolQuotaNumbers(p));
+if(claudePool)return claudePool;
+return pools.find(hasPoolQuotaNumbers)|| null;
+}
+return null;
+}
+
+function resolveQuotaSlotWindowCapabilities(slotKey,quotas = null){
+const hasLiveData = hasAnyAvailableQuotaPool(quotas);
+if(!hasLiveData){
+if(slotKey === 'argon_weekly'){
+return{has5h: false,hasWeekly: true,hasMultipleWindows: false};
+}
+if(slotKey === 'quota_current' || slotKey === 'gemini_quota' || slotKey === 'claude_quota'){
+return{has5h: true,hasWeekly: true,hasMultipleWindows: true};
+}
+return{has5h: false,hasWeekly: false,hasMultipleWindows: false};
+}
+if(slotKey === 'quota_current'){
+const pools = Array.isArray(quotas?.pools)? quotas.pools :[];
+const activePool = quotas?.activePool || null;
+const candidates =[...pools];
+if(activePool && !candidates.includes(activePool))candidates.push(activePool);
+let has5h = false;
+let hasWeekly = false;
+for(const p of candidates){
+if(!p || p.isAvailable === false)continue;
+if(readPool5hRemainingPct(p)!= null)has5h = true;
+if(readPoolWeeklyRemainingPct(p)!= null)hasWeekly = true;
+}
+if(!hasWeekly && readPool5hRemainingPct(quotas?.weekly)!= null){
+hasWeekly = true;
+}
+return{has5h,hasWeekly,hasMultipleWindows: has5h && hasWeekly};
+}
+if(slotKey === 'gemini_quota' || slotKey === 'claude_quota' || slotKey === 'argon_weekly'){
+const pool = resolveTargetPoolForQuotaSlot(quotas,slotKey);
+const has5h = readPool5hRemainingPct(pool)!= null;
+const hasWeekly = readPoolWeeklyRemainingPct(pool)!= null;
+return{has5h,hasWeekly,hasMultipleWindows: has5h && hasWeekly};
+}
+return{has5h: false,hasWeekly: false,hasMultipleWindows: false};
+}
+
+function resolveQuotaSlotPair(quotas,slotKey,quotaWindow = 'both'){
+if(!quotas || typeof quotas !== 'object')return null;
+const pool = resolveTargetPoolForQuotaSlot(quotas,slotKey);
+let own5h = pool ? buildPoolWindowDetail(pool,'5h',readPool5hRemainingPct(pool)): null;
+let ownWk = pool ? buildPoolWindowDetail(pool,'weekly',readPoolWeeklyRemainingPct(pool)): null;
+if(!own5h && !ownWk && slotKey === 'quota_current'){
+const legacyWk = readPool5hRemainingPct(quotas.weekly);
+if(legacyWk != null){
+ownWk = buildPoolWindowDetail(
+{family: quotas.weekly?.poolFamily || ''},
+'weekly',
+legacyWk,
+quotas.weekly?.poolFamily || ''
+);
+}
+}
+if(!own5h && !ownWk)return null;
+const has5h = Boolean(own5h);
+const hasWeekly = Boolean(ownWk);
+const pref = quotaWindow === '5h' || quotaWindow === 'weekly' ? quotaWindow : 'both';
+let d5h = null;
+let dWk = null;
+if(pref === '5h'){
+if(own5h)d5h = own5h;
+else dWk = ownWk;
+} else if(pref === 'weekly'){
+if(ownWk)dWk = ownWk;
+else d5h = own5h;
+} else{
+d5h = own5h;
+dWk = ownWk;
+}
+const pcts =[];
+if(d5h)pcts.push(d5h.roundedPct);
+if(dWk)pcts.push(dWk.roundedPct);
+const effectiveWindow = d5h && dWk ? 'both' : d5h ? '5h' : 'weekly';
+return{
+d5h,
+dWk,
+tightestPct: Math.min(...pcts),
+effectiveWindow,
+has5h,
+hasWeekly,
+};
+}
+
+function resolveCurrentModelQuotaPair(quotas,quotaWindow = 'both'){
+return resolveQuotaSlotPair(quotas,'quota_current',quotaWindow);
 }
 function hasPoolQuotaNumbers(pool){
 if(!pool || typeof pool !== 'object' || pool.isAvailable === false)return false;
@@ -2940,7 +3204,7 @@ return true;
 return false;
 }
 
-function resolveCapsuleQuotaSlotPct(quotas,slotKey){
+function resolveCapsuleQuotaSlotPct(quotas,slotKey,quotaWindow = 'both'){
 if(!quotas || typeof quotas !== 'object')return null;
 const pools = Array.isArray(quotas.pools)? quotas.pools :[];
 const activePool = quotas.activePool || null;
@@ -2970,14 +3234,14 @@ if(pWk != null)candidates.push(pWk);
 if(!candidates.length)return null;
 return Math.max(0,Math.min(100,Math.round(Math.min(...candidates))));
 }
-if(slotKey === 'argon_weekly'){
-const argonPool = pools.find(isArgonPoolObject);
-let argonPct = readPoolWeeklyRemainingPct(argonPool);
-if(argonPct == null && isArgonPoolObject(activePool)){
-argonPct = readPoolWeeklyRemainingPct(activePool);
-}
-if(argonPct == null || !Number.isFinite(argonPct))return null;
-return Math.max(0,Math.min(100,Math.round(argonPct)));
+if(
+slotKey === 'quota_current' ||
+slotKey === 'gemini_quota' ||
+slotKey === 'claude_quota' ||
+slotKey === 'argon_weekly'
+){
+const pair = resolveQuotaSlotPair(quotas,slotKey,quotaWindow);
+return pair ? pair.tightestPct : null;
 }
 const isClaude = slotKey.startsWith('claude_');
 const isWeekly = slotKey.endsWith('_weekly');
@@ -3406,7 +3670,7 @@ if(v < 50)return 'moderate';
 if(v < 75)return 'warn';
 return 'danger';
 }
-return { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier };
+return { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, resolveQuotaPoolKeyFromModelText, applyHostSelectedModelToQuotas, resolveQuotaSlotWindowCapabilities, resolveQuotaSlotPair, resolveCurrentModelQuotaPair, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier };
 })();
 
 // --- shared/window-bridge-protocol.mjs ---
@@ -4301,9 +4565,12 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'capMetric.cache_hit': '缓存命中率 (%)',
 'capMetric.session_tokens': '会话总 Token',
 'capMetric.quota_auto': '自动紧俏额度',
+"capMetric.quota_current": "当前模型额度",
+'capMetric.gemini_quota': 'Gemini 额度',
+'capMetric.claude_quota': 'Claude 额度',
 'capMetric.gemini_5h': 'Gemini 5h 额度',
 'capMetric.gemini_weekly': 'Gemini 周额度',
-'capMetric.argon_weekly': 'Argon 周额度',
+'capMetric.argon_weekly': 'Argon 额度',
 'capMetric.claude_5h': 'Claude 5h 额度',
 'capMetric.claude_weekly': 'Claude 周额度',
 
@@ -5778,6 +6045,10 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'settings.str.densityFull': '繁（完整）',
 'settings.str.densityCompact': '简（极简）',
 'settings.str.slotGraphicLabel': '图形样式',
+'settings.str.slotQuotaWindowLabel': '周期',
+'settings.str.quotaWindowBoth': '5h + 周',
+'settings.str.quotaWindow5h': '5h',
+'settings.str.quotaWindowWeekly': '周',
 'settings.str.slotContextLegendLabel': '单项悬停明细',
 'settings.str.graphicRing': '圆环',
 'settings.str.graphicBar': '进度条',
@@ -6213,9 +6484,12 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "capMetric.cache_hit": "快取命中率 (%)",
 "capMetric.session_tokens": "工作階段總 Token",
 "capMetric.quota_auto": "自動最緊額度",
+"capMetric.quota_current": "目前模型額度",
+'capMetric.gemini_quota': 'Gemini 額度',
+'capMetric.claude_quota': 'Claude 額度',
 "capMetric.gemini_5h": "Gemini 5h 額度",
 "capMetric.gemini_weekly": "Gemini 週額度",
-"capMetric.argon_weekly": "Argon 週額度",
+"capMetric.argon_weekly": 'Argon 額度',
 "capMetric.claude_5h": "Claude 5h 額度",
 "capMetric.claude_weekly": "Claude 週額度",
 "ovMetric.tps": "輸出速度",
@@ -7672,6 +7946,10 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 'settings.str.densityFull': '繁（完整）',
 'settings.str.densityCompact': '簡（極簡）',
 'settings.str.slotGraphicLabel': '圖形樣式',
+'settings.str.slotQuotaWindowLabel': '週期',
+'settings.str.quotaWindowBoth': '5h + 週',
+'settings.str.quotaWindow5h': '5h',
+'settings.str.quotaWindowWeekly': '週',
 'settings.str.slotContextLegendLabel': '單項懸停明細',
 'settings.str.graphicRing': '圓環',
 'settings.str.graphicBar': '進度條',
@@ -8113,9 +8391,12 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'capMetric.cache_hit': 'Cache Hit Rate (%)',
 'capMetric.session_tokens': 'Session Tokens',
 'capMetric.quota_auto': 'Auto Tightest Quota',
+"capMetric.quota_current": "Current Model Quota",
+'capMetric.gemini_quota': 'Gemini Quota',
+'capMetric.claude_quota': 'Claude Quota',
 'capMetric.gemini_5h': 'Gemini 5h Quota',
 'capMetric.gemini_weekly': 'Gemini Weekly Quota',
-'capMetric.argon_weekly': 'Argon Weekly Quota',
+'capMetric.argon_weekly': 'Argon Quota',
 'capMetric.claude_5h': 'Claude 5h Quota',
 'capMetric.claude_weekly': 'Claude Weekly Quota',
 
@@ -9590,6 +9871,10 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'settings.str.densityFull': 'Full',
 'settings.str.densityCompact': 'Compact',
 'settings.str.slotGraphicLabel': 'Visual Style',
+'settings.str.slotQuotaWindowLabel': 'Window',
+'settings.str.quotaWindowBoth': '5h + Wk',
+'settings.str.quotaWindow5h': '5h',
+'settings.str.quotaWindowWeekly': 'Wk',
 'settings.str.slotContextLegendLabel': 'Single-Slot List',
 'settings.str.graphicRing': 'Ring',
 'settings.str.graphicBar': 'Bar',
@@ -10024,9 +10309,12 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "capMetric.cache_hit": "キャッシュヒット率 (%)",
 "capMetric.session_tokens": "セッション総トークン",
 "capMetric.quota_auto": "最も逼迫したクォータ",
+"capMetric.quota_current": "現在のモデルクォータ",
+'capMetric.gemini_quota': 'Gemini クォータ',
+'capMetric.claude_quota': 'Claude クォータ',
 "capMetric.gemini_5h": "Gemini 5h クォータ",
 "capMetric.gemini_weekly": "Gemini 週間クォータ",
-"capMetric.argon_weekly": "Argon 週間クォータ",
+"capMetric.argon_weekly": 'Argon クォータ',
 "capMetric.claude_5h": "Claude 5h クォータ",
 "capMetric.claude_weekly": "Claude 週間クォータ",
 "ovMetric.tps": "出力速度",
@@ -11483,6 +11771,10 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 'settings.str.densityFull': '詳細',
 'settings.str.densityCompact': '簡易',
 'settings.str.slotGraphicLabel': 'グラフィック',
+'settings.str.slotQuotaWindowLabel': '期間',
+'settings.str.quotaWindowBoth': '5h + 週',
+'settings.str.quotaWindow5h': '5h',
+'settings.str.quotaWindowWeekly': '週',
 'settings.str.slotContextLegendLabel': '単項ホバー明細',
 'settings.str.graphicRing': 'リング',
 'settings.str.graphicBar': 'バー',
@@ -11917,9 +12209,12 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "capMetric.cache_hit": "캐시 적중률 (%)",
 "capMetric.session_tokens": "세션 총 토큰",
 "capMetric.quota_auto": "자동 최소 잔여 할당량",
+"capMetric.quota_current": "현재 모델 할당량",
+'capMetric.gemini_quota': 'Gemini 할당량',
+'capMetric.claude_quota': 'Claude 할당량',
 "capMetric.gemini_5h": "Gemini 5시간 할당량",
 "capMetric.gemini_weekly": "Gemini 주간 할당량",
-"capMetric.argon_weekly": "Argon 주간 할당량",
+"capMetric.argon_weekly": 'Argon 할당량',
 "capMetric.claude_5h": "Claude 5시간 할당량",
 "capMetric.claude_weekly": "Claude 주간 할당량",
 "ovMetric.tps": "출력 속도",
@@ -13376,6 +13671,10 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 'settings.str.densityFull': '상세',
 'settings.str.densityCompact': '간략',
 'settings.str.slotGraphicLabel': '시각 스타일',
+'settings.str.slotQuotaWindowLabel': '기간',
+'settings.str.quotaWindowBoth': '5h + 주',
+'settings.str.quotaWindow5h': '5h',
+'settings.str.quotaWindowWeekly': '주',
 'settings.str.slotContextLegendLabel': '단일 호버 상세',
 'settings.str.graphicRing': '원형',
 'settings.str.graphicBar': '막대',
@@ -13810,9 +14109,12 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "capMetric.cache_hit": "Cache-Trefferrate (%)",
 "capMetric.session_tokens": "Sitzungs-Tokens",
 "capMetric.quota_auto": "Auto: Knappstes Kontingent",
+"capMetric.quota_current": "Aktuelles Modell-Kontingent",
+'capMetric.gemini_quota': 'Gemini-Kontingent',
+'capMetric.claude_quota': 'Claude-Kontingent',
 "capMetric.gemini_5h": "Gemini 5h-Kontingent",
 "capMetric.gemini_weekly": "Gemini Wochenkontingent",
-"capMetric.argon_weekly": "Argon Wochenkontingent",
+"capMetric.argon_weekly": 'Argon-Kontingent',
 "capMetric.claude_5h": "Claude 5h-Kontingent",
 "capMetric.claude_weekly": "Claude Wochenkontingent",
 "ovMetric.tps": "Ausgabetempo",
@@ -15269,6 +15571,10 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 'settings.str.densityFull': 'Voll',
 'settings.str.densityCompact': 'Kompakt',
 'settings.str.slotGraphicLabel': 'Grafikstil',
+'settings.str.slotQuotaWindowLabel': 'Zeitraum',
+'settings.str.quotaWindowBoth': '5h + Wo',
+'settings.str.quotaWindow5h': '5h',
+'settings.str.quotaWindowWeekly': 'Wo',
 'settings.str.slotContextLegendLabel': 'Einzel-Hover-Liste',
 'settings.str.graphicRing': 'Ring',
 'settings.str.graphicBar': 'Balken',
@@ -15703,9 +16009,12 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "capMetric.cache_hit": "Taux de cache (%)",
 "capMetric.session_tokens": "Tokens de session",
 "capMetric.quota_auto": "Quota le plus bas (auto)",
+"capMetric.quota_current": "Quota du modèle actif",
+'capMetric.gemini_quota': 'Quota Gemini',
+'capMetric.claude_quota': 'Quota Claude',
 "capMetric.gemini_5h": "Quota Gemini 5h",
 "capMetric.gemini_weekly": "Quota hebdo Gemini",
-"capMetric.argon_weekly": "Quota hebdo Argon",
+"capMetric.argon_weekly": 'Quota Argon',
 "capMetric.claude_5h": "Quota Claude 5h",
 "capMetric.claude_weekly": "Quota hebdo Claude",
 "ovMetric.tps": "Vitesse de sortie",
@@ -17162,6 +17471,10 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 'settings.str.densityFull': 'Complet',
 'settings.str.densityCompact': 'Compact',
 'settings.str.slotGraphicLabel': 'Style visuel',
+'settings.str.slotQuotaWindowLabel': 'Période',
+'settings.str.quotaWindowBoth': '5h + Sem',
+'settings.str.quotaWindow5h': '5h',
+'settings.str.quotaWindowWeekly': 'Sem',
 'settings.str.slotContextLegendLabel': 'Liste au survol',
 'settings.str.graphicRing': 'Anneau',
 'settings.str.graphicBar': 'Barre',
@@ -17603,9 +17916,12 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'capMetric.cache_hit': 'Tỉ lệ Cache Hit (%)',
 'capMetric.session_tokens': 'Tổng Token phiên',
 'capMetric.quota_auto': 'Quota sắp hết nhất',
+"capMetric.quota_current": "Quota model hiện tại",
+'capMetric.gemini_quota': 'Hạn mức Gemini',
+'capMetric.claude_quota': 'Hạn mức Claude',
 'capMetric.gemini_5h': 'Quota Gemini 5 giờ',
 'capMetric.gemini_weekly': 'Quota Gemini Tuần',
-'capMetric.argon_weekly': 'Quota Argon Tuần',
+'capMetric.argon_weekly': 'Hạn mức Argon',
 'capMetric.claude_5h': 'Quota Claude 5 giờ',
 'capMetric.claude_weekly': 'Quota Claude Tuần',
 
@@ -19080,6 +19396,10 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'settings.str.densityFull': 'Đầy đủ',
 'settings.str.densityCompact': 'Tối giản',
 'settings.str.slotGraphicLabel': 'Kiểu đồ họa',
+'settings.str.slotQuotaWindowLabel': 'Chu kỳ',
+'settings.str.quotaWindowBoth': '5h + Tuần',
+'settings.str.quotaWindow5h': '5h',
+'settings.str.quotaWindowWeekly': 'Tuần',
 'settings.str.slotContextLegendLabel': 'Chi tiết hover đơn',
 'settings.str.graphicRing': 'Vòng tròn',
 'settings.str.graphicBar': 'Thanh',
@@ -19521,9 +19841,12 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'capMetric.cache_hit': 'Попадание в кэш (%)',
 'capMetric.session_tokens': 'Токены сессии',
 'capMetric.quota_auto': 'Ближайшая квота',
+"capMetric.quota_current": "Квота текущей модели",
+'capMetric.gemini_quota': 'Квота Gemini',
+'capMetric.claude_quota': 'Квота Claude',
 'capMetric.gemini_5h': 'Квота Gemini 5ч',
 'capMetric.gemini_weekly': 'Квота Gemini нед.',
-'capMetric.argon_weekly': 'Квота Argon нед.',
+'capMetric.argon_weekly': 'Квота Argon',
 'capMetric.claude_5h': 'Квота Claude 5ч',
 'capMetric.claude_weekly': 'Квота Claude нед.',
 
@@ -20998,6 +21321,10 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'settings.str.densityFull': 'Полный',
 'settings.str.densityCompact': 'Краткий',
 'settings.str.slotGraphicLabel': 'Графика',
+'settings.str.slotQuotaWindowLabel': 'Период',
+'settings.str.quotaWindowBoth': '5ч + Нед',
+'settings.str.quotaWindow5h': '5ч',
+'settings.str.quotaWindowWeekly': 'Нед',
 'settings.str.slotContextLegendLabel': 'Детали при наведении',
 'settings.str.graphicRing': 'Кольцо',
 'settings.str.graphicBar': 'Полоса',
@@ -21439,9 +21766,12 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'capMetric.cache_hit': 'Tasso hit cache (%)',
 'capMetric.session_tokens': 'Token sessione',
 'capMetric.quota_auto': 'Quota più stretta (auto)',
+"capMetric.quota_current": "Quota modello attivo",
+'capMetric.gemini_quota': 'Quota Gemini',
+'capMetric.claude_quota': 'Quota Claude',
 'capMetric.gemini_5h': 'Quota Gemini 5h',
 'capMetric.gemini_weekly': 'Quota Gemini settimanale',
-'capMetric.argon_weekly': 'Quota Argon settimanale',
+'capMetric.argon_weekly': 'Quota Argon',
 'capMetric.claude_5h': 'Quota Claude 5h',
 'capMetric.claude_weekly': 'Quota Claude settimanale',
 
@@ -22916,6 +23246,10 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'settings.str.densityFull': 'Completa',
 'settings.str.densityCompact': 'Compatta',
 'settings.str.slotGraphicLabel': 'Stile grafico',
+'settings.str.slotQuotaWindowLabel': 'Periodo',
+'settings.str.quotaWindowBoth': '5h + Sett',
+'settings.str.quotaWindow5h': '5h',
+'settings.str.quotaWindowWeekly': 'Sett',
 'settings.str.slotContextLegendLabel': 'Dettagli hover singolo',
 'settings.str.graphicRing': 'Anello',
 'settings.str.graphicBar': 'Barra',
@@ -44728,6 +45062,12 @@ return { createModelFitChart };
 // --- src/registries/metricRegistry.js ---
 const { CAPSULE_METRIC_KEYS, getCapsuleMetricOptions, getOverviewMetricOptions, splitMetricValueAndUnit, resolveAdaptiveSparklineSpec, extractOverviewMetricSeries, buildSparklineGeometry, resolveQuotaCapsuleSummary, resolveSpecificQuotaSlotSummary, resolveCapsuleMetricPresentation, resolveOverviewMetricCell } = (() => {
 const CAPSULE_METRIC_KEYS = TOPBAR_SLOT_KEYS;
+const LEGACY_SPLIT_QUOTA_SLOT_KEYS = new Set([
+'gemini_5h',
+'gemini_weekly',
+'claude_5h',
+'claude_weekly',
+]);
 function getCapsuleMetricOptions({
 quotas = null,
 selectedSlots =[],
@@ -44741,9 +45081,12 @@ const showCacheTtl =
 (includeCacheTtl && settings?.promptCacheAlertEnabled === true)||
 selectedSet.has('cache_ttl');
 return CAPSULE_METRIC_KEYS.filter((key)=>{
+if(LEGACY_SPLIT_QUOTA_SLOT_KEYS.has(key)){
+return selectedSet.has(key);
+}
 if(key === 'argon_weekly')return showArgonWeekly;
 if(key === 'cache_ttl')return showCacheTtl;
-if((key === 'claude_5h' || key === 'claude_weekly')&& hideClaudeSlots){
+if(key === 'claude_quota' && hideClaudeSlots){
 return selectedSet.has(key);
 }
 return true;
@@ -45060,15 +45403,47 @@ function resolveQuotaCapsulePrefix(metricKey,quotaSum){
 const wkCompact = t('fmt.weekCompact');
 if(metricKey === 'gemini_5h')return 'G5h';
 if(metricKey === 'gemini_weekly')return `G${wkCompact}`;
-if(metricKey === 'argon_weekly')return `A${wkCompact}`;
 if(metricKey === 'claude_5h')return 'C5h';
 if(metricKey === 'claude_weekly')return `C${wkCompact}`;
 if(quotaSum?.poolPrefix)return quotaSum.poolPrefix;
+if(metricKey === 'gemini_quota')return 'G5h';
+if(metricKey === 'claude_quota')return 'C5h';
+if(metricKey === 'argon_weekly')return `A${wkCompact}`;
 return t('fmt.quotaPrefix');
 }
 
-function resolveSpecificQuotaSlotSummary(quotas,slotKey){
-const rounded = resolveCapsuleQuotaSlotPct(quotas,slotKey);
+function resolveSpecificQuotaSlotSummary(quotas,slotKey,quotaWindow = 'both'){
+if(CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)){
+const pair = resolveQuotaSlotPair(quotas,slotKey,quotaWindow);
+if(!pair)return null;
+const wkCompact = t('fmt.weekCompact');
+const{d5h,dWk,tightestPct} = pair;
+if(d5h && dWk){
+const p5 = d5h.prefixLetter ? `${d5h.prefixLetter}5h` : '5h';
+const wkLabel =
+dWk.prefixLetter && dWk.prefixLetter !== d5h.prefixLetter
+? `${dWk.prefixLetter}${wkCompact}`
+: wkCompact;
+return{
+roundedPct: tightestPct,
+shortText: t('capsule.quotaLeft',{pct: tightestPct}),
+poolPrefix: p5,
+fullText: `${d5h.roundedPct}% · ${wkLabel} ${dWk.roundedPct}%`,
+compactText: `${d5h.roundedPct}/${dWk.roundedPct}`,
+};
+}
+const single = d5h || dWk;
+const winTag = single.windowTag === '5h' ? '5h' : wkCompact;
+const poolPrefix = single.prefixLetter ? `${single.prefixLetter}${winTag}` : winTag;
+return{
+roundedPct: single.roundedPct,
+shortText: t('capsule.quotaLeft',{pct: single.roundedPct}),
+poolPrefix,
+fullText: `${single.roundedPct}%`,
+compactText: String(single.roundedPct),
+};
+}
+const rounded = resolveCapsuleQuotaSlotPct(quotas,slotKey,quotaWindow);
 if(rounded == null)return null;
 return{
 roundedPct: rounded,
@@ -45463,7 +45838,7 @@ danger: false,
 const hideUnavailableSpecificPoolSlot =
 slotCtx.hasTelemetry &&
 ((metricKey === 'argon_weekly' && !hasArgonWeeklyQuotaPool(slotCtx.quotas))||
-((metricKey === 'claude_5h' || metricKey === 'claude_weekly')&&
+((metricKey === 'claude_quota' || metricKey === 'claude_5h' || metricKey === 'claude_weekly')&&
 hasAnyAvailableQuotaPool(slotCtx.quotas)&&
 !hasClaudeQuotaPool(slotCtx.quotas)));
 if(hideUnavailableSpecificPoolSlot){
@@ -45495,7 +45870,7 @@ const quotaSum = !slotCtx.hasTelemetry
 ? null
 : metricKey === 'quota_auto'
 ? resolveQuotaCapsuleSummary(slotCtx.quotas)
-: resolveSpecificQuotaSlotSummary(slotCtx.quotas,metricKey);
+: resolveSpecificQuotaSlotSummary(slotCtx.quotas,metricKey,slotCfg.quotaWindow);
 const hasQuotaPct = Boolean(quotaSum && Number.isFinite(quotaSum.roundedPct));
 const clampedPct = hasQuotaPct ? Math.max(0,Math.min(100,quotaSum.roundedPct)): 0;
 const quotaDashOffset = hasQuotaPct
@@ -45520,7 +45895,13 @@ isCompact,
 graphic,
 dashOffset: quotaDashOffset,
 prefix: isCompact ? '' : resolveQuotaCapsulePrefix(metricKey,quotaSum),
-text: hasQuotaPct ?(isCompact ? String(clampedPct): `${clampedPct}%`): isCompact ? '--' : '--%',
+text: hasQuotaPct
+? isCompact
+? quotaSum.compactText || String(clampedPct)
+: quotaSum.fullText || `${clampedPct}%`
+: isCompact
+? '--'
+: '--%',
 toneClass,
 customHex: stage?.customHex || '',
 running: false,
@@ -71962,6 +72343,9 @@ pillPct: null,
 };
 }
 case 'quota_auto':
+case 'quota_current':
+case 'gemini_quota':
+case 'claude_quota':
 case 'gemini_5h':
 case 'gemini_weekly':
 case 'argon_weekly':
@@ -71969,21 +72353,34 @@ case 'claude_5h':
 case 'claude_weekly':{
 const fallbackMap ={
 quota_auto: 64,
+quota_current: 52,
+gemini_quota: 52,
+claude_quota: 32,
 gemini_5h: 64,
 gemini_weekly: 52,
 argon_weekly: 42,
 claude_5h: 32,
 claude_weekly: 59,
 };
+const isUnifiedSlot = CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey);
+const dynamicSummary = isUnifiedSlot
+? resolveSpecificQuotaSlotSummary(quotas,slotKey,slotCfg.quotaWindow)
+: null;
 const prefixMap ={
 quota_auto: t('fmt.cliQuotaAuto'),
+quota_current: `${dynamicSummary?.poolPrefix || 'G5h'} `,
+gemini_quota: `${dynamicSummary?.poolPrefix || 'G5h'} `,
+claude_quota: `${dynamicSummary?.poolPrefix || 'C5h'} `,
 gemini_5h: 'G5h ',
 gemini_weekly: `G${wkCompact} `,
-argon_weekly: `A${wkCompact} `,
+argon_weekly: `${dynamicSummary?.poolPrefix || `A${wkCompact}`} `,
 claude_5h: 'C5h ',
 claude_weekly: `C${wkCompact} `,
 };
-const pct = quotaPct(slotKey,fallbackMap[slotKey]?? 60);
+const pct =
+dynamicSummary && Number.isFinite(dynamicSummary.roundedPct)
+? dynamicSummary.roundedPct
+: quotaPct(slotKey,fallbackMap[slotKey]?? 60);
 const st = stageToneForCli(
 resolveMetricStageStyle('quota',pct,settings,{isRemainingPct: true}),
 'good'
@@ -71991,9 +72388,13 @@ resolveMetricStageStyle('quota',pct,settings,{isRemainingPct: true}),
 if(isCompact && showBar){
 return{prefix: '',text: '',...st,pillPct: pct};
 }
+const displayText = isCompact
+? dynamicSummary?.compactText ||(slotKey === 'quota_current' ? '64/52' : String(pct))
+: dynamicSummary?.fullText ||
+(slotKey === 'quota_current' ? `64% · ${wkCompact} 52%` : `${pct}%`);
 return{
 prefix: isCompact ? '' : prefixMap[slotKey]|| '',
-text: isCompact ? String(pct): `${pct}%`,
+text: displayText,
 ...st,
 pillPct: showBar ? pct : null,
 };
@@ -72160,6 +72561,31 @@ h('span',{className: 'canvas-menu-section-label',text: t('settings.str.slotGraph
 graphicSeg.el,
 ])
 );
+}
+if(CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)){
+const windowCaps = resolveQuotaSlotWindowCapabilities(slotKey,latestQuotas);
+if(windowCaps.hasMultipleWindows){
+const quotaWindowSeg = SegmentedControl({
+ariaLabel: t('settings.str.slotQuotaWindowLabel'),
+modelValue: slotCfg.quotaWindow || 'both',
+options:[
+{value: 'both',label: t('settings.str.quotaWindowBoth')},
+{value: '5h',label: t('settings.str.quotaWindow5h')},
+{value: 'weekly',label: t('settings.str.quotaWindowWeekly')},
+],
+onUpdateModelValue:(val)=> commitCliSlotConfig(slotKey,{quotaWindow: val}),
+});
+disposers.push(()=> quotaWindowSeg.destroy());
+styleRows.push(
+h('div',{className: 'canvas-menu-section-row'},[
+h('span',{
+className: 'canvas-menu-section-label',
+text: t('settings.str.slotQuotaWindowLabel'),
+}),
+quotaWindowSeg.el,
+])
+);
+}
 }
 afterContent.push(h('div',{className: 'canvas-menu-section'},styleRows));
 const stageFamily = resolveMetricStageFamilyForKey(slotKey);
@@ -72675,8 +73101,12 @@ if(slotKey === 'cost')return 'step_cost';
 return slotKey;
 }
 function mapCapsuleSlotToQuotaFamily(slotKey){
-if(slotKey === 'gemini_5h' || slotKey === 'gemini_weekly')return 'gemini';
-if(slotKey === 'claude_5h' || slotKey === 'claude_weekly')return 'claude';
+if(slotKey === 'gemini_quota' || slotKey === 'gemini_5h' || slotKey === 'gemini_weekly'){
+return 'gemini';
+}
+if(slotKey === 'claude_quota' || slotKey === 'claude_5h' || slotKey === 'claude_weekly'){
+return 'claude';
+}
 if(slotKey === 'argon_weekly')return 'argon';
 return '';
 }
@@ -72868,6 +73298,39 @@ h('span',{className: 'canvas-menu-section-label',text: t('settings.str.slotGraph
 graphicSeg.el,
 ])
 );
+}
+if(CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)){
+const windowCaps = resolveQuotaSlotWindowCapabilities(slotKey,latestQuotas);
+if(windowCaps.hasMultipleWindows){
+const quotaWindowSeg = SegmentedControl({
+ariaLabel: t('settings.str.slotQuotaWindowLabel'),
+modelValue: slotCfg.quotaWindow || 'both',
+options:[
+{value: 'both',label: t('settings.str.quotaWindowBoth')},
+{value: '5h',label: t('settings.str.quotaWindow5h')},
+{value: 'weekly',label: t('settings.str.quotaWindowWeekly')},
+],
+onUpdateModelValue:(val)=>{
+hoverOptionPreview = null;
+commitCapsuleSlotConfig(slotKey,{quotaWindow: val});
+},
+});
+disposers.push(
+bindSegmentHoverPreview(quotaWindowSeg.el,(val)=>
+applyHoverOptionPreview(val ?{configPartial:{quotaWindow: val}} : null)
+),
+()=> quotaWindowSeg.destroy()
+);
+styleRows.push(
+h('div',{className: 'canvas-menu-section-row'},[
+h('span',{
+className: 'canvas-menu-section-label',
+text: t('settings.str.slotQuotaWindowLabel'),
+}),
+quotaWindowSeg.el,
+])
+);
+}
 }
 if(slotKey === 'context'){
 const hoverLegendSeg = SegmentedControl({
@@ -73251,6 +73714,9 @@ return;
 const isCtx = slotKey === 'context' || slotKey === 'cache_ttl';
 const isQuota =
 slotKey === 'quota_auto' ||
+slotKey === 'quota_current' ||
+slotKey === 'gemini_quota' ||
+slotKey === 'claude_quota' ||
 slotKey === 'gemini_5h' ||
 slotKey === 'gemini_weekly' ||
 slotKey === 'argon_weekly' ||
@@ -89953,7 +90419,7 @@ return { App };
 })();
 
 // --- src/components/layout/overlayHostAnchors.js ---
-const { CAPSULE_HOST_ID, PORTAL_HOST_ID, OVERLAY_HOST_ATTR, isOverlayHostNode, computeCapsuleLayoutMode, resolveComposerZoneTargets, resolveTopbarDockTarget, isImmediatelyBeforeNode, isIdeExtensionChatFrame, resolveActiveDockTarget, findNativeTopRightAnchor, getLeftSidebarRightEdge, getRightSidebarLayoutElements, getRightSidebarLeftEdge, resolveHostChatAlertGeometry, attachShadowStyles } = (() => {
+const { CAPSULE_HOST_ID, PORTAL_HOST_ID, OVERLAY_HOST_ATTR, isOverlayHostNode, computeCapsuleLayoutMode, resolveComposerZoneTargets, resolveTopbarDockTarget, isImmediatelyBeforeNode, isIdeExtensionChatFrame, resolveActiveDockTarget, findNativeTopRightAnchor, getLeftSidebarRightEdge, getRightSidebarLayoutElements, getRightSidebarLeftEdge, resolveHostChatAlertGeometry, readHostComposerSelectedModel, attachShadowStyles } = (() => {
 const CAPSULE_HOST_ID = 'ag-usage-monitor-capsule';
 const PORTAL_HOST_ID = 'ag-usage-monitor-portal';
 const OVERLAY_HOST_ATTR = 'data-ag-overlay-host';
@@ -91463,6 +91929,51 @@ return !m || !CAPSULE_EXCLUDED_CSS_SECTIONS.has(m[1]);
 })
 .join('');
 }
+function readHostComposerSelectedModel(
+capsuleNode,
+portalNode,
+cachedBtn = null,
+{allowFallbackScan = true} ={}
+){
+if(typeof document === 'undefined')return{text: '',btn: null};
+if(
+cachedBtn &&
+cachedBtn.isConnected &&
+!isInsideOverlayHost(cachedBtn,capsuleNode,portalNode)&&
+!isNodeHiddenByStyle(cachedBtn)
+){
+const fastText = cleanComposerButtonText(cachedBtn);
+if(
+fastText &&
+(cachedBtn.getAttribute?.('data-testid')=== 'model-selector-trigger' ||
+COMPOSER_MODEL_LABEL_RE.test(fastText))
+){
+return{text: fastText,btn: cachedBtn};
+}
+}
+if(typeof document.querySelectorAll === 'function'){
+try{
+const triggers = document.querySelectorAll('[data-testid="model-selector-trigger"]');
+for(const btn of triggers){
+if(!btn || isInsideOverlayHost(btn,capsuleNode,portalNode)|| isNodeHiddenByStyle(btn)){
+continue;
+}
+const text = cleanComposerButtonText(btn);
+if(text)return{text,btn};
+}
+} catch{
+
+}
+}
+if(!allowFallbackScan)return{text: '',btn: null};
+const ctx = findHostComposerContext(capsuleNode,portalNode,null);
+const modelItem = ctx?.bottomRowBtns?.find?.(isComposerModelButtonItem)|| null;
+if(modelItem?.btn){
+const text = modelItem.cleanText || cleanComposerButtonText(modelItem.btn);
+if(text)return{text,btn: modelItem.btn};
+}
+return{text: '',btn: null};
+}
 function attachShadowStyles(shadowRoot,fullCss,{slimCapsule = false} ={}){
 if(!shadowRoot)return;
 if(
@@ -91491,7 +92002,7 @@ const styleEl = document.createElement('style');
 styleEl.textContent = slimCapsule ? buildSlimCapsuleCss(fullCss): fullCss;
 shadowRoot.appendChild(styleEl);
 }
-return { CAPSULE_HOST_ID, PORTAL_HOST_ID, OVERLAY_HOST_ATTR, isOverlayHostNode, computeCapsuleLayoutMode, resolveComposerZoneTargets, resolveTopbarDockTarget, isImmediatelyBeforeNode, isIdeExtensionChatFrame, resolveActiveDockTarget, findNativeTopRightAnchor, getLeftSidebarRightEdge, getRightSidebarLayoutElements, getRightSidebarLeftEdge, resolveHostChatAlertGeometry, attachShadowStyles };
+return { CAPSULE_HOST_ID, PORTAL_HOST_ID, OVERLAY_HOST_ATTR, isOverlayHostNode, computeCapsuleLayoutMode, resolveComposerZoneTargets, resolveTopbarDockTarget, isImmediatelyBeforeNode, isIdeExtensionChatFrame, resolveActiveDockTarget, findNativeTopRightAnchor, getLeftSidebarRightEdge, getRightSidebarLayoutElements, getRightSidebarLeftEdge, resolveHostChatAlertGeometry, readHostComposerSelectedModel, attachShadowStyles };
 })();
 
 // --- src/components/layout/overlay/overlayZoneManager.js ---
@@ -93656,6 +94167,9 @@ if(!slotKey)return '';
 if(slotKey === 'context' || slotKey === 'cache_ttl')return 'ctx';
 if(
 slotKey === 'quota_auto' ||
+slotKey === 'quota_current' ||
+slotKey === 'gemini_quota' ||
+slotKey === 'claude_quota' ||
 slotKey === 'gemini_5h' ||
 slotKey === 'gemini_weekly' ||
 slotKey === 'argon_weekly' ||
@@ -93667,8 +94181,12 @@ return 'quota';
 return 'metric';
 }
 function mapSlotToQuotaFamily(slotKey){
-if(slotKey === 'gemini_5h' || slotKey === 'gemini_weekly')return 'gemini';
-if(slotKey === 'claude_5h' || slotKey === 'claude_weekly')return 'claude';
+if(slotKey === 'gemini_quota' || slotKey === 'gemini_5h' || slotKey === 'gemini_weekly'){
+return 'gemini';
+}
+if(slotKey === 'claude_quota' || slotKey === 'claude_5h' || slotKey === 'claude_weekly'){
+return 'claude';
+}
 if(slotKey === 'argon_weekly')return 'argon';
 return '';
 }
@@ -95711,6 +96229,33 @@ const{positionFloatingElements,updateResponsiveLayout,ensureCapsuleDocked,schedu
 function applyCapsuleSlots(slotKeys,slotCtx){
 syncCapsuleSlotNodes(capsuleSlots,capsuleSeps,slotKeys,slotCtx);
 }
+let cachedComposerModelBtn = null;
+let lastHostSelectedModelText = '';
+let hasDynamicQuotaSlot = false;
+let lastModelFallbackScanAtMs = 0;
+function syncHostSelectedModel({renderIfChanged = true,allowFallbackScan = false} ={}){
+if(disposed || !hasDynamicQuotaSlot)return false;
+let shouldFallback = allowFallbackScan;
+if(shouldFallback && !cachedComposerModelBtn?.isConnected){
+const now = Date.now();
+if(now - lastModelFallbackScanAtMs < 1200){
+shouldFallback = false;
+} else{
+lastModelFallbackScanAtMs = now;
+}
+}
+const res = readHostComposerSelectedModel(capsuleHost,portalHost,cachedComposerModelBtn,{
+allowFallbackScan: shouldFallback,
+});
+cachedComposerModelBtn = res.btn || null;
+const nextText = String(res.text || '');
+if(nextText === lastHostSelectedModelText)return false;
+lastHostSelectedModelText = nextText;
+if(renderIfChanged){
+renderCapsuleTelemetry();
+}
+return true;
+}
 
 function renderCapsuleTelemetry(){
 if(disposed)return;
@@ -95721,6 +96266,13 @@ setI18nLanguage(telemetry?.settings?.language);
 syncPortalAppearance(telemetry?.settings);
 syncCapsuleOsAttr();
 const slotKeys = normalizeClientTopbarSlots(telemetry?.settings?.topbarCapsuleSlots);
+hasDynamicQuotaSlot = slotKeys.some(
+(key)=> key === 'quota_auto' || key === 'quota_current'
+);
+if(!hasDynamicQuotaSlot){
+cachedComposerModelBtn = null;
+lastHostSelectedModelText = '';
+}
 if(!telemetry){
 lastRunningCount = 0;
 const showMulti = resolveEffectiveShowMulti(null,0);
@@ -95768,12 +96320,24 @@ uiSt.selectedAgentScope,
 overlayCtxAgentId
 );
 const overviewActive = overviewScopedConv || telemetry.activeConversation ||{};
+if(hasDynamicQuotaSlot){
+syncHostSelectedModel({renderIfChanged: false,allowFallbackScan: true});
+}
 const slotCtx = buildCapsuleSlotContext(telemetry,{
 scopedConv: capsuleScopedConv,
 overviewConv: overviewActive,
 ctxAgent,
 aggregated,
 });
+if(lastHostSelectedModelText && slotCtx.quotas){
+const effectiveQuotas = applyHostSelectedModelToQuotas(
+slotCtx.quotas,
+lastHostSelectedModelText
+);
+if(effectiveQuotas !== slotCtx.quotas){
+slotCtx.quotas = effectiveQuotas;
+}
+}
 const{
 rawRunningList,
 runningCount,
@@ -96057,6 +96621,7 @@ syncHostRouteIfChanged();
 let hostDomObserver = null;
 let hostDomRafId = 0;
 scope.add(()=>{
+cachedComposerModelBtn = null;
 if(!hostDomRafId)return;
 const cancelRaf =
 typeof window.cancelAnimationFrame === 'function'
@@ -96071,6 +96636,7 @@ let hostDomMicrotaskPending = false;
 function flushHostDomMutationCheck(){
 if(disposed)return;
 syncHostRouteIfChanged();
+syncHostSelectedModel({renderIfChanged: true,allowFallbackScan: false});
 if(!theme.hasObservedWorkbench()){
 ensureWorkbenchThemeObserved();
 }
@@ -96131,6 +96697,12 @@ panels.popoverOpen ||
 panels.tooltipOpen ||
 panels.multiOpen ||
 !cacheAlertToastEl.hasAttribute('hidden')
+){
+return false;
+}
+if(
+cachedComposerModelBtn?.isConnected &&
+records.some((r)=> r?.target && cachedComposerModelBtn.contains?.(r.target))
 ){
 return false;
 }
@@ -96207,6 +96779,7 @@ scope.add(()=> navigator?.windowControlsOverlay?.removeEventListener?.('geometry
 const watchdogTimer = setInterval(()=>{
 if(disposed)return;
 syncHostRouteIfChanged();
+syncHostSelectedModel({renderIfChanged: true,allowFallbackScan: true});
 ensureWorkbenchThemeObserved();
 const dock = resolveRuntimeDockTarget();
 if(!isDockPlacementSynced(dock)){

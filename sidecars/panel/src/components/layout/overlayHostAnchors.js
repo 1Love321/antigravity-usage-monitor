@@ -1647,6 +1647,52 @@ function buildSlimCapsuleCss(fullCss) {
     .join('');
 }
 
+export function readHostComposerSelectedModel(
+  capsuleNode,
+  portalNode,
+  cachedBtn = null,
+  { allowFallbackScan = true } = {}
+) {
+  if (typeof document === 'undefined') return { text: '', btn: null };
+  if (
+    cachedBtn &&
+    cachedBtn.isConnected &&
+    !isInsideOverlayHost(cachedBtn, capsuleNode, portalNode) &&
+    !isNodeHiddenByStyle(cachedBtn)
+  ) {
+    const fastText = cleanComposerButtonText(cachedBtn);
+    if (
+      fastText &&
+      (cachedBtn.getAttribute?.('data-testid') === 'model-selector-trigger' ||
+        COMPOSER_MODEL_LABEL_RE.test(fastText))
+    ) {
+      return { text: fastText, btn: cachedBtn };
+    }
+  }
+  if (typeof document.querySelectorAll === 'function') {
+    try {
+      const triggers = document.querySelectorAll('[data-testid="model-selector-trigger"]');
+      for (const btn of triggers) {
+        if (!btn || isInsideOverlayHost(btn, capsuleNode, portalNode) || isNodeHiddenByStyle(btn)) {
+          continue;
+        }
+        const text = cleanComposerButtonText(btn);
+        if (text) return { text, btn };
+      }
+    } catch {
+      // ignore selector error in minimal mock DOM
+    }
+  }
+  if (!allowFallbackScan) return { text: '', btn: null };
+  const ctx = findHostComposerContext(capsuleNode, portalNode, null);
+  const modelItem = ctx?.bottomRowBtns?.find?.(isComposerModelButtonItem) || null;
+  if (modelItem?.btn) {
+    const text = modelItem.cleanText || cleanComposerButtonText(modelItem.btn);
+    if (text) return { text, btn: modelItem.btn };
+  }
+  return { text: '', btn: null };
+}
+
 export function attachShadowStyles(shadowRoot, fullCss, { slimCapsule = false } = {}) {
   if (!shadowRoot) return;
   if (

@@ -2237,3 +2237,317 @@ test('QuotaPoolsWidget renders external channel rows strictly on demand, suppres
     globalThis.document = prevDoc;
   }
 });
+
+test('Issue #188: quota_current combines current model 5h + weekly into one dynamic slot across capsule, Pro Argon fallback, CLI statusLine, and host DOM model switch', async () => {
+  const {
+    TOPBAR_SLOT_KEYS,
+    getDefaultCapsuleSlotConfig,
+    getDefaultCliSlotConfig,
+    normalizeCliStatusLineSlots,
+    normalizeTopbarCapsuleSlots,
+    resolveMetricStageFamilyForKey,
+  } = await import('../shared/settings-normalization.mjs');
+  const {
+    applyHostSelectedModelToQuotas,
+    resolveCapsuleQuotaSlotPct,
+    resolveCurrentModelQuotaPair,
+    resolveQuotaPoolKeyFromModelText,
+    resolveQuotaSlotWindowCapabilities,
+  } = await import('../shared/telemetry-display-rules.mjs');
+  const {
+    normalizeCapsuleSlotConfigs,
+    normalizeCliSlotConfigs,
+    resolveCapsuleSlotConfig,
+    resolveCliSlotConfig,
+  } = await import('../shared/settings-normalization.mjs');
+  const { getCapsuleMetricOptions, resolveCapsuleMetricPresentation } = await import(
+    '../src/registries/metricRegistry.js'
+  );
+  const { formatCliPreviewSlot } = await import(
+    '../src/features/settings/cliStatuslinePreview.js'
+  );
+  const { formatCliStatusLineCapsule } = await import('../backend/cli/render.mjs');
+  const { readHostComposerSelectedModel } = await import(
+    '../src/components/layout/overlayHostAnchors.js'
+  );
+  const { createMockDom } = await import('./mock-dom.mjs');
+  const { setI18nLanguage } = await import('../src/i18n/index.js');
+
+  const prevLocale = 'zh-CN';
+  setI18nLanguage('zh-CN');
+
+  // 1. Registry & normalization registration for unified quota slots (quota_current, gemini_quota, claude_quota, argon_weekly)
+  assert.equal(TOPBAR_SLOT_KEYS.includes('quota_current'), true);
+  assert.equal(TOPBAR_SLOT_KEYS.includes('gemini_quota'), true);
+  assert.equal(TOPBAR_SLOT_KEYS.includes('claude_quota'), true);
+  assert.equal(TOPBAR_SLOT_KEYS.includes('quota_5h'), false);
+  assert.equal(TOPBAR_SLOT_KEYS.includes('quota_weekly'), false);
+  assert.deepEqual(
+    normalizeTopbarCapsuleSlots(['tps', 'quota_current', 'gemini_quota', 'claude_quota', 'context']),
+    ['tps', 'quota_current', 'gemini_quota', 'claude_quota', 'context']
+  );
+  assert.deepEqual(
+    normalizeCliStatusLineSlots(['tps', 'quota_current', 'gemini_quota', 'claude_quota']),
+    ['tps', 'quota_current', 'gemini_quota', 'claude_quota']
+  );
+  assert.equal(resolveMetricStageFamilyForKey('quota_current'), 'quota');
+  assert.equal(resolveMetricStageFamilyForKey('gemini_quota'), 'quota');
+  assert.equal(resolveMetricStageFamilyForKey('claude_quota'), 'quota');
+  assert.equal(getDefaultCapsuleSlotConfig('quota_current').graphic, 'ring');
+  assert.equal(getDefaultCapsuleSlotConfig('quota_current').quotaWindow, 'both');
+  assert.equal(getDefaultCapsuleSlotConfig('gemini_quota').quotaWindow, 'both');
+  assert.equal(getDefaultCapsuleSlotConfig('claude_quota').quotaWindow, 'both');
+  assert.equal(getDefaultCliSlotConfig('quota_current').graphic, 'pill');
+  assert.equal(getDefaultCliSlotConfig('quota_current').quotaWindow, 'both');
+
+  // Per-slot quotaWindow persists in capsuleSlotConfigs and cliSlotConfigs when non-default
+  const normCapCfg = normalizeCapsuleSlotConfigs({
+    quota_current: { density: 'full', graphic: 'ring', quotaWindow: '5h' },
+    gemini_quota: { density: 'full', graphic: 'ring', quotaWindow: 'weekly' },
+    claude_quota: { density: 'full', graphic: 'ring', quotaWindow: 'both' },
+  });
+  assert.equal(normCapCfg.quota_current.quotaWindow, '5h');
+  assert.equal(normCapCfg.gemini_quota.quotaWindow, 'weekly');
+  assert.equal(normCapCfg.claude_quota, undefined, 'default both config omits redundant entry');
+  assert.equal(
+    resolveCapsuleSlotConfig('quota_current', { capsuleSlotConfigs: normCapCfg }).quotaWindow,
+    '5h'
+  );
+  const normCliCfg = normalizeCliSlotConfigs({
+    gemini_quota: { density: 'full', graphic: 'pill', quotaWindow: '5h' },
+  });
+  assert.equal(resolveCliSlotConfig('gemini_quota', { cliSlotConfigs: normCliCfg }).quotaWindow, '5h');
+
+  const geminiPool = {
+    poolKey: 'Gemini',
+    poolLabel: 'Gemini',
+    family: 'Gemini',
+    isAvailable: true,
+    has5h: true,
+    hasWeekly: true,
+    remainingPct: 88,
+    weeklyRemainingPct: 64,
+  };
+  const claudePool = {
+    poolKey: 'Claude & GPT',
+    poolLabel: 'Claude & GPT',
+    family: 'Claude & GPT',
+    isAvailable: true,
+    has5h: true,
+    hasWeekly: true,
+    remainingPct: 32,
+    weeklyRemainingPct: 59,
+  };
+  const argonWeeklyOnlyPool = {
+    poolKey: 'Argon',
+    poolLabel: 'Gemini 4 Argon',
+    family: 'Argon',
+    isAvailable: true,
+    has5h: false,
+    hasWeekly: true,
+    remainingPct: null,
+    weeklyRemainingPct: 42,
+  };
+
+  const ultraQuotas = { activePool: geminiPool, pools: [geminiPool, claudePool] };
+  const proQuotas = {
+    activePool: geminiPool,
+    pools: [geminiPool, argonWeeklyOnlyPool, claudePool],
+  };
+
+  // Picker exposes unified quota_current, gemini_quota, claude_quota and hides legacy split keys unless selected
+  const opts = getCapsuleMetricOptions({ quotas: ultraQuotas });
+  assert.equal(opts.some((o) => o.value === 'quota_current'), true);
+  assert.equal(opts.some((o) => o.value === 'gemini_quota'), true);
+  assert.equal(opts.some((o) => o.value === 'claude_quota'), true);
+  assert.equal(opts.some((o) => o.value === 'gemini_5h'), false);
+  assert.equal(opts.some((o) => o.value === 'claude_weekly'), false);
+  const optsWithLegacy = getCapsuleMetricOptions({
+    quotas: ultraQuotas,
+    selectedSlots: ['gemini_5h'],
+  });
+  assert.equal(optsWithLegacy.some((o) => o.value === 'gemini_5h'), true);
+
+  // Dynamic multi-window capability detection: only pools with both 5h & weekly expose window selector
+  assert.deepEqual(resolveQuotaSlotWindowCapabilities('quota_current', proQuotas), {
+    has5h: true,
+    hasWeekly: true,
+    hasMultipleWindows: true,
+  });
+  assert.deepEqual(resolveQuotaSlotWindowCapabilities('gemini_quota', proQuotas), {
+    has5h: true,
+    hasWeekly: true,
+    hasMultipleWindows: true,
+  });
+  assert.deepEqual(resolveQuotaSlotWindowCapabilities('claude_quota', proQuotas), {
+    has5h: true,
+    hasWeekly: true,
+    hasMultipleWindows: true,
+  });
+  assert.deepEqual(resolveQuotaSlotWindowCapabilities('argon_weekly', proQuotas), {
+    has5h: false,
+    hasWeekly: true,
+    hasMultipleWindows: false,
+  });
+  // Weekly-only account suppresses window selector on quota_current as well
+  const weeklyOnlyQuotas = { activePool: argonWeeklyOnlyPool, pools: [argonWeeklyOnlyPool] };
+  assert.deepEqual(resolveQuotaSlotWindowCapabilities('quota_current', weeklyOnlyQuotas), {
+    has5h: false,
+    hasWeekly: true,
+    hasMultipleWindows: false,
+  });
+
+  // Per-slot quotaWindow switches between both / 5h / weekly on quota_current, gemini_quota, claude_quota
+  const claudeView = applyHostSelectedModelToQuotas(ultraQuotas, 'Claude Opus 5.5');
+  const c5hSingle = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: claudeView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: '5h' } }
+  );
+  const cWkSingle = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: claudeView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: 'weekly' } }
+  );
+  assert.equal(c5hSingle.prefix, 'C5h');
+  assert.equal(c5hSingle.text, '32%');
+  assert.equal(cWkSingle.prefix, 'C周');
+  assert.equal(cWkSingle.text, '59%');
+
+  const gemBoth = resolveCapsuleMetricPresentation(
+    'gemini_quota',
+    { hasTelemetry: true, quotas: claudeView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: 'both' } }
+  );
+  assert.equal(gemBoth.prefix, 'G5h');
+  assert.equal(gemBoth.text, '88% · 周 64%');
+  const gemWkOnly = resolveCapsuleMetricPresentation(
+    'gemini_quota',
+    { hasTelemetry: true, quotas: claudeView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: 'weekly' } }
+  );
+  assert.equal(gemWkOnly.prefix, 'G周');
+  assert.equal(gemWkOnly.text, '64%');
+
+  // 2. Active Gemini -> single slot "G5h 88% · 周 64%", compact text "88/64", ring uses tighter pct (64)
+  const gFull = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: ultraQuotas },
+    32.67
+  );
+  assert.equal(gFull.prefix, 'G5h');
+  assert.equal(gFull.text, '88% · 周 64%');
+  assert.equal(gFull.barPct, 64);
+
+  const gCompactText = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: ultraQuotas },
+    32.67,
+    { slotConfig: { density: 'compact', graphic: 'text' } }
+  );
+  assert.equal(gCompactText.prefix, '');
+  assert.equal(gCompactText.text, '88/64');
+
+  // 3. Switching host Composer model selector to Claude / GPT flips to "C5h 32% · 周 59%" without mutating original pools
+  assert.notEqual(claudeView, ultraQuotas);
+  assert.equal(ultraQuotas.activePool, geminiPool, 'original quotas object must remain untouched');
+  assert.equal(claudeView.pools, ultraQuotas.pools, 'full pools list preserved for hover preview');
+  const cFull = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: claudeView },
+    32.67
+  );
+  assert.equal(cFull.prefix, 'C5h');
+  assert.equal(cFull.text, '32% · 周 59%');
+  assert.equal(cFull.barPct, 32);
+  assert.equal(resolveQuotaPoolKeyFromModelText('GPT-5.4', ultraQuotas), 'Claude & GPT');
+
+  // Same-pool model selection returns exact same reference (zero redundant allocation)
+  assert.equal(applyHostSelectedModelToQuotas(ultraQuotas, 'Gemini 4 Neon Extra High'), ultraQuotas);
+
+  // 4. Pro Argon weekly-only pool: never fabricates 5h; even if quotaWindow is 'both' or '5h', cleanly shows A周 42%
+  const proArgonView = applyHostSelectedModelToQuotas(proQuotas, 'Gemini 4 Argon');
+  assert.equal(proArgonView.activePool.poolKey, 'Argon');
+  const pFullBoth = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: proArgonView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: 'both' } }
+  );
+  assert.equal(pFullBoth.prefix, 'A周');
+  assert.equal(pFullBoth.text, '42%');
+  assert.equal(pFullBoth.barPct, 42);
+  const pFull5hFallback = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: proArgonView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: '5h' } }
+  );
+  assert.equal(pFull5hFallback.prefix, 'A周');
+  assert.equal(pFull5hFallback.text, '42%');
+
+  // Ultra account without separate Argon pool maps Argon to shared Gemini pool
+  assert.equal(resolveQuotaPoolKeyFromModelText('Gemini 4 Argon', ultraQuotas), 'Gemini');
+
+  // 5. Empty/Unknown active pool gracefully falls back to first available pool
+  const emptyActiveQuotas = {
+    activePool: { poolKey: 'Unknown', isAvailable: false, remainingPct: null, weeklyRemainingPct: null },
+    pools: [geminiPool, claudePool],
+  };
+  assert.equal(resolveCapsuleQuotaSlotPct(emptyActiveQuotas, 'quota_current'), 64);
+  assert.equal(resolveCurrentModelQuotaPair(emptyActiveQuotas).d5h.roundedPct, 88);
+  assert.equal(resolveCurrentModelQuotaPair(emptyActiveQuotas).dWk.roundedPct, 64);
+
+  // 6. CLI statusLine terminal renderer + Settings CLI preview respect per-slot quotaWindow
+  const cliGemini = formatCliStatusLineCapsule(
+    { hasTelemetry: true, stepCount: 2, tps: 50, usedPct: 25, quotas: ultraQuotas },
+    { slots: ['quota_current'], language: 'zh-CN', color: false }
+  );
+  assert.match(cliGemini, /G5h 88% · 周 64%/);
+
+  const cliClaudeWk = formatCliStatusLineCapsule(
+    { hasTelemetry: true, stepCount: 2, tps: 50, usedPct: 25, quotas: claudeView },
+    {
+      slots: ['quota_current'],
+      language: 'zh-CN',
+      color: false,
+      settings: { cliSlotConfigs: { quota_current: { density: 'full', graphic: 'pill', quotaWindow: 'weekly' } } },
+    }
+  );
+  assert.match(cliClaudeWk, /C周 59%/);
+
+  const cliPreview = formatCliPreviewSlot('quota_current', {
+    quotas: claudeView,
+    settings: { cliSlotConfigs: { quota_current: { density: 'full', graphic: 'pill', quotaWindow: '5h' } } },
+  });
+  assert.equal(cliPreview.prefix, 'C5h ');
+  assert.equal(cliPreview.text, '32%');
+
+  // 7. Host DOM model-selector-trigger live reader + O(1) cached button fast path
+  const prevDoc = globalThis.document;
+  const dom = createMockDom();
+  globalThis.document = dom.document;
+  try {
+    const triggerBtn = dom.document.createElement('button');
+    triggerBtn.setAttribute('data-testid', 'model-selector-trigger');
+    triggerBtn.textContent = 'Gemini 4 Neon Extra High';
+    dom.document.body.appendChild(triggerBtn);
+
+    const firstRead = readHostComposerSelectedModel(null, null, null);
+    assert.equal(firstRead.text, 'Gemini 4 Neon Extra High');
+    assert.equal(firstRead.btn, triggerBtn);
+
+    // Mutate button text as if user selected Claude in Composer dropdown
+    triggerBtn.textContent = 'Claude Opus 5.5';
+    const secondRead = readHostComposerSelectedModel(null, null, firstRead.btn);
+    assert.equal(secondRead.text, 'Claude Opus 5.5');
+    assert.equal(secondRead.btn, triggerBtn);
+  } finally {
+    globalThis.document = prevDoc;
+    setI18nLanguage(prevLocale);
+  }
+});
