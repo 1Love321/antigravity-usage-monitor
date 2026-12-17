@@ -16,6 +16,7 @@ import { formatFxRateCaption, formatMetric, formatPctNumber, formatSecondaryCost
 import { getCanonicalModelColorSeed, resolveDeterministicModelColor } from '../../domain/modelPresentation.js';
 import { t } from '../../i18n/index.js';
 import { createFourSegmentBar } from '../ui/FourSegmentBar.js';
+import { bindCanvasSubEditable } from '../../registries/consumptionRegistry.js';
 
 function createSourceModelSegment() {
   const segEl = h('div', { className: 'progress-seg cons-model-seg' });
@@ -198,7 +199,9 @@ export function partitionModelSegments(
 /**
  * Creates a model ranking row (`tokens` | `cost` | `speed` | `calls` sort modes).
  */
-export function createBreakdownItemRow() {
+export function createBreakdownItemRow(opts = null) {
+  const previewEditable = Boolean(opts?.previewEditable);
+  const onClickSubElement = typeof opts?.onClickSubElement === 'function' ? opts.onClickSubElement : null;
   const nameTextEl = h('span', { className: 'cons-row-title-text' });
   const nameEl = h('strong', { className: 'cons-row-title' }, [nameTextEl]);
   const pctBadge = h('span', { className: 'cons-share-pill text-mono', text: '0%' });
@@ -260,6 +263,18 @@ export function createBreakdownItemRow() {
     [focusLeftEl, focusRightEl]
   );
 
+  if (previewEditable && onClickSubElement) {
+    const bind = (el, key) =>
+      bindCanvasSubEditable(el, key, { previewEditable: true, onClickSubElement });
+    bind(pctBadge, 'sharePill');
+    bind(totalTokEl, 'totalTokens');
+    bind(costEl, 'cost');
+    bind(segBar.el, 'segBar');
+    bind(metricBarEl, 'segBar');
+    bind(tokenFootEl, 'tokenFoot');
+    bind(focusFootEl, 'perfFoot');
+  }
+
   const rowEl = h('div', { className: 'cons-item-row' }, [
     h('div', { className: 'panel-header' }, [
       nameEl,
@@ -314,7 +329,14 @@ function formatSafetyAvgDuration(rawMs) {
 /**
  * Incrementally patches a model ranking row.
  */
-export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens') {
+export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens', rowConfig = null) {
+  const cfg = rowConfig && typeof rowConfig === 'object' ? rowConfig : {};
+  const showSharePill = cfg.showSharePill !== false;
+  const showTotalTokens = cfg.showTotalTokens !== false;
+  const showCost = cfg.showCost !== false;
+  const showSegBar = cfg.showSegBar !== false;
+  const showTokenFoot = cfg.showTokenFoot !== false;
+  const showPerfFoot = cfg.showPerfFoot !== false;
   const displayLabel = item.label || item.name || item.shortName || '—';
   const isEst = Boolean(item.isSafetyMonitor || item.isEstimated);
   const estLowIn = Math.max(0, Number(item.estInputTokensLower) || 0);
@@ -382,7 +404,7 @@ export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens
     const costShare = costBase > 0 ? +((costVal / costBase) * 100).toFixed(1) : 0;
     const barPct =
       costBase > 0 && costVal > 0 ? Math.min(100, Math.max(1, (costVal / costBase) * 100)) : 0;
-    patchAttr(refs.pctBadge, 'hidden', false);
+    patchAttr(refs.pctBadge, 'hidden', !showSharePill);
     patchAttr(refs.pctBadge, 'title', null);
     patchText(refs.pctBadge, formatPctNumber(costShare, { withSymbol: true }));
     const secondaryCostText = isAllUnpriced
@@ -393,6 +415,7 @@ export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens
           fxStatus: totalsCtx?.fxStatus,
         });
     patchText(refs.totalTokEl, secondaryCostText);
+    patchAttr(refs.totalTokEl, 'hidden', !showTotalTokens || !secondaryCostText);
     patchAttr(
       refs.totalTokEl,
       'title',
@@ -405,9 +428,10 @@ export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens
         : null
     );
     patchText(refs.costEl, costText);
+    patchAttr(refs.costEl, 'hidden', !showCost);
 
     patchAttr(refs.segBar.el, 'hidden', true);
-    patchAttr(refs.metricBarEl, 'hidden', false);
+    patchAttr(refs.metricBarEl, 'hidden', !showSegBar);
     patchStyleVar(refs.metricBarFillEl, '--seg-w', `${barPct.toFixed(2)}%`);
     patchClasses(refs.metricBarFillEl, {
       'tone-cost': true,
@@ -417,7 +441,7 @@ export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens
 
     patchAttr(refs.tokenFootEl, 'hidden', true);
     patchAttr(refs.perfFootEl, 'hidden', true);
-    patchAttr(refs.focusFootEl, 'hidden', false);
+    patchAttr(refs.focusFootEl, 'hidden', !showPerfFoot);
     const unitPart =
       effCostPer1M !== null
         ? t('cons.modelUnitCost', {
@@ -439,21 +463,22 @@ export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens
     const maxTps = Number(totalsCtx?.maxAvgTps || 0);
     const speedPct =
       maxTps > 0 && avgTps !== null ? Math.min(100, Math.max(2, (avgTps / maxTps) * 100)) : 0;
-    patchAttr(refs.pctBadge, 'hidden', avgTps === null);
+    patchAttr(refs.pctBadge, 'hidden', !showSharePill || avgTps === null);
     patchAttr(refs.pctBadge, 'title', avgTps !== null ? t('cons.speedRelTip') : null);
     patchText(refs.pctBadge, avgTps !== null ? `${Math.round(speedPct)}%` : '');
-    patchText(
-      refs.totalTokEl,
+    const speedSubText =
       avgTtft !== null
         ? t('cons.focusTtft', { ttft: formatMetric(avgTtft, 's') })
         : safetyAvgDur
           ? t('cons.safetyModelAvgDur', { dur: safetyAvgDur })
-          : ''
-    );
+          : '';
+    patchText(refs.totalTokEl, speedSubText);
+    patchAttr(refs.totalTokEl, 'hidden', !showTotalTokens || !speedSubText);
     patchText(refs.costEl, formatSpeedMetric(avgTps, ' tok/s'));
+    patchAttr(refs.costEl, 'hidden', !showCost);
 
     patchAttr(refs.segBar.el, 'hidden', true);
-    patchAttr(refs.metricBarEl, 'hidden', false);
+    patchAttr(refs.metricBarEl, 'hidden', !showSegBar);
     patchStyleVar(refs.metricBarFillEl, '--seg-w', `${speedPct.toFixed(2)}%`);
     patchClasses(refs.metricBarFillEl, {
       'tone-cost': false,
@@ -463,7 +488,7 @@ export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens
 
     patchAttr(refs.tokenFootEl, 'hidden', true);
     patchAttr(refs.perfFootEl, 'hidden', true);
-    patchAttr(refs.focusFootEl, 'hidden', false);
+    patchAttr(refs.focusFootEl, 'hidden', !showPerfFoot);
     patchText(
       refs.focusLeftEl,
       isEst
@@ -487,14 +512,16 @@ export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens
       callsBase > 0 && callsCount > 0
         ? Math.min(100, Math.max(1, (callsCount / callsBase) * 100))
         : 0;
-    patchAttr(refs.pctBadge, 'hidden', false);
+    patchAttr(refs.pctBadge, 'hidden', !showSharePill);
     patchAttr(refs.pctBadge, 'title', null);
     patchText(refs.pctBadge, formatPctNumber(callsShare, { withSymbol: true }));
     patchText(refs.totalTokEl, fmtTok(total));
+    patchAttr(refs.totalTokEl, 'hidden', !showTotalTokens);
     patchText(refs.costEl, t('cons.callsCount', { calls: callsCount }));
+    patchAttr(refs.costEl, 'hidden', !showCost);
 
     patchAttr(refs.segBar.el, 'hidden', true);
-    patchAttr(refs.metricBarEl, 'hidden', false);
+    patchAttr(refs.metricBarEl, 'hidden', !showSegBar);
     patchStyleVar(refs.metricBarFillEl, '--seg-w', `${barPct.toFixed(2)}%`);
     patchClasses(refs.metricBarFillEl, {
       'tone-cost': false,
@@ -504,7 +531,7 @@ export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens
 
     patchAttr(refs.tokenFootEl, 'hidden', true);
     patchAttr(refs.perfFootEl, 'hidden', true);
-    patchAttr(refs.focusFootEl, 'hidden', false);
+    patchAttr(refs.focusFootEl, 'hidden', !showPerfFoot);
     const avgPerCall = callsCount > 0 ? total / callsCount : 0;
     patchText(
       refs.focusLeftEl,
@@ -533,11 +560,13 @@ export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens
   const share = grandTotalTokens > 0 ? +((total / grandTotalTokens) * 100).toFixed(1) : 0;
   const scaleRatio =
     grandTotalTokens > 0 && total > 0 ? Math.min(1, Math.max(0.008, total / grandTotalTokens)) : 0;
-  patchAttr(refs.pctBadge, 'hidden', false);
+  patchAttr(refs.pctBadge, 'hidden', !showSharePill);
   patchAttr(refs.pctBadge, 'title', null);
   patchText(refs.pctBadge, formatPctNumber(share, { withSymbol: true }));
   patchText(refs.totalTokEl, fmtTok(total));
+  patchAttr(refs.totalTokEl, 'hidden', !showTotalTokens);
   patchText(refs.costEl, costText);
+  patchAttr(refs.costEl, 'hidden', !showCost);
 
   const responseTok =
     item.responseTokens != null
@@ -545,7 +574,7 @@ export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens
       : Math.max(0, Number(item.outputTokens || 0) - Number(item.thinkingTokens || 0));
   const thinkingTok = Number(item.thinkingTokens || 0);
 
-  patchAttr(refs.segBar.el, 'hidden', false);
+  patchAttr(refs.segBar.el, 'hidden', !showSegBar);
   patchAttr(refs.metricBarEl, 'hidden', true);
   refs.segBar.update({
     inputTokens: Number(item.inputTokens || 0),
@@ -555,7 +584,7 @@ export function updateBreakdownItemRow(refs, item, totalsCtx, sortMode = 'tokens
     scaleRatio,
   });
 
-  patchAttr(refs.tokenFootEl, 'hidden', false);
+  patchAttr(refs.tokenFootEl, 'hidden', !showTokenFoot);
   patchAttr(refs.focusFootEl, 'hidden', true);
   patchAttr(refs.perfFootEl, 'hidden', true);
   patchText(refs.inVal, fmtTok(item.inputTokens || 0));
@@ -574,6 +603,9 @@ export function createConsumptionBreakdownRowBuilders({
   hidePopover,
   isHoveredTarget,
   onSelectConversation,
+  previewEditable = false,
+  onClickSourceSubElement = null,
+  onClickRankingSubElement = null,
 }) {
   function isNodeInside(root, node) {
     if (!root || !node) return false;
@@ -637,15 +669,30 @@ export function createConsumptionBreakdownRowBuilders({
 
     const callsLbl = h('span', { text: t('cons.footCalls') });
     const callsVal = h('strong', { className: 'text-mono' });
+    const callsStatEl = h('span', { className: 'legend-left cons-calls-stat' }, [callsLbl, callsVal]);
+    const sourceFootEl = h('div', { className: 'cons-item-foot cons-source-foot' }, [
+      topModelsEl,
+      callsStatEl,
+    ]);
 
     const hoverZoneEl = h('div', { className: 'cons-source-hover-zone' }, [
       barHitEl,
-      h('div', { className: 'cons-item-foot cons-source-foot' }, [
-        topModelsEl,
-        h('span', { className: 'legend-left cons-calls-stat' }, [callsLbl, callsVal]),
-      ]),
+      sourceFootEl,
     ]);
-    attachUnifiedHoverZone(hoverZoneEl, [barHitEl, topModelsEl], rowState);
+    if (!previewEditable) {
+      attachUnifiedHoverZone(hoverZoneEl, [barHitEl, topModelsEl], rowState);
+    } else if (typeof onClickSourceSubElement === 'function') {
+      const bind = (el, key) =>
+        bindCanvasSubEditable(el, key, {
+          previewEditable: true,
+          onClickSubElement: onClickSourceSubElement,
+        });
+      bind(pctBadge, 'sharePill');
+      bind(totalTokEl, 'totalTokens');
+      bind(costEl, 'cost');
+      bind(barHitEl, 'segBar');
+      bind(callsStatEl, 'calls');
+    }
 
     const rowEl = h('div', { className: 'cons-item-row cons-source-row' }, [
       h('div', { className: 'panel-header' }, [
@@ -667,6 +714,8 @@ export function createConsumptionBreakdownRowBuilders({
         barHitEl,
         trackEl,
         topModelsEl,
+        sourceFootEl,
+        callsStatEl,
         callsLbl,
         callsVal,
         rowState,
@@ -674,7 +723,14 @@ export function createConsumptionBreakdownRowBuilders({
     };
   }
 
-  function updateSourceBreakdownRow(refs, item, grandTotalTokens, modelColorMap) {
+  function updateSourceBreakdownRow(refs, item, grandTotalTokens, modelColorMap, rowConfig = null) {
+    const cfg = rowConfig && typeof rowConfig === 'object' ? rowConfig : {};
+    const showSharePill = cfg.showSharePill !== false;
+    const showTotalTokens = cfg.showTotalTokens !== false;
+    const showCost = cfg.showCost !== false;
+    const showSegBar = cfg.showSegBar !== false;
+    const showCalls = cfg.showCalls !== false;
+
     patchText(refs.callsLbl, t('cons.footCalls'));
     const displayLabel = item.label || item.name || '—';
     patchText(refs.nameTextEl, displayLabel);
@@ -685,7 +741,9 @@ export function createConsumptionBreakdownRowBuilders({
     const scaleRatio =
       grandTotalTokens > 0 && total > 0 ? Math.min(1, Math.max(0.01, total / grandTotalTokens)) : 0;
     patchText(refs.pctBadge, formatPctNumber(share, { withSymbol: true }));
+    patchAttr(refs.pctBadge, 'hidden', !showSharePill);
     patchText(refs.totalTokEl, formatTokensPrecise(total));
+    patchAttr(refs.totalTokEl, 'hidden', !showTotalTokens);
 
     const costVal = Number(item.costUsd || 0);
     const callsCount = Number(item.calls || 0);
@@ -695,7 +753,10 @@ export function createConsumptionBreakdownRowBuilders({
       precise: costVal > 0 && costVal < 0.1,
     });
     patchText(refs.costEl, costText);
+    patchAttr(refs.costEl, 'hidden', !showCost);
     patchText(refs.callsVal, String(callsCount));
+    patchAttr(refs.callsStatEl, 'hidden', !showCalls);
+    patchAttr(refs.barHitEl, 'hidden', !showSegBar);
 
     const sourceModels = Array.isArray(item.mergedModels) ? item.mergedModels : [];
     const partitioned = partitionModelSegments(sourceModels, modelColorMap, {
@@ -703,13 +764,15 @@ export function createConsumptionBreakdownRowBuilders({
       minSharePct: 1.5,
     });
 
-    renderSegmentedModelBarAndTopPills(
+    const topPills = renderSegmentedModelBarAndTopPills(
       refs.trackEl,
       refs.topModelsEl,
       partitioned,
       total > 0 ? scaleRatio : 0,
       '__source_fallback__'
     );
+    patchAttr(refs.sourceFootEl, 'hidden', !showCalls && topPills.length === 0);
+    patchAttr(refs.hoverZoneEl, 'hidden', !showSegBar && !showCalls && topPills.length === 0);
 
     refs.rowState.hoverPayload =
       total > 0 || callsCount > 0
@@ -748,23 +811,37 @@ export function createConsumptionBreakdownRowBuilders({
     const fallbackMetaEl = h('span', { className: 'cons-top-conv-meta', hidden: true });
     const callsLbl = h('span', { text: t('cons.footCalls') });
     const callsVal = h('strong', { className: 'text-mono' });
+    const convFootEl = h('div', { className: 'cons-item-foot cons-source-foot' }, [
+      topModelsEl,
+      fallbackMetaEl,
+      h('span', { className: 'legend-left cons-calls-stat' }, [callsLbl, callsVal]),
+    ]);
 
     const hoverZoneEl = h('div', { className: 'cons-source-hover-zone' }, [
       barHitEl,
-      h('div', { className: 'cons-item-foot cons-source-foot' }, [
-        topModelsEl,
-        fallbackMetaEl,
-        h('span', { className: 'legend-left cons-calls-stat' }, [callsLbl, callsVal]),
-      ]),
+      convFootEl,
     ]);
-    attachUnifiedHoverZone(hoverZoneEl, [barHitEl, topModelsEl], rowState);
+    if (!previewEditable) {
+      attachUnifiedHoverZone(hoverZoneEl, [barHitEl, topModelsEl], rowState);
+    } else if (typeof onClickRankingSubElement === 'function') {
+      const bind = (el, key) =>
+        bindCanvasSubEditable(el, key, {
+          previewEditable: true,
+          onClickSubElement: onClickRankingSubElement,
+        });
+      bind(pctBadge, 'sharePill');
+      bind(totalTokEl, 'totalTokens');
+      bind(costEl, 'cost');
+      bind(barHitEl, 'segBar');
+      bind(convFootEl, 'tokenFoot');
+    }
 
     const rowEl = h(
       'div',
       {
         className: 'cons-top-conv-row',
         onClick: () => {
-          if (!rowState.canJump || !rowState.cascadeId) return;
+          if (previewEditable || !rowState.canJump || !rowState.cascadeId) return;
           hidePopover();
           onSelectConversation?.(rowState.cascadeId);
         },
@@ -792,6 +869,7 @@ export function createConsumptionBreakdownRowBuilders({
         barHitEl,
         trackEl,
         topModelsEl,
+        convFootEl,
         fallbackMetaEl,
         callsLbl,
         callsVal,
@@ -800,7 +878,13 @@ export function createConsumptionBreakdownRowBuilders({
     };
   }
 
-  function updateTopConversationRow(refs, item, bases, modelColorMap, sortMode = 'cost') {
+  function updateTopConversationRow(refs, item, bases, modelColorMap, sortMode = 'cost', rowConfig = null) {
+    const cfg = rowConfig && typeof rowConfig === 'object' ? rowConfig : {};
+    const showSharePill = cfg.showSharePill !== false;
+    const showTotalTokens = cfg.showTotalTokens !== false;
+    const showCost = cfg.showCost !== false;
+    const showSegBar = cfg.showSegBar !== false;
+    const showTokenFoot = cfg.showTokenFoot !== false;
     patchText(refs.callsLbl, t('cons.footCalls'));
     const isWorkspaceRow = Boolean(item.isWorkspaceRow);
     const title = isWorkspaceRow
@@ -859,6 +943,7 @@ export function createConsumptionBreakdownRowBuilders({
         : 0;
 
     patchText(refs.pctBadge, formatPctNumber(share, { withSymbol: true }));
+    patchAttr(refs.pctBadge, 'hidden', !showSharePill);
     if (sortMode === 'tokens') {
       patchText(refs.totalTokEl, costText);
       patchText(refs.costEl, formatTokensPrecise(total));
@@ -866,6 +951,11 @@ export function createConsumptionBreakdownRowBuilders({
       patchText(refs.totalTokEl, formatTokensPrecise(total));
       patchText(refs.costEl, costText);
     }
+    patchAttr(refs.totalTokEl, 'hidden', !showTotalTokens);
+    patchAttr(refs.costEl, 'hidden', !showCost);
+    patchAttr(refs.barHitEl, 'hidden', !showSegBar);
+    patchAttr(refs.convFootEl, 'hidden', !showTokenFoot);
+    patchAttr(refs.hoverZoneEl, 'hidden', !showSegBar && !showTokenFoot);
     patchText(refs.callsVal, String(callsCount));
 
     const convModels = Array.isArray(item.mergedModels) ? item.mergedModels : [];

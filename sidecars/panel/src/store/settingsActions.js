@@ -14,6 +14,11 @@ import {
   normalizeAutoConfigureLaunch,
   normalizeCapsuleItemZones,
   normalizeCliStatusLineSlots,
+  normalizeConsumptionDefaultRange,
+  normalizeConsumptionModuleConfigs,
+  normalizeConsumptionModules,
+  normalizeConsumptionOverviewMetrics,
+  normalizeConsumptionTimeRanges,
   normalizeContextAgentMode,
   normalizeDeveloperExperimentOverrides,
   normalizeDeveloperModeEnabled,
@@ -52,6 +57,7 @@ import {
   normalizeVsCodeMountMode,
   normalizeWeeklyLimitMode,
   normalizeWindowMountMode,
+  resolveConsumptionComputeFlags,
 } from '../../shared/settings-normalization.mjs';
 import { assertRequestContext } from '../core/httpClient.js';
 import { postSettingsPatch, postSettingsReset, postModelContextWindow } from '../api/settingsApi.js';
@@ -212,19 +218,27 @@ function finalizeCommittedBatch(batch, res) {
   }
 
   const curTelemetry = telemetryStore.getState().telemetry;
+  const prevConsumptionComputeSig = curTelemetry?.settings
+    ? resolveConsumptionComputeFlags(curTelemetry.settings).sig
+    : '';
+  let nextConsumptionComputeSig = prevConsumptionComputeSig;
   if (curTelemetry?.settings) {
     const nextSettings = mergeSettingsTransactionResult(
       curTelemetry.settings,
       { ...batch.patch, ...serverSettings },
       committedRev
     );
+    nextConsumptionComputeSig = resolveConsumptionComputeFlags(nextSettings).sig;
     telemetryStore.setState({
       telemetry: { ...curTelemetry, settings: nextSettings },
     });
   }
 
   const patchKeys = Object.keys(batch.patch);
-  const needsTelemetryRecompute = patchKeys.some((k) => TELEMETRY_RECOMPUTE_SETTING_KEYS.has(k));
+  const consumptionComputeChanged = nextConsumptionComputeSig !== prevConsumptionComputeSig;
+  const needsTelemetryRecompute =
+    consumptionComputeChanged ||
+    patchKeys.some((k) => TELEMETRY_RECOMPUTE_SETTING_KEYS.has(k));
   if (
     Object.prototype.hasOwnProperty.call(batch.patch, 'weeklyLimitMode') ||
     Object.prototype.hasOwnProperty.call(batch.patch, 'weeklyTokenBudget') ||
@@ -232,6 +246,8 @@ function finalizeCommittedBatch(batch, res) {
   ) {
     clearConsumptionRangeCache();
     clearConversationViewCache();
+  } else if (consumptionComputeChanged) {
+    clearConsumptionRangeCache();
   } else if (Object.prototype.hasOwnProperty.call(batch.patch, 'showStepSafetyReview')) {
     clearConversationViewCache();
   }
@@ -557,6 +573,29 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
       undefined,
       nextOverviewMetrics,
       nextStyle
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'consumptionModules')) {
+    safePatch.consumptionModules = normalizeConsumptionModules(safePatch.consumptionModules);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'consumptionOverviewMetrics')) {
+    safePatch.consumptionOverviewMetrics = normalizeConsumptionOverviewMetrics(
+      safePatch.consumptionOverviewMetrics
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'consumptionTimeRanges')) {
+    safePatch.consumptionTimeRanges = normalizeConsumptionTimeRanges(
+      safePatch.consumptionTimeRanges
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'consumptionDefaultRange')) {
+    safePatch.consumptionDefaultRange = normalizeConsumptionDefaultRange(
+      safePatch.consumptionDefaultRange
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'consumptionModuleConfigs')) {
+    safePatch.consumptionModuleConfigs = normalizeConsumptionModuleConfigs(
+      safePatch.consumptionModuleConfigs
     );
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'stepTableColumns')) {
