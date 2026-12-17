@@ -662,6 +662,31 @@
   color: var(--text-inverse);
 }
 
+:root[data-color-scheme="light"] .preview-capsule-bar.is-dual-stage,
+:host([data-color-scheme="light"]) .preview-capsule-bar.is-dual-stage,
+[data-color-scheme="light"] .preview-capsule-bar.is-dual-stage {
+  background: var(--surface-bg);
+}
+
+:root[data-color-scheme="light"] .preview-composer-card,
+:host([data-color-scheme="light"]) .preview-composer-card,
+[data-color-scheme="light"] .preview-composer-card {
+  background: var(--modern-surface-card);
+}
+
+:root[data-color-scheme="light"] .preview-capsule-bar.is-dual-stage.is-drop-hover-composer .preview-composer-card,
+:host([data-color-scheme="light"]) .preview-capsule-bar.is-dual-stage.is-drop-hover-composer .preview-composer-card,
+[data-color-scheme="light"] .preview-capsule-bar.is-dual-stage.is-drop-hover-composer .preview-composer-card {
+  background: color-mix(in srgb, var(--accent-primary) 5%, var(--modern-surface-card));
+}
+
+:root[data-color-scheme="light"] .preview-composer-send.is-v239,
+:host([data-color-scheme="light"]) .preview-composer-send.is-v239,
+[data-color-scheme="light"] .preview-composer-send.is-v239 {
+  background: var(--text-primary);
+  color: var(--modern-surface-card);
+}
+
 .preview-zone-slot {
   position: relative;
   display: inline-flex;
