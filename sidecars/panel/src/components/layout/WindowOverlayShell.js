@@ -57,10 +57,11 @@ import {
   PORTAL_HOST_ID,
   attachShadowStyles,
   computeCapsuleLayoutMode,
+  computeCapsuleLayoutState,
   resolveHostChatAlertGeometry,
 } from './overlayHostAnchors.js';
 
-export { computeCapsuleLayoutMode };
+export { computeCapsuleLayoutMode, computeCapsuleLayoutState };
 
 export function mountWindowOverlay() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return null;
@@ -861,7 +862,14 @@ export function mountWindowOverlay() {
       const slotCfgRaw = telemetry.settings?.capsuleSlotConfigs;
       const itemZonesRaw = telemetry.settings?.capsuleItemZones;
       const curMountMode = resolveClientEffectiveOverlayMountMode(telemetry.settings);
-      const capsuleLayoutSig = `${curMountMode}|${showMulti ? 1 : 0}|${slotKeys.join(',')}|${multiStyle}|${String(telemetry.settings?.fontScale || '')}|${slotCfgRaw ? JSON.stringify(slotCfgRaw) : ''}|${itemZonesRaw ? JSON.stringify(itemZonesRaw) : ''}`;
+      const hasLiveSlotMetrics = Boolean(
+        slotCtx.hasTelemetry &&
+          (slotCtx.tps > 0 ||
+            slotCtx.ttft > 0 ||
+            slotCtx.usedPct > 0 ||
+            slotCtx.cacheHitPct != null)
+      );
+      const capsuleLayoutSig = `${curMountMode}|${showMulti ? 1 : 0}|${slotKeys.join(',')}|${multiStyle}|${hasLiveSlotMetrics ? 1 : 0}|${String(telemetry.settings?.fontScale || '')}|${slotCfgRaw ? JSON.stringify(slotCfgRaw) : ''}|${itemZonesRaw ? JSON.stringify(itemZonesRaw) : ''}`;
       const layoutInputsChanged =
         showMulti !== lastShowMulti ||
         slotKeys.length !== lastSlotCount ||

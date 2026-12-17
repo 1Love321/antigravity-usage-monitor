@@ -89953,7 +89953,7 @@ return { App };
 })();
 
 // --- src/components/layout/overlayHostAnchors.js ---
-const { CAPSULE_HOST_ID, PORTAL_HOST_ID, OVERLAY_HOST_ATTR, isOverlayHostNode, computeCapsuleLayoutMode, resolveComposerZoneTargets, resolveTopbarDockTarget, isImmediatelyBeforeNode, isIdeExtensionChatFrame, resolveActiveDockTarget, findNativeTopRightAnchor, getLeftSidebarRightEdge, getRightSidebarLayoutElements, getRightSidebarLeftEdge, resolveHostChatAlertGeometry, attachShadowStyles } = (() => {
+const { CAPSULE_HOST_ID, PORTAL_HOST_ID, OVERLAY_HOST_ATTR, isOverlayHostNode, computeCapsuleLayoutState, computeCapsuleLayoutMode, resolveComposerZoneTargets, resolveTopbarDockTarget, isImmediatelyBeforeNode, isIdeExtensionChatFrame, resolveActiveDockTarget, findNativeTopRightAnchor, getLeftSidebarRightEdge, getRightSidebarLayoutElements, getRightSidebarLeftEdge, resolveHostChatAlertGeometry, attachShadowStyles } = (() => {
 const CAPSULE_HOST_ID = 'ag-usage-monitor-capsule';
 const PORTAL_HOST_ID = 'ag-usage-monitor-portal';
 const OVERLAY_HOST_ATTR = 'data-ag-overlay-host';
@@ -89983,39 +89983,180 @@ cur = cur.parentElement || cur.parentNode;
 }
 return false;
 }
+const CONTENT_AWARE_HYSTERESIS_PX = 14;
+const CONTENT_AWARE_SAFETY_PX = 6;
+function normalizeCapsuleLayoutStateInput(currentState){
+if(currentState && typeof currentState === 'object'){
+const mode = String(currentState.mode || 'wide');
+const rawMax = Number(currentState.maxSlots);
+return{
+mode:
+mode === 'compact' || mode === 'minimal' || mode === 'ring-only'
+? mode
+: 'wide',
+maxSlots: Number.isFinite(rawMax)&& rawMax >= 1 ? Math.floor(rawMax): null,
+};
+}
+const mode = String(currentState || 'wide');
+return{
+mode:
+mode === 'compact' || mode === 'minimal' || mode === 'ring-only'
+? mode
+: 'wide',
+maxSlots: mode === 'compact' ? 2 : null,
+};
+}
 
-function computeCapsuleLayoutMode(availWidth,currentMode = 'wide',options = undefined){
-if(availWidth == null || Number.isNaN(availWidth))return 'wide';
+function computeCapsuleLayoutState(availWidth,currentState = 'wide',options = undefined){
+if(availWidth == null || Number.isNaN(availWidth)){
+return{mode: 'wide',maxSlots: null};
+}
+const cur = normalizeCapsuleLayoutStateInput(currentState);
 const showMulti = options?.showMulti !== false;
-const updateReserve = options?.hasUpdate ? 52 : 0;
+const hasUpdate = Boolean(options?.hasUpdate);
+const rawSlotWidths = Array.isArray(options?.slotWidths)
+? options.slotWidths.map((w)=> Number(w)).filter((w)=> Number.isFinite(w)&& w > 0)
+:[];
+if(rawSlotWidths.length > 0){
+const slotCount = rawSlotWidths.length;
+const hostGap = Number.isFinite(Number(options?.hostGap))? Math.max(0,Number(options.hostGap)): 4;
+const capsulePadWidth = Number.isFinite(Number(options?.capsulePadWidth))
+? Math.max(0,Number(options.capsulePadWidth))
+: 16;
+const sepStride = Number.isFinite(Number(options?.sepStride))
+? Math.max(0,Number(options.sepStride))
+: 13;
+const multiFull = showMulti
+?(Number.isFinite(Number(options?.multiWidth))&& Number(options.multiWidth)> 0
+? Number(options.multiWidth)
+: 72)+ hostGap
+: 0;
+const multiMin = showMulti
+? Math.min(
+multiFull,
+(Number.isFinite(Number(options?.multiMinimalWidth))&& Number(options.multiMinimalWidth)> 0
+? Number(options.multiMinimalWidth)
+: 26)+ hostGap
+)
+: 0;
+const updateFull = hasUpdate
+?(Number.isFinite(Number(options?.updateWidth))&& Number(options.updateWidth)> 0
+? Number(options.updateWidth)
+: 52)+ hostGap
+: 0;
+const updateMin = hasUpdate
+? Math.min(
+updateFull,
+(Number.isFinite(Number(options?.updateMinimalWidth))&& Number(options.updateMinimalWidth)> 0
+? Number(options.updateMinimalWidth)
+: 20)+ hostGap
+)
+: 0;
+const prefixSums =[0];
+for(let i = 0;i < slotCount;i += 1){
+prefixSums.push(prefixSums[i]+ rawSlotWidths[i]);
+}
+const capsuleNeedForSlots =(k)=>
+capsulePadWidth + prefixSums[k]+ Math.max(0,k - 1)* sepStride;
+const fullNeedForSlots =(k)=>
+Math.ceil(multiFull + capsuleNeedForSlots(k)+ updateFull + CONTENT_AWARE_SAFETY_PX);
+const minimalNeed = Math.ceil(
+multiMin + capsuleNeedForSlots(1)+ updateMin + CONTENT_AWARE_SAFETY_PX
+);
+const tiers =[{mode: 'ring-only',maxSlots: 1,keep: -Infinity}];
+const wideKeep = fullNeedForSlots(slotCount);
+const hasDistinctMinimal = slotCount > 1 || minimalNeed < wideKeep;
+if(hasDistinctMinimal){
+tiers.push({mode: 'minimal',maxSlots: 1,keep: minimalNeed});
+}
+if(slotCount >= 3){
+for(let k = 2;k <= slotCount - 1;k += 1){
+const prevKeep = tiers[tiers.length - 1].keep;
+tiers.push({
+mode: 'compact',
+maxSlots: k,
+keep: Math.max(prevKeep,fullNeedForSlots(k)),
+});
+}
+}
+tiers.push({
+mode: 'wide',
+maxSlots: null,
+keep: Math.max(tiers[tiers.length - 1].keep,wideKeep),
+});
+let currentIdx = tiers.length - 1;
+if(cur.mode === 'ring-only'){
+currentIdx = 0;
+} else if(cur.mode === 'minimal'){
+const minIdx = tiers.findIndex((t)=> t.mode === 'minimal');
+currentIdx = minIdx >= 0 ? minIdx : 0;
+} else if(cur.mode === 'compact'){
+if(slotCount <= 2){
+currentIdx = tiers.length - 1;
+} else{
+const clampedMax = Math.max(2,Math.min(slotCount - 1,cur.maxSlots || 2));
+const cmpIdx = tiers.findIndex((t)=> t.mode === 'compact' && t.maxSlots === clampedMax);
+currentIdx = cmpIdx >= 0 ? cmpIdx : tiers.length - 1;
+}
+}
+let highestFitIdx = 0;
+for(let i = tiers.length - 1;i >= 0;i -= 1){
+if(availWidth >= tiers[i].keep){
+highestFitIdx = i;
+break;
+}
+}
+if(highestFitIdx < currentIdx){
+const picked = tiers[highestFitIdx];
+return{mode: picked.mode,maxSlots: picked.maxSlots};
+}
+let targetIdx = currentIdx;
+for(let j = tiers.length - 1;j > currentIdx;j -= 1){
+if(availWidth >= tiers[j].keep + CONTENT_AWARE_HYSTERESIS_PX){
+targetIdx = j;
+break;
+}
+}
+const picked = tiers[targetIdx];
+return{mode: picked.mode,maxSlots: picked.maxSlots};
+}
+const updateReserve = hasUpdate ? 52 : 0;
 const slotCount = Number(options?.slotCount || 3);
 const extraSlotWidth = slotCount > 3 ?(slotCount - 3)* 58 : 0;
 const wideKeep = 256 + extraSlotWidth;
 const wideEnter = 272 + extraSlotWidth;
 const baseEffWidth = showMulti ? availWidth : availWidth + 76;
 const effWidth = baseEffWidth - updateReserve;
-if(currentMode === 'wide'){
-if(baseEffWidth < 78)return 'ring-only';
-if(effWidth < 196)return 'minimal';
-if(effWidth < wideKeep)return 'compact';
-return 'wide';
+let nextMode = 'wide';
+if(cur.mode === 'wide'){
+if(baseEffWidth < 78)nextMode = 'ring-only';
+else if(effWidth < 196)nextMode = 'minimal';
+else if(effWidth < wideKeep)nextMode = 'compact';
+else nextMode = 'wide';
+} else if(cur.mode === 'compact'){
+if(effWidth >= wideEnter)nextMode = 'wide';
+else if(baseEffWidth < 78)nextMode = 'ring-only';
+else if(effWidth < 196)nextMode = 'minimal';
+else nextMode = 'compact';
+} else if(cur.mode === 'minimal'){
+if(effWidth >= wideEnter)nextMode = 'wide';
+else if(effWidth >= 212)nextMode = 'compact';
+else if(baseEffWidth < 78)nextMode = 'ring-only';
+else nextMode = 'minimal';
+} else{
+if(effWidth >= wideEnter)nextMode = 'wide';
+else if(effWidth >= 212)nextMode = 'compact';
+else if(baseEffWidth >= 92)nextMode = 'minimal';
+else nextMode = 'ring-only';
 }
-if(currentMode === 'compact'){
-if(effWidth >= wideEnter)return 'wide';
-if(baseEffWidth < 78)return 'ring-only';
-if(effWidth < 196)return 'minimal';
-return 'compact';
+return{
+mode: nextMode,
+maxSlots: nextMode === 'compact' ? 2 : nextMode === 'wide' ? null : 1,
+};
 }
-if(currentMode === 'minimal'){
-if(effWidth >= wideEnter)return 'wide';
-if(effWidth >= 212)return 'compact';
-if(baseEffWidth < 78)return 'ring-only';
-return 'minimal';
-}
-if(effWidth >= wideEnter)return 'wide';
-if(effWidth >= 212)return 'compact';
-if(baseEffWidth >= 92)return 'minimal';
-return 'ring-only';
+
+function computeCapsuleLayoutMode(availWidth,currentMode = 'wide',options = undefined){
+return computeCapsuleLayoutState(availWidth,currentMode,options).mode;
 }
 function queryScopedChild(root,scopedSelector,fallbackSelector){
 if(!root || typeof root.querySelector !== 'function')return null;
@@ -91491,7 +91632,7 @@ const styleEl = document.createElement('style');
 styleEl.textContent = slimCapsule ? buildSlimCapsuleCss(fullCss): fullCss;
 shadowRoot.appendChild(styleEl);
 }
-return { CAPSULE_HOST_ID, PORTAL_HOST_ID, OVERLAY_HOST_ATTR, isOverlayHostNode, computeCapsuleLayoutMode, resolveComposerZoneTargets, resolveTopbarDockTarget, isImmediatelyBeforeNode, isIdeExtensionChatFrame, resolveActiveDockTarget, findNativeTopRightAnchor, getLeftSidebarRightEdge, getRightSidebarLayoutElements, getRightSidebarLeftEdge, resolveHostChatAlertGeometry, attachShadowStyles };
+return { CAPSULE_HOST_ID, PORTAL_HOST_ID, OVERLAY_HOST_ATTR, isOverlayHostNode, computeCapsuleLayoutState, computeCapsuleLayoutMode, resolveComposerZoneTargets, resolveTopbarDockTarget, isImmediatelyBeforeNode, isIdeExtensionChatFrame, resolveActiveDockTarget, findNativeTopRightAnchor, getLeftSidebarRightEdge, getRightSidebarLayoutElements, getRightSidebarLeftEdge, resolveHostChatAlertGeometry, attachShadowStyles };
 })();
 
 // --- src/components/layout/overlay/overlayZoneManager.js ---
@@ -91975,6 +92116,7 @@ const{refreshActiveViewScrollbars,setPopoverOpen,setTooltipOpen,setMultiOpen} = 
 const{ensureWorkbenchThemeObserved} = theme;
 let layoutMode = 'wide';
 let observedTitlebar = null;
+const measuredWidthCache = new WeakMap();
 let dockRafId = 0;
 let layoutRafId = 0;
 let lastHostBoundsSig = '';
@@ -92229,28 +92371,87 @@ updateFixedFallbackPosition();
 }
 }
 }
+function isInteractiveHostElement(el){
+const tag = String(el?.tagName || '').toLowerCase();
+if(
+tag === 'button' ||
+tag === 'input' ||
+tag === 'select' ||
+tag === 'textarea' ||
+tag === 'svg' ||
+tag === 'img' ||
+tag === 'canvas'
+){
+return true;
+}
+const role = String(el?.getAttribute?.('role')|| '').toLowerCase();
+return(
+role === 'button' ||
+role === 'combobox' ||
+role === 'textbox' ||
+Boolean(el?.hasAttribute?.('aria-haspopup'))
+);
+}
+function hasDirectNonWhitespaceText(el){
+const nodes = el?.childNodes;
+if(!nodes || !nodes.length)return false;
+for(const node of nodes){
+if(node && node.nodeType === 3 && String(node.nodeValue || '').trim()){
+return true;
+}
+}
+return false;
+}
+function isEmptyHostSpacer(el){
+if(!el || isInteractiveHostElement(el))return false;
+if(el.children && el.children.length > 0)return false;
+return !String(el.textContent || '').trim();
+}
+function isFlexGrowHostWrapper(el,cs){
+if(!el || isInteractiveHostElement(el))return false;
+if(!el.children || el.children.length === 0)return false;
+if(hasDirectNonWhitespaceText(el))return false;
+const grow = parseFloat(cs?.flexGrow);
+if(Number.isFinite(grow)&& grow > 0)return true;
+return /\b(?:flex-1|flex-auto|grow|flex-grow)\b/.test(String(el.className || ''));
+}
 function sumInFlowHostChildrenWidth(container){
 if(!container?.children)return 0;
 let total = 0;
+let counted = 0;
 for(const child of container.children){
 if(!child || isOverlayHostNode(child))continue;
 if(child.hasAttribute?.('hidden'))continue;
+let cs = null;
 if(typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'){
-const cs = window.getComputedStyle(child);
+cs = window.getComputedStyle(child);
 if(cs?.display === 'none' || cs?.position === 'absolute' || cs?.position === 'fixed'){
 continue;
 }
 }
+if(isEmptyHostSpacer(child))continue;
 const hasNestedOverlay =
 typeof child.querySelector === 'function' &&
 Boolean(child.querySelector('[data-ag-overlay-host="1"]'));
-if(hasNestedOverlay){
-total += sumInFlowHostChildrenWidth(child);
+if(hasNestedOverlay || isFlexGrowHostWrapper(child,cs)){
+const subW = sumInFlowHostChildrenWidth(child);
+if(subW > 0){
+total += subW;
+counted += 1;
+}
 continue;
 }
 const r = child.getBoundingClientRect?.();
 if(r && Number.isFinite(r.width)&& r.width > 0){
 total += r.width;
+counted += 1;
+}
+}
+if(counted > 1 && typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'){
+const pcs = window.getComputedStyle(container);
+const rawGap = parseFloat(pcs?.columnGap)|| parseFloat(pcs?.gap)|| 0;
+if(Number.isFinite(rawGap)&& rawGap > 0){
+total +=(counted - 1)* Math.min(16,rawGap);
 }
 }
 return total;
@@ -92264,19 +92465,21 @@ let occupied = 0;
 for(const child of footerRow.children){
 if(!child || isOverlayHostNode(child))continue;
 if(child.hasAttribute?.('hidden'))continue;
+let cs = null;
 if(typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'){
-const cs = window.getComputedStyle(child);
+cs = window.getComputedStyle(child);
 if(cs?.display === 'none' || cs?.position === 'absolute' || cs?.position === 'fixed'){
 continue;
 }
 }
+if(isEmptyHostSpacer(child))continue;
 if(child === leftGroup || child === rightGroup){
 occupied += sumInFlowHostChildrenWidth(child);
 } else{
 const hasNestedOverlay =
 typeof child.querySelector === 'function' &&
 Boolean(child.querySelector('[data-ag-overlay-host="1"]'));
-if(hasNestedOverlay){
+if(hasNestedOverlay || isFlexGrowHostWrapper(child,cs)){
 occupied += sumInFlowHostChildrenWidth(child);
 } else{
 const r = child.getBoundingClientRect?.();
@@ -92297,7 +92500,16 @@ const rowWidth = fRect && fRect.width > 0 ? fRect.width : cRect.width;
 if(rowWidth > 0){
 const hostOccupied = measureComposerHostOccupiedWidth(dockTarget);
 if(hostOccupied > 0){
-return rowWidth - hostOccupied - 24;
+let footerPadH = 0;
+if(
+dockTarget.footerRow &&
+typeof window !== 'undefined' &&
+typeof window.getComputedStyle === 'function'
+){
+const fcs = window.getComputedStyle(dockTarget.footerRow);
+footerPadH =(parseFloat(fcs?.paddingLeft)|| 0)+(parseFloat(fcs?.paddingRight)|| 0);
+}
+return rowWidth - hostOccupied - Math.max(12,Math.ceil(footerPadH)+ 8);
 }
 const leftEdge =
 Number.isFinite(dockTarget.leftClusterRightEdge)&&
@@ -92781,6 +92993,246 @@ panels.syncHoverStableRect?.();
 }
 }
 }
+function parseMaxSlotsAttr(raw){
+const num = Number(raw);
+return Number.isFinite(num)&& num >= 1 ? Math.floor(num): null;
+}
+function readHostLayoutState(hostEl,fallbackMode = 'wide'){
+const mode = hostEl?.getAttribute?.('data-layout')|| fallbackMode || 'wide';
+const maxSlots = parseMaxSlotsAttr(hostEl?.getAttribute?.('data-max-slots'));
+return{mode,maxSlots: mode === 'compact' ? maxSlots || 2 : maxSlots};
+}
+function applyHostLayoutState(hostEl,nextState){
+if(!hostEl || !nextState)return;
+patchAttr(hostEl,'data-layout',nextState.mode);
+patchAttr(
+hostEl,
+'data-max-slots',
+nextState.mode === 'compact' && Number.isFinite(nextState.maxSlots)&& nextState.maxSlots >= 2
+? String(nextState.maxSlots)
+: null
+);
+}
+function getOrderedActiveSlots(btnEl){
+const children = btnEl?.children || btnEl?.childNodes ||[];
+const ranked =[];
+for(const child of children){
+if(!child || child.hasAttribute?.('hidden'))continue;
+if(!child.classList?.contains?.('wm-cap-slot'))continue;
+const rank = Number(child.getAttribute?.('data-vis-rank'));
+if(!Number.isFinite(rank)|| rank < 1)continue;
+ranked.push({rank,el: child});
+}
+ranked.sort((a,b)=> a.rank - b.rank);
+return ranked.map((item)=> item.el);
+}
+function buildSlotStyleSig(slotEl,dock,isSlotHover){
+const cl = slotEl?.classList;
+const metric = String(slotEl?.getAttribute?.('data-metric')|| '');
+const flags =
+(cl?.contains?.('is-graphic-only')? 1 : 0)|
+(cl?.contains?.('is-slot-compact')? 2 : 0)|
+(cl?.contains?.('is-ring-slot')? 4 : 0)|
+(cl?.contains?.('is-bar-slot')? 8 : 0)|
+(cl?.contains?.('is-text-only-slot')? 16 : 0);
+return `${dock}|${isSlotHover ? 1 : 0}|${metric}|${flags}`;
+}
+function estimateCapsuleSlotWidth(slotEl,{isComposer = false,isSlotHover = false} ={}){
+const cl = slotEl?.classList;
+const isGraphicOnly = Boolean(cl?.contains?.('is-graphic-only'));
+const isBar = Boolean(cl?.contains?.('is-bar-slot'));
+const isRing = Boolean(cl?.contains?.('is-ring-slot'));
+const isCompact = Boolean(cl?.contains?.('is-slot-compact'));
+const isTextOnly = Boolean(cl?.contains?.('is-text-only-slot'));
+const hoverPad = isSlotHover ?(isComposer ? 12 : 10): 0;
+if(isGraphicOnly){
+if(isComposer && isSlotHover)return 28;
+return(isBar ? 26 : 16)+(isSlotHover ? 8 : 0);
+}
+if(isCompact){
+return(isComposer ? 32 : 34)+ hoverPad;
+}
+if(isTextOnly){
+return(isComposer ? 36 : 38)+ hoverPad;
+}
+const metric = String(slotEl?.getAttribute?.('data-metric')|| '');
+if(cl?.contains?.('wm-seg-ttft')|| metric === 'ttft'){
+return(isComposer ? 36 : 38)+ hoverPad;
+}
+if(cl?.contains?.('wm-seg-cache')|| metric === 'cache_hit'){
+return(isRing || isBar ? 54 : isComposer ? 40 : 44)+ hoverPad;
+}
+if(
+cl?.contains?.('wm-seg-cost')||
+cl?.contains?.('wm-seg-tokens')||
+cl?.contains?.('wm-seg-cache-ttl')
+){
+return(isComposer ? 44 : 48)+ hoverPad;
+}
+if(cl?.contains?.('wm-ctx-seg')|| metric === 'context'){
+return(isComposer ? 48 : 50)+ hoverPad;
+}
+if(cl?.contains?.('wm-seg-speed')|| metric === 'tps' || metric === 'stream_tps'){
+return(metric === 'stream_tps' ? 62 : 52)+ hoverPad;
+}
+if(cl?.contains?.('wm-seg-quota')){
+return(isComposer ? 58 : 64)+ hoverPad;
+}
+return 46 + hoverPad;
+}
+function measureCapsuleEntryMetrics(
+entry,
+dockTarget,
+{showMulti = false,hasUpdate = false,fallbackSlotCount = 1,currentState ={mode: 'wide',maxSlots: null}} ={}
+){
+const dock = dockTarget?.kind || entry?.host?.getAttribute?.('data-dock')|| 'flow';
+const isComposer = dock === 'composer';
+const btnEl = entry?.capsuleBtn || capsuleBtn;
+const isSlotHover = Boolean(btnEl?.classList?.contains?.('is-slot-hover-mode'));
+const orderedSlots = getOrderedActiveSlots(btnEl);
+if(orderedSlots.length === 0){
+return{
+showMulti,
+hasUpdate,
+slotCount: Math.max(1,fallbackSlotCount),
+};
+}
+const currentlyVisibleLimit =
+currentState.mode === 'wide'
+? orderedSlots.length
+: currentState.mode === 'compact'
+? Math.max(1,Math.min(orderedSlots.length,currentState.maxSlots || 2))
+: currentState.mode === 'minimal'
+? 1
+: 0;
+const btnW = Number(btnEl?.getBoundingClientRect?.()?.width || 0);
+const hasRealOffsetWidth = typeof btnEl?.offsetWidth === 'number' && btnEl.offsetWidth > 0;
+const liveVisibleWidths =[];
+let allVisiblePositive = currentlyVisibleLimit > 0;
+let sumVisible = 0;
+for(let i = 0;i < currentlyVisibleLimit;i += 1){
+const w = Number(orderedSlots[i]?.getBoundingClientRect?.()?.width || 0);
+if(!Number.isFinite(w)|| w <= 0){
+allVisiblePositive = false;
+break;
+}
+liveVisibleWidths.push(w);
+sumVisible += w;
+}
+const hasTrustedDomLayout =
+allVisiblePositive &&
+btnW > 0 &&
+(currentlyVisibleLimit >= 2
+? btnW >= sumVisible +(currentlyVisibleLimit - 1)* 2
+: hasRealOffsetWidth
+? btnW >= sumVisible - 1
+: btnW > sumVisible);
+const slotWidths =[];
+for(let i = 0;i < orderedSlots.length;i += 1){
+const slotEl = orderedSlots[i];
+const sig = buildSlotStyleSig(slotEl,dock,isSlotHover);
+const estimated = estimateCapsuleSlotWidth(slotEl,{isComposer,isSlotHover});
+if(hasTrustedDomLayout && i < currentlyVisibleLimit){
+const measured = Math.ceil(liveVisibleWidths[i]);
+const isGraphicOnly = Boolean(slotEl?.classList?.contains?.('is-graphic-only'));
+const rawText = !isGraphicOnly ? String(slotEl?.textContent || '').trim(): '';
+const isPlaceholder = !isGraphicOnly &&(!rawText || rawText === '--' || rawText === '—');
+const effectiveMeasured = isPlaceholder ? Math.max(measured,estimated): measured;
+if(!isPlaceholder){
+measuredWidthCache.set(slotEl,{sig,width: effectiveMeasured});
+}
+slotWidths.push(effectiveMeasured);
+} else{
+const cached = measuredWidthCache.get(slotEl);
+if(cached && cached.sig === sig && cached.width > 0){
+slotWidths.push(cached.width);
+} else{
+slotWidths.push(estimated);
+}
+}
+}
+const multiMinimalWidth = isComposer ? 28 : 22;
+let multiWidth = 0;
+if(showMulti){
+const isDotOnly = Boolean(multiBtn?.classList?.contains?.('is-dot-only'));
+const isCompactCount = Boolean(multiBtn?.classList?.contains?.('is-compact-count'));
+const multiSig = `${dock}|${isDotOnly ? 2 : isCompactCount ? 1 : 0}`;
+const estMulti = isDotOnly ? multiMinimalWidth : isCompactCount ?(isComposer ? 34 : 36): 68;
+if(
+hasTrustedDomLayout &&
+currentState.mode !== 'minimal' &&
+currentState.mode !== 'ring-only'
+){
+const mw = Math.ceil(Number(multiBtn?.getBoundingClientRect?.()?.width || 0));
+if(mw > 0){
+measuredWidthCache.set(multiBtn,{sig: multiSig,width: mw});
+multiWidth = mw;
+}
+}
+if(!multiWidth){
+const cachedMulti = measuredWidthCache.get(multiBtn);
+multiWidth =
+cachedMulti && cachedMulti.sig === multiSig && cachedMulti.width > 0
+? cachedMulti.width
+: estMulti;
+}
+}
+const updateMinimalWidth = 20;
+let updateWidth = 0;
+if(hasUpdate){
+const updateSig = `${dock}|upd`;
+if(
+hasTrustedDomLayout &&
+currentState.mode !== 'minimal' &&
+currentState.mode !== 'ring-only'
+){
+const uw = Math.ceil(Number(topbarUpdateBtn?.getBoundingClientRect?.()?.width || 0));
+if(uw > 0){
+measuredWidthCache.set(topbarUpdateBtn,{sig: updateSig,width: uw});
+updateWidth = uw;
+}
+}
+if(!updateWidth){
+const cachedUpd = measuredWidthCache.get(topbarUpdateBtn);
+updateWidth =
+cachedUpd && cachedUpd.sig === updateSig && cachedUpd.width > 0 ? cachedUpd.width : 52;
+}
+}
+return{
+showMulti,
+hasUpdate,
+slotCount: slotWidths.length,
+slotWidths,
+multiWidth,
+multiMinimalWidth,
+updateWidth,
+updateMinimalWidth,
+capsulePadWidth: isComposer ?(isSlotHover ? 0 : 16): isSlotHover ? 6 : 16,
+sepStride: isComposer ?(isSlotHover ? 5 : 13): isSlotHover ? 9 : 15,
+hostGap: isComposer ? 2 : 6,
+};
+}
+function applyResponsiveLayoutToEntry(
+entry,
+dockTarget,
+{showMulti = false,hasUpdate = false,fallbackSlotCount = 1,syncPrimaryMode = false} ={}
+){
+const hostEl = entry?.host || capsuleHost;
+const avail = measureAvailableTitlebarWidth(dockTarget);
+const currentState = readHostLayoutState(hostEl,syncPrimaryMode ? layoutMode : 'wide');
+const metrics = measureCapsuleEntryMetrics(entry,dockTarget,{
+showMulti,
+hasUpdate,
+fallbackSlotCount,
+currentState,
+});
+const nextState = computeCapsuleLayoutState(avail,currentState,metrics);
+if(syncPrimaryMode && nextState.mode !== layoutMode){
+layoutMode = nextState.mode;
+}
+applyHostLayoutState(hostEl,nextState);
+return nextState;
+}
 function updateResponsiveLayout(dockOverride = undefined){
 if(isDisposed())return;
 syncHostLayoutObservers();
@@ -92794,17 +93246,20 @@ const hasUpdate = Boolean(curTel?.cloudStatus?.updateAvailable)&& curUpdateMode 
 const entries = zoneManager?.getAllEntries?.()|| null;
 if(!entries || entries.length <= 1){
 const dockTarget = dockOverride === undefined ? resolveRuntimeDockTarget(): dockOverride;
-const avail = measureAvailableTitlebarWidth(dockTarget);
+const singleEntry = entries?.[0]||{
+host: capsuleHost,
+capsuleBtn,
+hasMulti: true,
+isUpdateOwner: true,
+slotIndices:[],
+};
 const slotCount = normalizeClientTopbarSlots(curTel?.settings?.topbarCapsuleSlots).length;
-const nextMode = computeCapsuleLayoutMode(avail,layoutMode,{
+applyResponsiveLayoutToEntry(singleEntry,dockTarget,{
 showMulti,
 hasUpdate,
-slotCount,
+fallbackSlotCount: slotCount,
+syncPrimaryMode: true,
 });
-if(nextMode !== layoutMode){
-layoutMode = nextMode;
-capsuleHost.setAttribute('data-layout',layoutMode);
-}
 } else{
 for(const entry of entries){
 const entryDock =
@@ -92812,30 +93267,24 @@ const entryDock =
 ? dockOverride
 : lastZoneTargetsById.get(entry.zoneId))|| null;
 if(entry.zoneId === 'topbar'){
-const avail = measureAvailableTitlebarWidth(entryDock);
-const nextMode = computeCapsuleLayoutMode(avail,layoutMode,{
+applyResponsiveLayoutToEntry(entry,entryDock,{
 showMulti: entry.hasMulti && showMulti,
 hasUpdate: entry.isUpdateOwner && hasUpdate,
-slotCount: Math.max(1,entry.slotIndices.length),
+fallbackSlotCount: Math.max(1,entry.slotIndices.length),
+syncPrimaryMode: true,
 });
-if(nextMode !== layoutMode){
-layoutMode = nextMode;
-}
-entry.host.setAttribute('data-layout',nextMode);
 } else{
 
 const entrySlotCount = entry.slotIndices.length;
 if(entrySlotCount >= 3 ||(entry.hasMulti && showMulti && entrySlotCount >= 2)){
-const avail = measureAvailableTitlebarWidth(entryDock);
-const prevMode = entry.host.getAttribute('data-layout')|| 'wide';
-const nextMode = computeCapsuleLayoutMode(avail,prevMode,{
+applyResponsiveLayoutToEntry(entry,entryDock,{
 showMulti: entry.hasMulti && showMulti,
 hasUpdate: entry.isUpdateOwner && hasUpdate,
-slotCount: Math.max(1,entrySlotCount),
+fallbackSlotCount: Math.max(1,entrySlotCount),
+syncPrimaryMode: false,
 });
-entry.host.setAttribute('data-layout',nextMode);
 } else{
-entry.host.setAttribute('data-layout','wide');
+applyHostLayoutState(entry.host,{mode: 'wide',maxSlots: null});
 }
 }
 }
@@ -92880,6 +93329,9 @@ const rightSidebarEls = getRightSidebarLayoutElements();
 const nextResize = new Set();
 if(document.body)nextResize.add(document.body);
 if(observedTitlebar)nextResize.add(observedTitlebar);
+for(const target of lastZoneTargetsById.values()){
+if(target?.footerRow)nextResize.add(target.footerRow);
+}
 collectPaneAncestorWrappers([navEl,...rightSidebarEls],nextResize);
 const nextAttr = new Set();
 collectPaneAncestorWrappers([navEl,...rightSidebarEls],nextAttr);
@@ -95800,7 +96252,14 @@ telemetry.settings?.multiSessionCapsuleStyle
 const slotCfgRaw = telemetry.settings?.capsuleSlotConfigs;
 const itemZonesRaw = telemetry.settings?.capsuleItemZones;
 const curMountMode = resolveClientEffectiveOverlayMountMode(telemetry.settings);
-const capsuleLayoutSig = `${curMountMode}|${showMulti ? 1 : 0}|${slotKeys.join(',')}|${multiStyle}|${String(telemetry.settings?.fontScale || '')}|${slotCfgRaw ? JSON.stringify(slotCfgRaw): ''}|${itemZonesRaw ? JSON.stringify(itemZonesRaw): ''}`;
+const hasLiveSlotMetrics = Boolean(
+slotCtx.hasTelemetry &&
+(slotCtx.tps > 0 ||
+slotCtx.ttft > 0 ||
+slotCtx.usedPct > 0 ||
+slotCtx.cacheHitPct != null)
+);
+const capsuleLayoutSig = `${curMountMode}|${showMulti ? 1 : 0}|${slotKeys.join(',')}|${multiStyle}|${hasLiveSlotMetrics ? 1 : 0}|${String(telemetry.settings?.fontScale || '')}|${slotCfgRaw ? JSON.stringify(slotCfgRaw): ''}|${itemZonesRaw ? JSON.stringify(itemZonesRaw): ''}`;
 const layoutInputsChanged =
 showMulti !== lastShowMulti ||
 slotKeys.length !== lastSlotCount ||
