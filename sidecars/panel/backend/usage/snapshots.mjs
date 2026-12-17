@@ -111,6 +111,7 @@ export function collectUsageEntriesToAggregate(familySet, endpoint = null) {
     ).trim();
     allEntriesToAggregate.push({
       cascadeId: groupCascadeId,
+      rawCascadeId: cidLower,
       title: entryTitle,
       appSource: isRemote ? 'ssh' : entry?.appSource || 'standalone',
       accountName: entry?.accountName || extMatch?.accountName || '',
@@ -128,6 +129,7 @@ export function collectUsageEntriesToAggregate(familySet, endpoint = null) {
     }
     allEntriesToAggregate.push({
       cascadeId: extCidLower,
+      rawCascadeId: extCidLower,
       title: String(ext.title || liveEntry?.title || '').trim(),
       appSource: ext.appSource || 'ide',
       accountName: ext.accountName || liveEntry?.accountName || '',
@@ -313,11 +315,12 @@ export function finalizeTopConversationsMap(perConvMap, maxItems = MAX_TOP_CONVE
 }
 
 export function snapshotUsageEntries(entries) {
-  return entries.map(({ steps, accountingRev, cascadeId, appSource, accountName, workspaceUri }) => {
+  return entries.map(({ steps, accountingRev, cascadeId, rawCascadeId, appSource, accountName, workspaceUri }) => {
     const isStepArray = Array.isArray(steps);
     return {
       accountingRev,
       cascadeId,
+      rawCascadeId: rawCascadeId || cascadeId,
       appSource,
       accountName,
       workspaceUri,
@@ -338,6 +341,7 @@ export function sameUsageEntries(previous, current) {
         Array.isArray(entry.steps) &&
         entry.steps.length === before.stepsLength);
     return sameSteps && entry.cascadeId === before.cascadeId &&
+      (entry.rawCascadeId || entry.cascadeId) === before.rawCascadeId &&
       entry.appSource === before.appSource && entry.accountName === before.accountName &&
       entry.workspaceUri === before.workspaceUri;
   });
