@@ -1106,6 +1106,18 @@
   gap: var(--space-3);
 }
 
+.settings-risky-subfeatures:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+
+.settings-risky-subfeatures > .settings-action-block.settings-risky-subrow {
+  padding-top: 0;
+}
+
 .settings-subsection-title {
   font-size: var(--fs-sm);
   font-weight: 600;
@@ -4472,19 +4484,37 @@
 .prompt-cache-config-box {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 2px;
-  padding: 4px 0 2px 12px;
+  gap: 10px;
+  margin: 2px 0 4px;
+  padding: 4px 0 4px 12px;
   background: transparent;
-  border-left: 2px solid var(--border-subtle);
+  border-left: 2px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
 }
 
 .prompt-cache-config-box[hidden] {
   display: none !important;
 }
 
-.prompt-cache-config-box > .settings-action-block.prompt-cache-subrow {
-  padding-top: 2px;
+.prompt-cache-config-box .settings-inline-row > .form-label {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.prompt-cache-config-box > .settings-action-block.prompt-cache-subrow,
+.prompt-cache-auto-compact-headrow {
+  padding-top: 0;
+}
+
+.prompt-cache-section-divider {
+  height: 1px;
+  width: 100%;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  margin: 2px 0;
+}
+
+.prompt-cache-section-divider[hidden] {
+  display: none !important;
 }
 
 .prompt-cache-target-select {
@@ -4492,9 +4522,68 @@
   max-width: 240px;
 }
 
-.prompt-cache-estimate-hint {
-  margin-top: 2px;
-  line-height: 1.45;
+.prompt-cache-auto-compact-section:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prompt-cache-auto-compact-section .ctx-controls-body {
+  gap: 10px;
+}
+
+.prompt-cache-auto-compact-section .settings-inline-row[hidden] {
+  display: none !important;
+}
+
+.prompt-cache-auto-compact-title {
+  font-size: var(--fs-base-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.prompt-cache-auto-compact-status:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.prompt-cache-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-muted) 65%, transparent);
+  flex-shrink: 0;
+}
+
+.prompt-cache-auto-compact-status.is-ok .prompt-cache-status-dot {
+  background: var(--metric-ok);
+}
+
+.prompt-cache-auto-compact-status.is-active .prompt-cache-status-dot {
+  background: var(--accent-primary);
+}
+
+.prompt-cache-auto-compact-status.is-error {
+  color: var(--metric-warn);
+}
+
+.prompt-cache-auto-compact-status.is-error .prompt-cache-status-dot {
+  background: var(--metric-warn);
+}
+
+.prompt-cache-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* --- Developer Tab (Native Control Center Styles) --- */

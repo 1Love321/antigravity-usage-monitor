@@ -743,6 +743,7 @@ export const jsOrder = [
   'src/components/settings/BridgeStatusNotice.js',
   'src/components/settings/ModelDisplayCard.js',
   'src/components/settings/NetworkProxyCard.js',
+  'src/components/settings/PromptCacheAutoCompactCard.js',
   'src/components/settings/PromptCacheAlertConfig.js',
   'src/features/sessions/sessionManagerController.js',
   'src/components/settings/SessionManagerCard.js',

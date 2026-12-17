@@ -55,6 +55,9 @@ import {
   DEFAULT_OVERVIEW_MODULES,
   DEFAULT_POPOVER_WIDTH,
   DEFAULT_PROMPT_CACHE_ALERT_ENABLED,
+  DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC,
+  DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED,
+  DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT,
   DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY,
   DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC,
   DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT,
@@ -132,7 +135,7 @@ import {
   isDeveloperExperimentFeatureActive,
   isNetworkProxyFeatureActive,
   isNetworkProxyGateOpen,
-  isRiskyFeaturesGateOpen,
+  isRiskyAccountEntryOpen, isRiskyAutoCompactEntryOpen, isRiskyContextWindowEntryOpen, isRiskyFeaturesGateOpen,
   isTopbarMultiSessionVisible,
   isValidCapsuleMountZone,
   isValidNetworkProxyBypass,
@@ -191,17 +194,13 @@ import {
   normalizePluginUpdateMode,
   normalizePopoverWidth,
   normalizePopoverWidthMode,
-  normalizePromptCacheAlertEnabled,
-  normalizePromptCacheDesktopNotify,
-  normalizePromptCacheFamilyTtlSec,
-  normalizePromptCacheMinContextPct,
-  normalizePromptCacheModelTtlSec,
-  normalizePromptCacheOverlayAlert,
-  normalizePromptCacheWarnBeforeSec,
-  normalizeQuotaDisplayMode,
-  normalizeQuotaPaceMarker,
-  normalizeQuotaResetTimeFormat,
-  normalizeRiskyFeaturesEnabled,
+  normalizePromptCacheAlertEnabled, normalizePromptCacheAutoCompactBeforeSec,
+  normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct,
+  normalizePromptCacheDesktopNotify, normalizePromptCacheFamilyTtlSec,
+  normalizePromptCacheMinContextPct, normalizePromptCacheModelTtlSec,
+  normalizePromptCacheOverlayAlert, normalizePromptCacheWarnBeforeSec,
+  normalizeQuotaDisplayMode, normalizeQuotaPaceMarker, normalizeQuotaResetTimeFormat,
+  normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled,
   normalizeSingleMetricStageRule,
   normalizeStageColorValue,
   normalizeStandalonePort,
@@ -276,6 +275,9 @@ export {
   DEFAULT_OVERVIEW_MODULES,
   DEFAULT_POPOVER_WIDTH,
   DEFAULT_PROMPT_CACHE_ALERT_ENABLED,
+  DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC,
+  DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED,
+  DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT,
   DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY,
   DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC,
   DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT,
@@ -354,7 +356,7 @@ export {
   isDeveloperExperimentFeatureActive,
   isNetworkProxyFeatureActive,
   isNetworkProxyGateOpen,
-  isRiskyFeaturesGateOpen,
+  isRiskyAccountEntryOpen, isRiskyAutoCompactEntryOpen, isRiskyContextWindowEntryOpen, isRiskyFeaturesGateOpen,
   isTopbarMultiSessionVisible,
   isValidCapsuleMountZone,
   isValidNetworkProxyBypass,
@@ -414,17 +416,13 @@ export {
   normalizePluginUpdateMode,
   normalizePopoverWidth,
   normalizePopoverWidthMode,
-  normalizePromptCacheAlertEnabled,
-  normalizePromptCacheDesktopNotify,
-  normalizePromptCacheFamilyTtlSec,
-  normalizePromptCacheMinContextPct,
-  normalizePromptCacheModelTtlSec,
-  normalizePromptCacheOverlayAlert,
-  normalizePromptCacheWarnBeforeSec,
-  normalizeQuotaDisplayMode,
-  normalizeQuotaPaceMarker,
-  normalizeQuotaResetTimeFormat,
-  normalizeRiskyFeaturesEnabled,
+  normalizePromptCacheAlertEnabled, normalizePromptCacheAutoCompactBeforeSec,
+  normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct,
+  normalizePromptCacheDesktopNotify, normalizePromptCacheFamilyTtlSec,
+  normalizePromptCacheMinContextPct, normalizePromptCacheModelTtlSec,
+  normalizePromptCacheOverlayAlert, normalizePromptCacheWarnBeforeSec,
+  normalizeQuotaDisplayMode, normalizeQuotaPaceMarker, normalizeQuotaResetTimeFormat,
+  normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled,
   normalizeSingleMetricStageRule,
   normalizeStageColorValue,
   normalizeStandalonePort,
@@ -550,12 +548,19 @@ export const DEFAULT_SETTINGS_SCHEMA = Object.freeze({
   accountAutoSwitchThreshold: DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD,
   developerModeEnabled: false,
   riskyFeaturesEnabled: false,
+  riskyAccountEnabled: false,
+  riskyContextWindowEnabled: false,
+  riskyAutoCompactEnabled: false,
   networkProxyMode: DEFAULT_NETWORK_PROXY_MODE,
   networkProxyUrl: '',
   networkProxyBypass: DEFAULT_NETWORK_PROXY_BYPASS,
   accountSwitchRiskAccepted: false,
   contextWindowRiskAccepted: false,
   developerExperimentRiskAccepted: false,
+  promptCacheAutoCompactRiskAccepted: false,
+  promptCacheAutoCompactEnabled: DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED,
+  promptCacheAutoCompactMinContextPct: DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT,
+  promptCacheAutoCompactBeforeSec: DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC,
   contextWindowMainEnabled: true,
   contextWindowSwarmEnabled: false,
   modelContextWindows: Object.freeze({}),
@@ -630,6 +635,21 @@ export function normalizeFullSettings(rawInput) {
   const riskyFeaturesEnabled = normalizeRiskyFeaturesEnabled(
     safeRaw.riskyFeaturesEnabled,
     developerModeEnabled
+  );
+  const riskyAccountEnabled = normalizeRiskySubFeatureEnabled(
+    safeRaw.riskyAccountEnabled,
+    riskyFeaturesEnabled,
+    safeRaw.accountSwitchRiskAccepted
+  );
+  const riskyContextWindowEnabled = normalizeRiskySubFeatureEnabled(
+    safeRaw.riskyContextWindowEnabled,
+    riskyFeaturesEnabled,
+    safeRaw.contextWindowRiskAccepted
+  );
+  const riskyAutoCompactEnabled = normalizeRiskySubFeatureEnabled(
+    safeRaw.riskyAutoCompactEnabled,
+    riskyFeaturesEnabled,
+    safeRaw.promptCacheAutoCompactRiskAccepted
   );
   const hoverMetrics = normalizeHoverMetrics(
     safeRaw.hoverMetrics !== undefined
@@ -768,20 +788,36 @@ export function normalizeFullSettings(rawInput) {
       safeRaw.accountQuotaRefreshMinutes
     ),
     accountAutoSwitchThreshold:
-      riskyFeaturesEnabled && safeRaw.accountSwitchRiskAccepted === true
+      riskyAccountEnabled && safeRaw.accountSwitchRiskAccepted === true
         ? normalizeAccountAutoSwitchThreshold(safeRaw.accountAutoSwitchThreshold)
         : 0,
     developerModeEnabled,
     riskyFeaturesEnabled,
+    riskyAccountEnabled,
+    riskyContextWindowEnabled,
+    riskyAutoCompactEnabled,
     networkProxyMode: normalizeNetworkProxyMode(safeRaw.networkProxyMode),
     networkProxyUrl: normalizeNetworkProxyUrl(safeRaw.networkProxyUrl),
     networkProxyBypass: normalizeNetworkProxyBypass(safeRaw.networkProxyBypass),
-    accountSwitchRiskAccepted: riskyFeaturesEnabled && safeRaw.accountSwitchRiskAccepted === true,
-    contextWindowRiskAccepted: riskyFeaturesEnabled && safeRaw.contextWindowRiskAccepted === true,
+    accountSwitchRiskAccepted: riskyAccountEnabled && safeRaw.accountSwitchRiskAccepted === true,
+    contextWindowRiskAccepted: riskyContextWindowEnabled && safeRaw.contextWindowRiskAccepted === true,
     developerExperimentRiskAccepted:
       riskyFeaturesEnabled && safeRaw.developerExperimentRiskAccepted === true,
+    promptCacheAutoCompactRiskAccepted:
+      riskyAutoCompactEnabled && safeRaw.promptCacheAutoCompactRiskAccepted === true,
+    promptCacheAutoCompactEnabled:
+      riskyAutoCompactEnabled &&
+      safeRaw.promptCacheAutoCompactRiskAccepted === true &&
+      normalizePromptCacheAutoCompactEnabled(safeRaw.promptCacheAutoCompactEnabled),
+    promptCacheAutoCompactMinContextPct: normalizePromptCacheAutoCompactMinContextPct(
+      safeRaw.promptCacheAutoCompactMinContextPct
+    ),
+    promptCacheAutoCompactBeforeSec: normalizePromptCacheAutoCompactBeforeSec(
+      safeRaw.promptCacheAutoCompactBeforeSec
+    ),
     contextWindowMainEnabled: safeRaw.contextWindowMainEnabled !== false,
-    contextWindowSwarmEnabled: riskyFeaturesEnabled && safeRaw.contextWindowSwarmEnabled === true,
+    contextWindowSwarmEnabled:
+      riskyContextWindowEnabled && safeRaw.contextWindowSwarmEnabled === true,
     modelContextWindows: normalizeModelContextWindows(safeRaw.modelContextWindows),
     developerExperimentOverrides: normalizeDeveloperExperimentOverrides(
       safeRaw.developerExperimentOverrides

@@ -26,6 +26,7 @@ import {
 } from '../shared/settings-normalization.mjs';
 
 import {
+  evaluatePromptCacheAutoCompactStatus,
   evaluatePromptCacheStatus,
   formatPromptCacheContextSummary,
   formatPromptCacheCountdown,
@@ -33,10 +34,16 @@ import {
 
 import { normalizeFullSettings } from '../backend/settings/schema.mjs';
 import {
+  clearPromptCacheAutoCompactTimers,
   clearPromptCacheDesktopAlerts,
+  executePromptCacheAutoCompactAction,
+  getPromptCacheAutoCompactSnapshot,
+  resetPromptCacheAutoCompactState,
   resetPromptCacheDesktopAlertState,
+  syncPromptCacheAutoCompactTimer,
   syncPromptCacheDesktopAlertTimer,
 } from '../backend/api/telemetry.mjs';
+import { dispatchLocalPromptCacheCompactViaLsRpc } from '../backend/upstream/rpc.mjs';
 
 import {
   buildExportableSettingsJson,
@@ -963,5 +970,494 @@ test('frontend Run Settings UI, ContextWindowWidget cache pill, and capsule cach
     globalThis.document = origDocument;
     globalThis.window = origWindow;
     globalThis.fetch = origFetch;
+  }
+});
+
+test('promptCache auto-compact settings enforce two-level risk gate, cascade reset, and stay excluded from portable backup', () => {
+  // Cannot enable auto-compact without full developerMode + riskyFeatures + riskAccepted chain
+  const locked1 = normalizeFullSettings({
+    developerModeEnabled: false,
+    riskyFeaturesEnabled: true,
+    promptCacheAutoCompactRiskAccepted: true,
+    promptCacheAutoCompactEnabled: true,
+  });
+  assert.equal(locked1.promptCacheAutoCompactRiskAccepted, false);
+  assert.equal(locked1.promptCacheAutoCompactEnabled, false);
+
+  const locked2 = normalizeFullSettings({
+    developerModeEnabled: true,
+    riskyFeaturesEnabled: true,
+    promptCacheAutoCompactRiskAccepted: false,
+    promptCacheAutoCompactEnabled: true,
+  });
+  assert.equal(locked2.promptCacheAutoCompactRiskAccepted, false);
+  assert.equal(locked2.promptCacheAutoCompactEnabled, false);
+
+  // Full gate open enables auto-compact and clamps minContextPct / beforeSec
+  const unlocked = normalizeFullSettings({
+    developerModeEnabled: true,
+    riskyFeaturesEnabled: true,
+    promptCacheAutoCompactRiskAccepted: true,
+    promptCacheAutoCompactEnabled: true,
+    promptCacheAutoCompactMinContextPct: 75,
+    promptCacheAutoCompactBeforeSec: 5,
+  });
+  assert.equal(unlocked.promptCacheAutoCompactRiskAccepted, true);
+  assert.equal(unlocked.promptCacheAutoCompactEnabled, true);
+  assert.equal(unlocked.promptCacheAutoCompactMinContextPct, 75);
+  assert.equal(unlocked.promptCacheAutoCompactBeforeSec, 15, 'beforeSec clamps to >= 15s');
+
+  // Portable backup must NEVER export or import high-risk auto-compact flags
+  const exported = JSON.parse(buildExportableSettingsJson(unlocked));
+  assert.equal('promptCacheAutoCompactRiskAccepted' in exported.settings, false);
+  assert.equal('promptCacheAutoCompactEnabled' in exported.settings, false);
+  assert.equal('promptCacheAutoCompactMinContextPct' in exported.settings, false);
+  assert.equal('promptCacheAutoCompactBeforeSec' in exported.settings, false);
+
+  const tampered = JSON.stringify({
+    format: 'antigravity-usage-monitor-settings',
+    schemaVersion: 2,
+    settings: {
+      promptCacheAlertEnabled: true,
+      promptCacheAutoCompactRiskAccepted: true,
+      promptCacheAutoCompactEnabled: true,
+    },
+  });
+  const parsed = parseImportedSettingsJson(tampered);
+  assert.equal(parsed.ok, true);
+  assert.equal('promptCacheAutoCompactRiskAccepted' in parsed.patch, false);
+  assert.equal('promptCacheAutoCompactEnabled' in parsed.patch, false);
+});
+
+test('evaluatePromptCacheAutoCompactStatus covers all eligibility states and blocks compaction after expiry', () => {
+  const nowMs = Date.parse('2026-12-17T12:00:00Z');
+  const activeSettings = normalizeFullSettings({
+    developerModeEnabled: true,
+    riskyFeaturesEnabled: true,
+    promptCacheAutoCompactRiskAccepted: true,
+    promptCacheAutoCompactEnabled: true,
+    promptCacheAutoCompactMinContextPct: 60,
+    promptCacheAutoCompactBeforeSec: 30,
+    promptCacheFamilyTtlSec: { Claude: 300, Gemini: 300, GPT: 300, Other: 0 },
+  });
+  const baseAnchor = {
+    cascadeId: 'conv-ac-1',
+    title: 'Long Main Session',
+    isMainRunning: false,
+    hasRunningSubagents: false,
+    waitingApproval: false,
+    lastTouchMs: nowMs - 250_000, // 50s left -> 20s before trigger at T-30s
+    lastStepIsCompaction: false,
+    contextTokens: 140000,
+    contextLimitTokens: 200000,
+    contextPct: 70,
+    modelFamily: 'Claude',
+    modelGroupId: 'model:claude-sonnet-4',
+    modelLabel: 'Claude Sonnet 4',
+  };
+
+  const sched = evaluatePromptCacheAutoCompactStatus(baseAnchor, activeSettings, nowMs);
+  assert.equal(sched.active, true);
+  assert.equal(sched.state, 'scheduled');
+  assert.equal(sched.shouldTriggerNow, false);
+  assert.equal(sched.remainingToTriggerSec, 20);
+
+  const due = evaluatePromptCacheAutoCompactStatus(
+    { ...baseAnchor, lastTouchMs: nowMs - 275_000 },
+    activeSettings,
+    nowMs
+  );
+  assert.equal(due.state, 'due');
+  assert.equal(due.shouldTriggerNow, true);
+
+  // Never cold-compact an already-expired cache!
+  const expired = evaluatePromptCacheAutoCompactStatus(
+    { ...baseAnchor, lastTouchMs: nowMs - 310_000 },
+    activeSettings,
+    nowMs
+  );
+  assert.equal(expired.state, 'expired');
+  assert.equal(expired.shouldTriggerNow, false);
+
+  assert.equal(
+    evaluatePromptCacheAutoCompactStatus({ ...baseAnchor, isMainRunning: true }, activeSettings, nowMs).state,
+    'running'
+  );
+  assert.equal(
+    evaluatePromptCacheAutoCompactStatus({ ...baseAnchor, hasRunningSubagents: true }, activeSettings, nowMs).state,
+    'busy_subagents'
+  );
+  assert.equal(
+    evaluatePromptCacheAutoCompactStatus({ ...baseAnchor, waitingApproval: true }, activeSettings, nowMs).state,
+    'waiting_approval'
+  );
+  assert.equal(
+    evaluatePromptCacheAutoCompactStatus({ ...baseAnchor, lastStepIsCompaction: true }, activeSettings, nowMs).state,
+    'compacted'
+  );
+  assert.equal(
+    evaluatePromptCacheAutoCompactStatus({ ...baseAnchor, contextPct: 45 }, activeSettings, nowMs).state,
+    'below_threshold'
+  );
+  assert.equal(
+    evaluatePromptCacheAutoCompactStatus({ ...baseAnchor, modelFamily: 'Other' }, activeSettings, nowMs).state,
+    'model_disabled'
+  );
+});
+
+test('dispatchLocalPromptCacheCompactViaLsRpc enforces 6-layer live safety guards and preserves userConfig + userAgentSpec', async () => {
+  // 1. Remote endpoint immediately rejected without calling any RPC
+  let called = 0;
+  const rRemote = await dispatchLocalPromptCacheCompactViaLsRpc({
+    cascadeId: 'main-1',
+    endpoint: { id: 'remote:ssh-1', isRemote: true },
+    callLsRpcFn: async () => {
+      called += 1;
+      return {};
+    },
+  });
+  assert.equal(rRemote.status, 'unsupported');
+  assert.equal(rRemote.reason, 'remote_endpoint_readonly');
+  assert.equal(called, 0);
+
+  const sampleUserConfig = {
+    plannerConfig: { planModel: 'MODEL_PLACEHOLDER_M535', useAiCredits: false },
+    executorConfig: { maxSteps: 100 },
+  };
+  const sampleAgentSpec = {
+    builtinAgent: { defaultAgent: { isGoogle: false, isInteractive: true, surface: 'AGENT_SURFACE_HUB' } },
+  };
+  const compactSlashInfo = {
+    name: 'compact',
+    type: 'SLASH_COMMAND_TYPE_SYSTEM',
+    icon: 'collapse_all',
+  };
+
+  const makeMockRpc = ({
+    summaries,
+    steps = [
+      {
+        type: 'CORTEX_STEP_TYPE_USER_INPUT',
+        status: 'CORTEX_STEP_STATUS_DONE',
+        userInput: {
+          items: [{ text: 'hello' }],
+          userResponse: 'hello',
+          userConfig: sampleUserConfig,
+          userAgentSpec: sampleAgentSpec,
+        },
+      },
+      { type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', status: 'CORTEX_STEP_STATUS_DONE' },
+    ],
+    commands = [{ info: compactSlashInfo, title: 'compact' }],
+    sentPayloads = [],
+  }) => async (method, body) => {
+    if (method === 'GetAllCascadeTrajectories') return { trajectorySummaries: summaries };
+    if (method === 'GetCascadeTrajectorySteps') return { steps };
+    if (method === 'GetSlashCommands') return { commands };
+    if (method === 'SendUserCascadeMessage') {
+      sentPayloads.push(body);
+      return {};
+    }
+    throw new Error(`Unexpected method ${method}`);
+  };
+
+  // 2. Rejects subagent target
+  const rSubTarget = await dispatchLocalPromptCacheCompactViaLsRpc({
+    cascadeId: 'sub-1',
+    callLsRpcFn: makeMockRpc({
+      summaries: {
+        'sub-1': { status: 'CASCADE_RUN_STATUS_IDLE', parentConversationId: 'main-1', stepCount: 4 },
+      },
+    }),
+  });
+  assert.equal(rSubTarget.status, 'skipped');
+  assert.equal(rSubTarget.reason, 'not_main_conversation');
+
+  // 3. Rejects running main session or running child subagent
+  const rMainBusy = await dispatchLocalPromptCacheCompactViaLsRpc({
+    cascadeId: 'main-1',
+    callLsRpcFn: makeMockRpc({
+      summaries: { 'main-1': { status: 'CASCADE_RUN_STATUS_RUNNING', stepCount: 10 } },
+    }),
+  });
+  assert.equal(rMainBusy.reason, 'main_running');
+
+  const rChildBusy = await dispatchLocalPromptCacheCompactViaLsRpc({
+    cascadeId: 'main-1',
+    callLsRpcFn: makeMockRpc({
+      summaries: {
+        'main-1': { status: 'CASCADE_RUN_STATUS_IDLE', stepCount: 10 },
+        'sub-running': { status: 'CASCADE_RUN_STATUS_RUNNING', rootConversationId: 'main-1', stepCount: 3 },
+      },
+    }),
+  });
+  assert.equal(rChildBusy.reason, 'subagent_running');
+
+  // 4. Rejects already-compacted tail or waiting-approval step
+  const rCompacted = await dispatchLocalPromptCacheCompactViaLsRpc({
+    cascadeId: 'main-1',
+    callLsRpcFn: makeMockRpc({
+      summaries: { 'main-1': { status: 'CASCADE_RUN_STATUS_IDLE', stepCount: 10, lastUserInputStepIndex: 8 } },
+      steps: [
+        { type: 'CORTEX_STEP_TYPE_USER_INPUT', status: 'CORTEX_STEP_STATUS_DONE', userInput: { userConfig: sampleUserConfig } },
+        { type: 'CORTEX_STEP_TYPE_CHECKPOINT', status: 'CORTEX_STEP_STATUS_DONE' },
+      ],
+    }),
+  });
+  assert.equal(rCompacted.reason, 'already_compacted');
+
+  const rWaiting = await dispatchLocalPromptCacheCompactViaLsRpc({
+    cascadeId: 'main-1',
+    callLsRpcFn: makeMockRpc({
+      summaries: { 'main-1': { status: 'CASCADE_RUN_STATUS_IDLE', stepCount: 10, lastUserInputStepIndex: 8 } },
+      steps: [
+        { type: 'CORTEX_STEP_TYPE_USER_INPUT', status: 'CORTEX_STEP_STATUS_DONE', userInput: { userConfig: sampleUserConfig } },
+        { type: 'CORTEX_STEP_TYPE_RUN_COMMAND', status: 'CORTEX_STEP_STATUS_WAITING' },
+      ],
+    }),
+  });
+  assert.equal(rWaiting.reason, 'step_busy_or_waiting');
+
+  // 5. Downgrades cleanly to unsupported when host lacks system `compact` slash command
+  const sentOnUnsupported = [];
+  const rNoCmd = await dispatchLocalPromptCacheCompactViaLsRpc({
+    cascadeId: 'main-1',
+    callLsRpcFn: makeMockRpc({
+      summaries: { 'main-1': { status: 'CASCADE_RUN_STATUS_IDLE', stepCount: 10, lastUserInputStepIndex: 8 } },
+      commands: [{ info: { name: 'plan', type: 'SLASH_COMMAND_TYPE_SYSTEM' } }],
+      sentPayloads: sentOnUnsupported,
+    }),
+  });
+  assert.equal(rNoCmd.status, 'unsupported');
+  assert.equal(rNoCmd.reason, 'compact_command_unavailable');
+  assert.equal(sentOnUnsupported.length, 0);
+
+  // 6. Happy path dispatches native SlashCommandScopeItem with preserved cascadeConfig + customAgentSpec
+  const sentOk = [];
+  const rOk = await dispatchLocalPromptCacheCompactViaLsRpc({
+    cascadeId: 'MAIN-1',
+    callLsRpcFn: makeMockRpc({
+      summaries: { 'main-1': { status: 'CASCADE_RUN_STATUS_IDLE', stepCount: 10, lastUserInputStepIndex: 8 } },
+      sentPayloads: sentOk,
+    }),
+  });
+  assert.equal(rOk.ok, true);
+  assert.equal(rOk.status, 'triggered');
+  assert.equal(rOk.hasPreservedConfig, true);
+  assert.equal(sentOk.length, 1);
+  assert.equal(sentOk[0].cascadeId, 'main-1');
+  assert.deepEqual(sentOk[0].items, [{ item: { slashCommand: { info: compactSlashInfo } } }]);
+  assert.deepEqual(sentOk[0].cascadeConfig, sampleUserConfig);
+  assert.deepEqual(sentOk[0].customAgentSpec, sampleAgentSpec);
+});
+
+test('syncPromptCacheAutoCompactTimer fires once per cycle, honors skip_cycle API, and PromptCacheAutoCompactCard enforces risk mask UI', async () => {
+  resetPromptCacheAutoCompactState();
+  const origDocument = globalThis.document;
+  const origWindow = globalThis.window;
+  try {
+    const activeSettings = normalizeFullSettings({
+      developerModeEnabled: true,
+      riskyFeaturesEnabled: true,
+      promptCacheAutoCompactRiskAccepted: true,
+      promptCacheAutoCompactEnabled: true,
+      promptCacheAutoCompactMinContextPct: 60,
+      promptCacheAutoCompactBeforeSec: 30,
+      promptCacheFamilyTtlSec: { Claude: 300, Gemini: 300, GPT: 300, Other: 0 },
+    });
+    const dispatched = [];
+    const dispatchMock = async ({ cascadeId }) => {
+      dispatched.push(cascadeId);
+      return { ok: true, status: 'triggered', reason: 'dispatched', cascadeId };
+    };
+
+    const now1 = Date.now();
+    // 45ms before T-30s trigger point (lastTouchMs + 270_000)
+    const anchor1 = {
+      cascadeId: 'conv-ac-timer-1',
+      title: 'Long Session',
+      isMainRunning: false,
+      hasRunningSubagents: false,
+      waitingApproval: false,
+      lastTouchMs: now1 - 270_000 + 45,
+      lastStepIsCompaction: false,
+      contextTokens: 150000,
+      contextLimitTokens: 200000,
+      contextPct: 75,
+      modelFamily: 'Claude',
+      modelGroupId: 'model:claude-sonnet-4',
+      modelLabel: 'Claude Sonnet 4',
+    };
+    const rSched = syncPromptCacheAutoCompactTimer(anchor1, activeSettings, {
+      nowMs: now1,
+      getLatestSettingsFn: () => activeSettings,
+      dispatchCompactFn: dispatchMock,
+    });
+    assert.equal(rSched.action, 'scheduled');
+    await new Promise((r) => setTimeout(r, 120));
+    assert.deepEqual(dispatched, ['conv-ac-timer-1'], 'fires exactly once on trigger point');
+
+    // Repeated poll in same cycle must never re-fire
+    const rDup = syncPromptCacheAutoCompactTimer(anchor1, activeSettings, {
+      nowMs: Date.now(),
+      getLatestSettingsFn: () => activeSettings,
+      dispatchCompactFn: dispatchMock,
+    });
+    assert.equal(rDup.action, 'already_handled');
+    assert.equal(dispatched.length, 1);
+    const snapDone = getPromptCacheAutoCompactSnapshot(anchor1, activeSettings, { nowMs: Date.now() });
+    assert.equal(snapDone.state, 'triggered');
+
+    // User skip_cycle via executePromptCacheAutoCompactAction cancels pending timer cleanly
+    const now2 = Date.now();
+    const anchor2 = { ...anchor1, cascadeId: 'conv-ac-timer-2', lastTouchMs: now2 - 270_000 + 60 };
+    const rSched2 = syncPromptCacheAutoCompactTimer(anchor2, activeSettings, {
+      nowMs: now2,
+      getLatestSettingsFn: () => activeSettings,
+      dispatchCompactFn: dispatchMock,
+    });
+    assert.equal(rSched2.action, 'scheduled');
+    const skipRes = executePromptCacheAutoCompactAction({
+      action: 'skip_cycle',
+      cycleKey: rSched2.cycleKey,
+      cascadeId: 'conv-ac-timer-2',
+    });
+    assert.equal(skipRes.status, 200);
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(dispatched.length, 1, 'skipped cycle must not dispatch /compact');
+    const snapSkipped = getPromptCacheAutoCompactSnapshot(anchor2, activeSettings, { nowMs: Date.now() });
+    assert.equal(snapSkipped.state, 'skipped');
+    assert.equal(snapSkipped.skipped, true);
+
+    // UI risk mask + unlock flow inside integrated PromptCacheAlertConfig & PromptCacheAutoCompactCard
+    const dom = createMockDom();
+    globalThis.document = dom.document;
+    globalThis.window = dom.window;
+    const { PromptCacheAutoCompactCard } = await import(
+      '../src/components/settings/PromptCacheAutoCompactCard.js'
+    );
+    const { PromptCacheAlertConfig } = await import(
+      '../src/components/settings/PromptCacheAlertConfig.js'
+    );
+    const savedPatches = [];
+    const card = PromptCacheAutoCompactCard({
+      onSavePatch: async (patch) => {
+        savedPatches.push(patch);
+      },
+    });
+    // Hidden while riskyFeaturesEnabled is false OR riskyAutoCompactEnabled is false
+    card.refs.update({
+      settings: normalizeFullSettings({ developerModeEnabled: true, riskyFeaturesEnabled: false }),
+    });
+    assert.equal(card.refs.panelEl.hasAttribute('hidden'), true);
+    card.refs.update({
+      settings: normalizeFullSettings({
+        developerModeEnabled: true,
+        riskyFeaturesEnabled: true,
+        riskyAutoCompactEnabled: false,
+      }),
+    });
+    assert.equal(card.refs.panelEl.hasAttribute('hidden'), true);
+
+    // Visible once riskyAutoCompactEnabled is true, locked behind risk mask before acceptance
+    card.refs.update({
+      settings: normalizeFullSettings({
+        developerModeEnabled: true,
+        riskyFeaturesEnabled: true,
+        riskyAutoCompactEnabled: true,
+        promptCacheAutoCompactRiskAccepted: false,
+      }),
+    });
+    assert.equal(card.refs.panelEl.hasAttribute('hidden'), false);
+    assert.equal(card.refs.riskMask.hasAttribute('hidden'), false);
+
+    // Clicking accept button saves promptCacheAutoCompactRiskAccepted: true and unlocks mask
+    card.refs.riskAcceptBtn.dispatchEvent({ type: 'click', stopPropagation: () => {} });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(savedPatches, [{ promptCacheAutoCompactRiskAccepted: true }]);
+    assert.equal(card.refs.riskMask.hasAttribute('hidden'), true);
+    // Threshold rows stay hidden while auto-compact toggle is OFF, then reveal on enable without disabled flash
+    const thresholdRows = card.refs.panelEl.querySelectorAll('.settings-inline-row');
+    assert.equal(thresholdRows.length, 2);
+    assert.equal(thresholdRows[0].hasAttribute('hidden'), true);
+    assert.equal(thresholdRows[1].hasAttribute('hidden'), true);
+    const selectDisabledDuringSave = [];
+    const enableOnBtn = card.refs.enableToggle.el.querySelectorAll('button')[0];
+    const minCtxTrigger = card.refs.minCtxSelect.el.querySelector('.select-trigger');
+    const beforeTrigger = card.refs.beforeSelect.el.querySelector('.select-trigger');
+    enableOnBtn.dispatchEvent({ type: 'click', stopPropagation: () => {} });
+    selectDisabledDuringSave.push(
+      minCtxTrigger.hasAttribute('disabled'),
+      beforeTrigger.hasAttribute('disabled')
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(selectDisabledDuringSave, [false, false]);
+    assert.equal(thresholdRows[0].hasAttribute('hidden'), false);
+    assert.equal(thresholdRows[1].hasAttribute('hidden'), false);
+    assert.deepEqual(savedPatches[1], { promptCacheAutoCompactEnabled: true });
+    // Status pill renders concise dot-tone class when runtime feedback arrives
+    card.refs.update({
+      promptCache: { autoCompact: { supportedEndpoint: true, lastResult: { status: 'triggered' } } },
+    });
+    assert.equal(card.refs.runtimeStatusEl.hasAttribute('hidden'), false);
+    assert.equal(card.refs.runtimeStatusEl.classList.contains('is-ok'), true);
+    card.destroy();
+
+    // Integrated PromptCacheAlertConfig exposes shared TTL + auto-compact even when P0 alert is off
+    const alertCfg = PromptCacheAlertConfig({ onSavePatch: async () => {} });
+    alertCfg.refs.update({
+      settings: normalizeFullSettings({
+        promptCacheAlertEnabled: false,
+        developerModeEnabled: true,
+        riskyFeaturesEnabled: true,
+        riskyAutoCompactEnabled: false,
+      }),
+    });
+    assert.equal(alertCfg.refs.expandBtn.hasAttribute('hidden'), true);
+    assert.equal(alertCfg.refs.autoCompactSection.refs.panelEl.hasAttribute('hidden'), true);
+
+    alertCfg.refs.update({
+      settings: normalizeFullSettings({
+        promptCacheAlertEnabled: false,
+        developerModeEnabled: true,
+        riskyFeaturesEnabled: true,
+        riskyAutoCompactEnabled: true,
+        promptCacheAutoCompactRiskAccepted: false,
+      }),
+    });
+    assert.equal(alertCfg.refs.expandBtn.hasAttribute('hidden'), false);
+    alertCfg.refs.expandForAutoCompact();
+    assert.equal(alertCfg.refs.configBoxEl.hasAttribute('hidden'), false);
+    assert.equal(alertCfg.refs.autoCompactSection.refs.panelEl.hasAttribute('hidden'), false);
+    assert.equal(alertCfg.refs.autoCompactSection.refs.riskMask.hasAttribute('hidden'), false);
+    // Legacy migration: saved *RiskAccepted: true without explicit risky*Enabled migrates cleanly
+    const migrated = normalizeFullSettings({
+      developerModeEnabled: true,
+      riskyFeaturesEnabled: true,
+      accountSwitchRiskAccepted: true,
+      contextWindowRiskAccepted: true,
+      promptCacheAutoCompactRiskAccepted: true,
+      promptCacheAutoCompactEnabled: true,
+    });
+    assert.equal(migrated.riskyAccountEnabled, true);
+    assert.equal(migrated.riskyContextWindowEnabled, true);
+    assert.equal(migrated.riskyAutoCompactEnabled, true);
+    assert.equal(migrated.promptCacheAutoCompactEnabled, true);
+    // Turning off a single sub-feature cascades ONLY that sub-feature
+    const onlyCtxOff = normalizeFullSettings({
+      ...migrated,
+      riskyContextWindowEnabled: false,
+    });
+    assert.equal(onlyCtxOff.contextWindowRiskAccepted, false);
+    assert.equal(onlyCtxOff.riskyAccountEnabled, true);
+    assert.equal(onlyCtxOff.accountSwitchRiskAccepted, true);
+    assert.equal(onlyCtxOff.riskyAutoCompactEnabled, true);
+    assert.equal(onlyCtxOff.promptCacheAutoCompactEnabled, true);
+    alertCfg.destroy();
+  } finally {
+    clearPromptCacheAutoCompactTimers();
+    resetPromptCacheAutoCompactState();
+    globalThis.document = origDocument;
+    globalThis.window = origWindow;
   }
 });
