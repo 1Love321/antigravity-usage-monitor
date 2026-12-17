@@ -9,6 +9,7 @@ import { createContextWindowSyncExpression } from '../backend/settings/schema.mj
 import { clearRemoteEndpointRegistry, getRegisteredRemoteEndpoint, registerRemoteEndpoint } from '../backend/upstream/endpoints.mjs';
 import {
   buildWindowRemoteRpcExpression,
+  registerClassifiedEndpoints,
 } from '../backend/bridge/window-rpc.mjs';
 import {
   classifyWindowTargetEndpoint,
@@ -28,6 +29,31 @@ import {
 } from '../shared/window-bridge-protocol.mjs';
 import { extractModelSteps } from '../backend/metrics/model-steps.mjs';
 import { backendHarness } from './backend-harness.mjs';
+
+test('Desktop SSH rejects ambiguous bounds and isolates concurrent origins before registration', t => {
+  clearRemoteEndpointRegistry();
+  t.after(() => clearRemoteEndpointRegistry());
+  const bounds = { x: 0, y: 0, width: 1400, height: 900 };
+  const windows = [{ host: 'a', bounds }, { host: 'b', bounds: { ...bounds, x: 105 } }];
+  assert.equal(resolveDesktopSshHostFromWindows(windows, bounds), '');
+  windows[1].bounds.x = 1500;
+  windows[1].isMaximized = true;
+  assert.equal(resolveDesktopSshHostFromWindows(windows, bounds), '');
+  const classifiedTargets = [1, 2, 1].map((port, i) => ({
+    wsUrl: 'ws://localhost/page/' + i, target: {},
+    cls: { isRemote: true, stableHostKey: 'a', origin: 'https://127.0.0.1:5100' + port },
+  }));
+  const previous = registerRemoteEndpoint({ stableHostKey: 'a', origin: classifiedTargets[0].cls.origin,
+    wsUrl: classifiedTargets[0].wsUrl });
+  registerClassifiedEndpoints({ classifiedTargets, attachmentState: {}, ideSshGroupsByHostKey: new Map(),
+    activeRemoteWsUrls: new Set() });
+  const [a, b, same] = classifiedTargets.map(row => getRegisteredRemoteEndpoint(row.target.endpointId));
+  assert.equal(previous.targets.size, 0);
+  assert.equal(a, same);
+  assert.notEqual(a.id, b.id);
+  assert.notEqual(a.store, b.store);
+  assert.notEqual(a.quotaSummaryCache, b.quotaSummaryCache);
+});
 
 test('Window classification strictly distinguishes local Desktop/IDE windows from SSH remote windows (including 2.33.0+ without csrfToken)', () => {
   const ideTarget = { isIdeWorkbench: true, url: 'vscode-file://vscode-app/workbench.html' };
@@ -3301,6 +3327,14 @@ test('Desktop Remote-SSH resolves stableHostKey from ssh_windows.json (single & 
       resolveDesktopSshHostFromWindows(multi, { x: 1605, y: 52, width: 1200, height: 900 }),
       'gpu5'
     );
+    const moved = classifyWindowTargetEndpoint({
+      target: { url: 'https://127.0.0.1:39913/' },
+      probedInfo: { origin: 'https://127.0.0.1:39913', windowBounds: multi[1].bounds },
+      confirmedLocalPorts: new Set([2802]),
+      desktopSshWindows: multi,
+    });
+    assert.equal(moved.hostLabel, 'gpu5');
+    assert.equal(moved.stableHostKey, '');
     assert.equal(
       resolveDesktopSshHostFromWindows(multi, { x: 104, y: 48, width: 1402, height: 1000 }),
       'gpu4'

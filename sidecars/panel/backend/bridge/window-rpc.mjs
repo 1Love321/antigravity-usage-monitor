@@ -671,6 +671,14 @@ export function registerClassifiedEndpoints({
       };
     };
 
+    // Resolve collisions before registration so neither window inherits a shared ledger.
+    const desktopOrigins = new Map();
+    for (const { cls, wsUrl } of classifiedTargets) {
+      if (!wsUrl || !cls.isRemote || cls.isIdeRemoteSsh || !cls.stableHostKey) continue;
+      const key = cls.stableHostKey.toLowerCase();
+      if (!desktopOrigins.has(key)) desktopOrigins.set(key, new Set());
+      desktopOrigins.get(key).add(cls.origin);
+    }
     for (const { target, wsUrl, cls, disabledSshRemote } of classifiedTargets) {
       target.forceTopbarMode = false;
       target.skipOverlayInjection = false;
@@ -778,7 +786,9 @@ export function registerClassifiedEndpoints({
             csrfToken: cls.csrfToken,
             wsUrl,
             label: cls.hostLabel,
-            stableHostKey: cls.stableHostKey,
+            isDesktopSsh: true,
+            stableHostKey: desktopOrigins.get(cls.stableHostKey?.toLowerCase())?.size > 1
+              ? '' : cls.stableHostKey,
           });
         }
         if (ep) {
