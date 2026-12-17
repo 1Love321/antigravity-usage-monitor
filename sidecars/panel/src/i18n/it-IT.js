@@ -1634,8 +1634,6 @@ export const I18N_MESSAGES_IT_IT = Object.freeze({
   'settings.str.stageTitle': 'Colori fasce globali',
   'settings.str.stageContextTitle': 'Colori fasce contesto',
   'settings.str.stageQuotaTitle': 'Colori fasce quota',
-  'settings.str.stageGlobalTag': 'Globale',
-  'settings.str.stageGlobalHint': 'Si applica ovunque: capsula, hover, panoramica, passi e CLI',
   'settings.str.stageCountAria': 'Numero di fasce',
   'settings.str.stageCount3': '3 fasce',
   'settings.str.stageCount4': '4 fasce',

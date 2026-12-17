@@ -1585,8 +1585,6 @@ export const I18N_MESSAGES_JA_JP = Object.freeze({
   'settings.str.stageTitle': 'グローバル段階カラー',
   'settings.str.stageContextTitle': 'コンテキスト段階カラー',
   'settings.str.stageQuotaTitle': 'クォータ段階カラー',
-  'settings.str.stageGlobalTag': '全体適用',
-  'settings.str.stageGlobalHint': 'カプセル・ホバー・概要・ステップ表・CLI すべてに同期されます',
   'settings.str.stageCountAria': '段階数',
   'settings.str.stageCount3': '3段階',
   'settings.str.stageCount4': '4段階',

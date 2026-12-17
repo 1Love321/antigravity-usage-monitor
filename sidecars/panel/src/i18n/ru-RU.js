@@ -1634,8 +1634,6 @@ export const I18N_MESSAGES_RU_RU = Object.freeze({
   'settings.str.stageTitle': 'Глобальные цвета уровней',
   'settings.str.stageContextTitle': 'Уровни контекста',
   'settings.str.stageQuotaTitle': 'Уровни квоты',
-  'settings.str.stageGlobalTag': 'Глобально',
-  'settings.str.stageGlobalHint': 'Применяется везде: капсула, ховер, обзор, шаги и CLI',
   'settings.str.stageCountAria': 'Количество уровней',
   'settings.str.stageCount3': '3 уровня',
   'settings.str.stageCount4': '4 уровня',

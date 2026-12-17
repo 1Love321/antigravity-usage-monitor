@@ -1634,8 +1634,6 @@ export const I18N_MESSAGES_EN_US = Object.freeze({
   'settings.str.stageTitle': 'Global Stage Colors',
   'settings.str.stageContextTitle': 'Context Stage Colors',
   'settings.str.stageQuotaTitle': 'Quota Stage Colors',
-  'settings.str.stageGlobalTag': 'Global',
-  'settings.str.stageGlobalHint': 'Applies everywhere: capsule, hover, overview, steps, and CLI',
   'settings.str.stageCountAria': 'Number of stages',
   'settings.str.stageCount3': '3 Stages',
   'settings.str.stageCount4': '4 Stages',

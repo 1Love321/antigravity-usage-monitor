@@ -1634,8 +1634,6 @@ export const I18N_MESSAGES_ZH_CN = Object.freeze({
   'settings.str.stageTitle': '全局阶段颜色',
   'settings.str.stageContextTitle': '上下文占比阶段颜色',
   'settings.str.stageQuotaTitle': '额度占比阶段颜色',
-  'settings.str.stageGlobalTag': '全局生效',
-  'settings.str.stageGlobalHint': '修改后同步影响胶囊、悬浮窗、总览、调用明细与 CLI',
   'settings.str.stageCountAria': '色阶档位数量',
   'settings.str.stageCount3': '3 档',
   'settings.str.stageCount4': '4 档',

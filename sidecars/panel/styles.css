@@ -13330,15 +13330,6 @@ html[data-standalone="true"] .app-shell {
   color: var(--text-primary);
 }
 
-.stage-rule-global-tag {
-  padding: 0 4px;
-  border-radius: var(--radius-xs);
-  background: var(--accent-primary-soft);
-  color: var(--accent-primary);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-}
-
 .stage-rule-rows {
   display: flex;
   flex-direction: column;

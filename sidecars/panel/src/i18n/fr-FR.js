@@ -1585,8 +1585,6 @@ export const I18N_MESSAGES_FR_FR = Object.freeze({
   'settings.str.stageTitle': 'Couleurs de paliers globales',
   'settings.str.stageContextTitle': 'Paliers de contexte',
   'settings.str.stageQuotaTitle': 'Paliers de quota',
-  'settings.str.stageGlobalTag': 'Global',
-  'settings.str.stageGlobalHint': 'S’applique partout : capsule, survol, aperçu, étapes et CLI',
   'settings.str.stageCountAria': 'Nombre de paliers',
   'settings.str.stageCount3': '3 paliers',
   'settings.str.stageCount4': '4 paliers',

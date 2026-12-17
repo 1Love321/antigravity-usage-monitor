@@ -1585,8 +1585,6 @@ export const I18N_MESSAGES_DE_DE = Object.freeze({
   'settings.str.stageTitle': 'Globale Farbstufen',
   'settings.str.stageContextTitle': 'Kontext-Farbstufen',
   'settings.str.stageQuotaTitle': 'Kontingent-Farbstufen',
-  'settings.str.stageGlobalTag': 'Global',
-  'settings.str.stageGlobalHint': 'Gilt überall: Kapsel, Hover, Übersicht, Tabelle und CLI',
   'settings.str.stageCountAria': 'Anzahl der Stufen',
   'settings.str.stageCount3': '3 Stufen',
   'settings.str.stageCount4': '4 Stufen',

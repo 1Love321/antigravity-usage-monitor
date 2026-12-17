@@ -1585,8 +1585,6 @@ export const I18N_MESSAGES_ZH_TW = Object.freeze({
   'settings.str.stageTitle': '全域階段顏色',
   'settings.str.stageContextTitle': '上下文佔比階段顏色',
   'settings.str.stageQuotaTitle': '額度佔比階段顏色',
-  'settings.str.stageGlobalTag': '全域生效',
-  'settings.str.stageGlobalHint': '修改後同步影響膠囊、懸浮窗、總覽、呼叫明細與 CLI',
   'settings.str.stageCountAria': '色階檔位數量',
   'settings.str.stageCount3': '3 檔',
   'settings.str.stageCount4': '4 檔',

@@ -1585,8 +1585,6 @@ export const I18N_MESSAGES_KO_KR = Object.freeze({
   'settings.str.stageTitle': '전역 단계 색상',
   'settings.str.stageContextTitle': '컨텍스트 단계 색상',
   'settings.str.stageQuotaTitle': '할당량 단계 색상',
-  'settings.str.stageGlobalTag': '전역 적용',
-  'settings.str.stageGlobalHint': '캡슐·호버·개요·호출 내역·CLI 전체에 즉시 반영됩니다',
   'settings.str.stageCountAria': '단계 수',
   'settings.str.stageCount3': '3단계',
   'settings.str.stageCount4': '4단계',

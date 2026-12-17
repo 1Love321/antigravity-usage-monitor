@@ -1634,8 +1634,6 @@ export const I18N_MESSAGES_VI_VN = Object.freeze({
   'settings.str.stageTitle': 'Màu theo mức toàn cục',
   'settings.str.stageContextTitle': 'Màu mức ngữ cảnh',
   'settings.str.stageQuotaTitle': 'Màu mức hạn mức',
-  'settings.str.stageGlobalTag': 'Toàn cục',
-  'settings.str.stageGlobalHint': 'Đồng bộ khắp viên nang, cửa sổ nổi, tổng quan, bảng bước và CLI',
   'settings.str.stageCountAria': 'Số bậc màu',
   'settings.str.stageCount3': '3 bậc',
   'settings.str.stageCount4': '4 bậc',
