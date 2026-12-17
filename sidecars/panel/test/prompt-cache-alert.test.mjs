@@ -20,6 +20,7 @@ import {
   normalizePromptCacheMinContextPct,
   normalizePromptCacheModelTtlSec,
   normalizePromptCacheOverlayAlert,
+  normalizePromptCacheOverlayGlow,
   normalizePromptCacheTtlSeconds,
   normalizePromptCacheWarnBeforeSec,
   resolvePromptCacheTtlSec,
@@ -73,6 +74,7 @@ test('prompt cache settings defaults, normalization, TTL precedence, and portabl
   assert.equal(defaults.promptCacheMinContextPct, 50);
   assert.equal(defaults.promptCacheWarnBeforeSec, 60);
   assert.equal(defaults.promptCacheOverlayAlert, true);
+  assert.equal(defaults.promptCacheOverlayGlow, true);
   assert.equal(defaults.promptCacheDesktopNotify, false);
   assert.deepEqual(defaults.promptCacheFamilyTtlSec, {
     Claude: 300,
@@ -82,12 +84,21 @@ test('prompt cache settings defaults, normalization, TTL precedence, and portabl
   });
   assert.deepEqual(defaults.promptCacheModelTtlSec, {});
 
-  // Normalization & bounds
+  // Normalization & bounds + legacy glow fallback when old settings disabled promptCacheOverlayAlert
   assert.equal(normalizePromptCacheAlertEnabled(undefined), false);
   assert.equal(normalizePromptCacheAlertEnabled('true'), false);
   assert.equal(normalizePromptCacheAlertEnabled(true), true);
   assert.equal(normalizePromptCacheOverlayAlert(undefined), true);
   assert.equal(normalizePromptCacheOverlayAlert(false), false);
+  assert.equal(normalizePromptCacheOverlayGlow(undefined), true);
+  assert.equal(normalizePromptCacheOverlayGlow(undefined, false), false);
+  assert.equal(normalizePromptCacheOverlayGlow(true, false), true);
+  assert.equal(normalizePromptCacheOverlayGlow(false, true), false);
+  assert.equal(normalizeFullSettings({ promptCacheOverlayAlert: false }).promptCacheOverlayGlow, false);
+  assert.equal(
+    normalizeFullSettings({ promptCacheOverlayAlert: false, promptCacheOverlayGlow: true }).promptCacheOverlayGlow,
+    true
+  );
   assert.equal(normalizePromptCacheDesktopNotify(undefined), false);
   assert.equal(normalizePromptCacheDesktopNotify(true), true);
 
@@ -193,12 +204,13 @@ test('prompt cache settings defaults, normalization, TTL precedence, and portabl
     300
   );
 
-  // Portable backup export/import preserves all 7 prompt-cache fields cleanly
+  // Portable backup export/import preserves all 8 prompt-cache fields cleanly
   const exportedJson = buildExportableSettingsJson({
     ...customSettings,
     promptCacheMinContextPct: 60,
     promptCacheWarnBeforeSec: 90,
     promptCacheOverlayAlert: false,
+    promptCacheOverlayGlow: true,
     promptCacheDesktopNotify: true,
   });
   const parsed = parseImportedSettingsJson(exportedJson);
@@ -207,7 +219,15 @@ test('prompt cache settings defaults, normalization, TTL precedence, and portabl
   assert.equal(parsed.patch.promptCacheMinContextPct, 60);
   assert.equal(parsed.patch.promptCacheWarnBeforeSec, 90);
   assert.equal(parsed.patch.promptCacheOverlayAlert, false);
+  assert.equal(parsed.patch.promptCacheOverlayGlow, true);
   assert.equal(parsed.patch.promptCacheDesktopNotify, true);
+  // Legacy backup with promptCacheOverlayAlert: false and no promptCacheOverlayGlow keeps both off
+  const legacyParsed = parseImportedSettingsJson(
+    JSON.stringify({ version: 1, settings: { promptCacheOverlayAlert: false } })
+  );
+  assert.equal(legacyParsed.ok, true);
+  assert.equal(legacyParsed.patch.promptCacheOverlayAlert, false);
+  assert.equal(legacyParsed.patch.promptCacheOverlayGlow, false);
   assert.deepEqual(parsed.patch.promptCacheFamilyTtlSec, {
     Claude: 300,
     Gemini: 600,

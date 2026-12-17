@@ -3051,6 +3051,7 @@ export const PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS = Object.freeze([
 export const DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC = 60;
 export const PROMPT_CACHE_WARN_BEFORE_PRESETS = Object.freeze([30, 60, 90, 120, 180]);
 export const DEFAULT_PROMPT_CACHE_OVERLAY_ALERT = true;
+export const DEFAULT_PROMPT_CACHE_OVERLAY_GLOW = true;
 export const DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY = false;
 export const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED = false;
 export const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT = 60;
@@ -3121,6 +3122,13 @@ export function normalizePromptCacheWarnBeforeSec(val) {
 }
 
 export function normalizePromptCacheOverlayAlert(val) {
+  return val !== false;
+}
+
+export function normalizePromptCacheOverlayGlow(val, fallback = DEFAULT_PROMPT_CACHE_OVERLAY_GLOW) {
+  if (val === undefined || val === null) {
+    return fallback !== false;
+  }
   return val !== false;
 }
 

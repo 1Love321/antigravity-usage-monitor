@@ -2,7 +2,7 @@
 'use strict';
 
 // --- shared/settings-normalization.mjs ---
-const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled, isRiskyFeaturesGateOpen, isRiskyAccountEntryOpen, isRiskyContextWindowEntryOpen, isRiskyAutoCompactEntryOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT, PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC, PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct, normalizePromptCacheAutoCompactBeforeSec, isPromptCacheAutoCompactGateOpen, isPromptCacheAutoCompactActive, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
+const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled, isRiskyFeaturesGateOpen, isRiskyAccountEntryOpen, isRiskyContextWindowEntryOpen, isRiskyAutoCompactEntryOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_OVERLAY_GLOW, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT, PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC, PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheOverlayGlow, normalizePromptCacheDesktopNotify, normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct, normalizePromptCacheAutoCompactBeforeSec, isPromptCacheAutoCompactGateOpen, isPromptCacheAutoCompactActive, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
 const SUPPORTED_LOCALE_ENTRIES = Object.freeze([
 Object.freeze({
 locale: 'zh-CN',
@@ -2464,6 +2464,7 @@ const PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS = Object.freeze([
 const DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC = 60;
 const PROMPT_CACHE_WARN_BEFORE_PRESETS = Object.freeze([30,60,90,120,180]);
 const DEFAULT_PROMPT_CACHE_OVERLAY_ALERT = true;
+const DEFAULT_PROMPT_CACHE_OVERLAY_GLOW = true;
 const DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY = false;
 const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED = false;
 const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT = 60;
@@ -2530,6 +2531,12 @@ if(!Number.isFinite(num)|| num <= 0)return DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC;
 return Math.max(15,Math.min(600,Math.round(num)));
 }
 function normalizePromptCacheOverlayAlert(val){
+return val !== false;
+}
+function normalizePromptCacheOverlayGlow(val,fallback = DEFAULT_PROMPT_CACHE_OVERLAY_GLOW){
+if(val === undefined || val === null){
+return fallback !== false;
+}
 return val !== false;
 }
 function normalizePromptCacheDesktopNotify(val){
@@ -2686,7 +2693,7 @@ family,
 familyDefaultSec,
 };
 }
-return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled, isRiskyFeaturesGateOpen, isRiskyAccountEntryOpen, isRiskyContextWindowEntryOpen, isRiskyAutoCompactEntryOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT, PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC, PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct, normalizePromptCacheAutoCompactBeforeSec, isPromptCacheAutoCompactGateOpen, isPromptCacheAutoCompactActive, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
+return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled, isRiskyFeaturesGateOpen, isRiskyAccountEntryOpen, isRiskyContextWindowEntryOpen, isRiskyAutoCompactEntryOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_OVERLAY_GLOW, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT, PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC, PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheOverlayGlow, normalizePromptCacheDesktopNotify, normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct, normalizePromptCacheAutoCompactBeforeSec, isPromptCacheAutoCompactGateOpen, isPromptCacheAutoCompactActive, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
 })();
 
 // --- shared/currency-catalog.mjs ---
@@ -6060,8 +6067,10 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "不限上下文大小",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "临期提前提醒",
-"settings.oth.promptCacheOverlayAlertLabel": "聊天区红光与输入框上方提醒",
-"settings.oth.promptCacheOverlayAlertDesc": "临期时在聊天框边缘泛起淡红光影，并在输入框上方弹出提醒",
+"settings.oth.promptCacheOverlayGlowLabel": "聊天区边缘光影",
+"settings.oth.promptCacheOverlayGlowDesc": "临期时在聊天区边缘泛起主题色柔和光影",
+"settings.oth.promptCacheOverlayAlertLabel": "输入框上方提醒",
+"settings.oth.promptCacheOverlayAlertDesc": "临期时在输入框上方弹出倒计时提醒条",
 "settings.oth.promptCacheDesktopNotifyLabel": "系统桌面通知",
 "settings.oth.promptCacheDesktopNotifyDesc": "切出宿主窗口或最小化时通过系统通知提醒",
 "settings.oth.promptCacheModelTargetLabel": "配置对象（家族 / 模型）",
@@ -7982,8 +7991,10 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "不限上下文大小",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "臨期提前提醒",
-"settings.oth.promptCacheOverlayAlertLabel": "聊天區紅光與輸入框上方提醒",
-"settings.oth.promptCacheOverlayAlertDesc": "臨期時在聊天框邊緣泛起淡紅光影，並在輸入框上方彈出提醒",
+"settings.oth.promptCacheOverlayGlowLabel": "聊天區邊緣光影",
+"settings.oth.promptCacheOverlayGlowDesc": "臨期時在聊天區邊緣泛起主題色柔和光影",
+"settings.oth.promptCacheOverlayAlertLabel": "輸入框上方提醒",
+"settings.oth.promptCacheOverlayAlertDesc": "臨期時在輸入框上方彈出倒數提醒列",
 "settings.oth.promptCacheDesktopNotifyLabel": "系統桌面通知",
 "settings.oth.promptCacheDesktopNotifyDesc": "切出宿主視窗或最小化時透過系統通知提醒",
 "settings.oth.promptCacheModelTargetLabel": "設定對象（家族 / 模型）",
@@ -9928,8 +9939,10 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Any context size",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Warn Before Expiry",
-"settings.oth.promptCacheOverlayAlertLabel": "Chat glow & composer alert",
-"settings.oth.promptCacheOverlayAlertDesc": "Show a soft red edge glow around the chat pane and an alert above the input box",
+"settings.oth.promptCacheOverlayGlowLabel": "Chat edge glow",
+"settings.oth.promptCacheOverlayGlowDesc": "Show a soft theme-colored glow along the chat pane edges before expiry",
+"settings.oth.promptCacheOverlayAlertLabel": "Composer alert banner",
+"settings.oth.promptCacheOverlayAlertDesc": "Show a countdown alert bar above the composer before expiry",
 "settings.oth.promptCacheDesktopNotifyLabel": "OS Desktop Notification",
 "settings.oth.promptCacheDesktopNotifyDesc": "Notifies via native desktop alert when away from the host window",
 "settings.oth.promptCacheModelTargetLabel": "Target (Family / Model)",
@@ -11849,8 +11862,10 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "制限なし",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "事前警告タイミング",
-"settings.oth.promptCacheOverlayAlertLabel": "チャット枠の赤発光と入力欄上の通知",
-"settings.oth.promptCacheOverlayAlertDesc": "期限間近にチャット領域の縁を淡い赤で光らせ、入力欄の上に通知を表示します",
+"settings.oth.promptCacheOverlayGlowLabel": "チャット枠の縁発光",
+"settings.oth.promptCacheOverlayGlowDesc": "期限間近にチャット領域の縁をテーマカラーで淡く発光させます",
+"settings.oth.promptCacheOverlayAlertLabel": "入力欄上の通知バー",
+"settings.oth.promptCacheOverlayAlertDesc": "期限間近に入力欄の上へカウントダウン通知バーを表示します",
 "settings.oth.promptCacheDesktopNotifyLabel": "OS デスクトップ通知",
 "settings.oth.promptCacheDesktopNotifyDesc": "ウィンドウを離れた際にシステムのデスクトップ通知でお知らせします",
 "settings.oth.promptCacheModelTargetLabel": "設定対象（ファミリー / モデル）",
@@ -13770,8 +13785,10 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "제한 없음",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "만료 사전 알림",
-"settings.oth.promptCacheOverlayAlertLabel": "채팅 테두리 붉은 빛 및 입력창 상단 알림",
-"settings.oth.promptCacheOverlayAlertDesc": "만료 임박 시 채팅 영역 테두리에 은은한 붉은 빛을 띄우고 입력창 위에 알림을 표시합니다",
+"settings.oth.promptCacheOverlayGlowLabel": "채팅 테두리 광원",
+"settings.oth.promptCacheOverlayGlowDesc": "만료 임박 시 채팅 영역 테두리에 테마 색상의 부드러운 빛을 표시합니다",
+"settings.oth.promptCacheOverlayAlertLabel": "입력창 상단 알림",
+"settings.oth.promptCacheOverlayAlertDesc": "만료 임박 시 입력창 위에 카운트다운 알림 바를 띄웁니다",
 "settings.oth.promptCacheDesktopNotifyLabel": "OS 데스크톱 알림",
 "settings.oth.promptCacheDesktopNotifyDesc": "호스트 창을 벗어나거나 최소화했을 때 시스템 알림으로 알려줍니다",
 "settings.oth.promptCacheModelTargetLabel": "대상 (패밀리 / 모델)",
@@ -15691,8 +15708,10 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Beliebige Größe",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Vorwarnzeit",
-"settings.oth.promptCacheOverlayAlertLabel": "Chat-Randleuchten & Hinweis über Eingabefeld",
-"settings.oth.promptCacheOverlayAlertDesc": "Zeigt ein sanft rotes Leuchten am Chat-Rand und einen Hinweis direkt über dem Eingabefeld",
+"settings.oth.promptCacheOverlayGlowLabel": "Chat-Randleuchten",
+"settings.oth.promptCacheOverlayGlowDesc": "Zeigt vor Ablauf ein sanftes Leuchten in der Themenfarbe am Chat-Rand",
+"settings.oth.promptCacheOverlayAlertLabel": "Hinweis über dem Eingabefeld",
+"settings.oth.promptCacheOverlayAlertDesc": "Zeigt vor Ablauf einen Countdown-Hinweis über dem Eingabefeld an",
 "settings.oth.promptCacheDesktopNotifyLabel": "System-Desktopbenachrichtigung",
 "settings.oth.promptCacheDesktopNotifyDesc": "Sendet eine native Desktop-Benachrichtigung, wenn das Host-Fenster im Hintergrund ist",
 "settings.oth.promptCacheModelTargetLabel": "Ziel (Familie / Modell)",
@@ -17612,8 +17631,10 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Toute taille",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Prévenir avant expiration",
-"settings.oth.promptCacheOverlayAlertLabel": "Halo rouge & alerte au-dessus de la saisie",
-"settings.oth.promptCacheOverlayAlertDesc": "Affiche un halo rouge discret autour du chat et une alerte juste au-dessus du champ de saisie",
+"settings.oth.promptCacheOverlayGlowLabel": "Halo lumineux du chat",
+"settings.oth.promptCacheOverlayGlowDesc": "Affiche un halo discret aux couleurs du thème sur les bords du chat avant expiration",
+"settings.oth.promptCacheOverlayAlertLabel": "Alerte au-dessus de la saisie",
+"settings.oth.promptCacheOverlayAlertDesc": "Affiche une bannière de compte à rebours au-dessus de la zone de saisie",
 "settings.oth.promptCacheDesktopNotifyLabel": "Notification bureau système",
 "settings.oth.promptCacheDesktopNotifyDesc": "Envoie une notification bureau native lorsque la fenêtre hôte est en arrière-plan",
 "settings.oth.promptCacheModelTargetLabel": "Cible (famille / modèle)",
@@ -19558,8 +19579,10 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Không giới hạn",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Cảnh báo sớm trước",
-"settings.oth.promptCacheOverlayAlertLabel": "Viền đỏ khung chat & cảnh báo trên ô nhập",
-"settings.oth.promptCacheOverlayAlertDesc": "Tỏa ánh đỏ dịu quanh viền khung chat và hiện cảnh báo ngay phía trên ô nhập liệu",
+"settings.oth.promptCacheOverlayGlowLabel": "Viền sáng khung chat",
+"settings.oth.promptCacheOverlayGlowDesc": "Tỏa ánh sáng dịu theo màu chủ đề quanh viền khung chat khi sắp hết hạn",
+"settings.oth.promptCacheOverlayAlertLabel": "Thanh nhắc trên ô nhập",
+"settings.oth.promptCacheOverlayAlertDesc": "Hiện thanh nhắc đếm ngược phía trên ô nhập trước khi bộ nhớ đệm hết hạn",
 "settings.oth.promptCacheDesktopNotifyLabel": "Thông báo hệ điều hành",
 "settings.oth.promptCacheDesktopNotifyDesc": "Gửi thông báo hệ thống khi rời khỏi hoặc thu nhỏ cửa sổ ứng dụng",
 "settings.oth.promptCacheModelTargetLabel": "Đối tượng (Nhóm / Mô hình)",
@@ -21504,8 +21527,10 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Любой размер",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Предупреждать за",
-"settings.oth.promptCacheOverlayAlertLabel": "Красное свечение чата и баннер над вводом",
-"settings.oth.promptCacheOverlayAlertDesc": "Подсвечивает края чата мягким красным свечением и показывает предупреждение над полем ввода",
+"settings.oth.promptCacheOverlayGlowLabel": "Подсветка краёв чата",
+"settings.oth.promptCacheOverlayGlowDesc": "Подсвечивает края чата мягким свечением в цвет темы перед истечением кэша",
+"settings.oth.promptCacheOverlayAlertLabel": "Баннер над полем ввода",
+"settings.oth.promptCacheOverlayAlertDesc": "Показывает баннер с обратным отсчётом над полем ввода перед истечением кэша",
 "settings.oth.promptCacheDesktopNotifyLabel": "Системное уведомление ОС",
 "settings.oth.promptCacheDesktopNotifyDesc": "Отправляет системное уведомление, когда окно приложения свёрнуто или в фоне",
 "settings.oth.promptCacheModelTargetLabel": "Цель (семейство / модель)",
@@ -23450,8 +23475,10 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Qualsiasi dimensione",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Avvisa in anticipo",
-"settings.oth.promptCacheOverlayAlertLabel": "Bagliore rosso chat e avviso sopra input",
-"settings.oth.promptCacheOverlayAlertDesc": "Mostra un tenue bagliore rosso ai bordi della chat e un avviso sopra la casella di testo",
+"settings.oth.promptCacheOverlayGlowLabel": "Bagliore bordi chat",
+"settings.oth.promptCacheOverlayGlowDesc": "Mostra un tenue bagliore nel colore tema ai bordi della chat prima della scadenza",
+"settings.oth.promptCacheOverlayAlertLabel": "Avviso sopra la casella di testo",
+"settings.oth.promptCacheOverlayAlertDesc": "Mostra una barra di avviso con conto alla rovescia sopra la casella di testo",
 "settings.oth.promptCacheDesktopNotifyLabel": "Notifica desktop di sistema",
 "settings.oth.promptCacheDesktopNotifyDesc": "Invia una notifica desktop nativa quando la finestra host è in background",
 "settings.oth.promptCacheModelTargetLabel": "Target (Famiglia / Modello)",
@@ -28728,7 +28755,30 @@ boolField('detectExternalQuotaUsage',false),
 normField('promptCacheAlertEnabled',normalizePromptCacheAlertEnabled),
 normField('promptCacheMinContextPct',normalizePromptCacheMinContextPct),
 normField('promptCacheWarnBeforeSec',normalizePromptCacheWarnBeforeSec),
-normField('promptCacheOverlayAlert',normalizePromptCacheOverlayAlert),
+{
+exportTo:(src,out)=>{
+const alertEnabled = normalizePromptCacheOverlayAlert(src.promptCacheOverlayAlert);
+out.promptCacheOverlayAlert = alertEnabled;
+out.promptCacheOverlayGlow = normalizePromptCacheOverlayGlow(
+src.promptCacheOverlayGlow,
+alertEnabled
+);
+},
+importTo:(src,hasKey,patch)=>{
+const hasAlert = hasKey('promptCacheOverlayAlert');
+const hasGlow = hasKey('promptCacheOverlayGlow');
+if(hasAlert){
+patch.promptCacheOverlayAlert = normalizePromptCacheOverlayAlert(
+src.promptCacheOverlayAlert
+);
+}
+if(hasGlow){
+patch.promptCacheOverlayGlow = normalizePromptCacheOverlayGlow(src.promptCacheOverlayGlow);
+} else if(hasAlert && src.promptCacheOverlayAlert === false){
+patch.promptCacheOverlayGlow = false;
+}
+},
+},
 normField('promptCacheDesktopNotify',normalizePromptCacheDesktopNotify),
 normField('promptCacheFamilyTtlSec',normalizePromptCacheFamilyTtlSec),
 normField('promptCacheModelTtlSec',normalizePromptCacheModelTtlSec),
@@ -32858,6 +32908,12 @@ if(
 Boolean(pSet?.contextWindowRiskAccepted)!== Boolean(nSet?.contextWindowRiskAccepted)||
 Boolean(pSet?.developerExperimentRiskAccepted)!==
 Boolean(nSet?.developerExperimentRiskAccepted)||
+Boolean(pSet?.promptCacheAlertEnabled)!== Boolean(nSet?.promptCacheAlertEnabled)||
+Number(pSet?.promptCacheMinContextPct ?? 50)!== Number(nSet?.promptCacheMinContextPct ?? 50)||
+Number(pSet?.promptCacheWarnBeforeSec ?? 60)!== Number(nSet?.promptCacheWarnBeforeSec ?? 60)||
+(pSet?.promptCacheOverlayAlert !== false)!==(nSet?.promptCacheOverlayAlert !== false)||
+(pSet?.promptCacheOverlayGlow !== false)!==(nSet?.promptCacheOverlayGlow !== false)||
+Boolean(pSet?.promptCacheDesktopNotify)!== Boolean(nSet?.promptCacheDesktopNotify)||
 Boolean(pSet?.promptCacheAutoCompactRiskAccepted)!==
 Boolean(nSet?.promptCacheAutoCompactRiskAccepted)||
 Boolean(pSet?.promptCacheAutoCompactEnabled)!== Boolean(nSet?.promptCacheAutoCompactEnabled)||
@@ -35685,6 +35741,16 @@ safePatch.contextWindowRiskAccepted = Boolean(safePatch.contextWindowRiskAccepte
 }
 if(Object.prototype.hasOwnProperty.call(safePatch,'developerExperimentRiskAccepted')){
 safePatch.developerExperimentRiskAccepted = Boolean(safePatch.developerExperimentRiskAccepted);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'promptCacheOverlayAlert')){
+safePatch.promptCacheOverlayAlert = normalizePromptCacheOverlayAlert(
+safePatch.promptCacheOverlayAlert
+);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'promptCacheOverlayGlow')){
+safePatch.promptCacheOverlayGlow = normalizePromptCacheOverlayGlow(
+safePatch.promptCacheOverlayGlow
+);
 }
 if(Object.prototype.hasOwnProperty.call(safePatch,'promptCacheAutoCompactRiskAccepted')){
 safePatch.promptCacheAutoCompactRiskAccepted = Boolean(
@@ -65542,6 +65608,7 @@ let draftEnabled = false;
 let draftAutoCompactEntryOpen = false;
 let draftMinContextPct = DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT;
 let draftWarnBeforeSec = 60;
+let draftOverlayGlow = true;
 let draftOverlayAlert = true;
 let draftDesktopNotify = false;
 let draftFamilyTtlSec ={...DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC};
@@ -65645,6 +65712,29 @@ label: warnBeforeLabelEl,
 control: warnBeforeSelect.el,
 inline: true,
 }).el;
+const overlayGlowLabelEl = h('span',{
+className: 'form-label',
+text: t('settings.oth.promptCacheOverlayGlowLabel'),
+});
+const overlayGlowDescEl = h('span',{
+className: 'settings-action-desc',
+text: t('settings.oth.promptCacheOverlayGlowDesc'),
+});
+const overlayGlowToggle = ToggleSwitch({
+modelValue: 'on',
+ariaLabelKey: 'settings.oth.promptCacheOverlayGlowLabel',
+preset: 'enable',
+onUpdateModelValue: async(val)=>{
+const nextVal = val === 'on';
+draftOverlayGlow = nextVal;
+renderControls();
+await savePatch({promptCacheOverlayGlow: nextVal});
+},
+});
+const overlayGlowRowEl = h('div',{className: 'settings-action-block prompt-cache-subrow'},[
+h('div',{className: 'settings-action-info'},[overlayGlowLabelEl,overlayGlowDescEl]),
+overlayGlowToggle.el,
+]);
 const overlayAlertLabelEl = h('span',{
 className: 'form-label',
 text: t('settings.oth.promptCacheOverlayAlertLabel'),
@@ -65770,6 +65860,7 @@ onLayoutChange:()=> getProps?.()?.onLayoutChange?.(),
 const configBoxEl = h('div',{className: 'prompt-cache-config-box',hidden: true},[
 minCtxRowEl,
 warnBeforeRowEl,
+overlayGlowRowEl,
 overlayAlertRowEl,
 desktopNotifyRowEl,
 alertSectionDividerEl,
@@ -65867,6 +65958,7 @@ canExpand && !showBox ? buildCompactSummaryText(): t('settings.oth.promptCacheAl
 );
 patchAttr(minCtxRowEl,'hidden',!draftEnabled);
 patchAttr(warnBeforeRowEl,'hidden',!draftEnabled);
+patchAttr(overlayGlowRowEl,'hidden',!draftEnabled);
 patchAttr(overlayAlertRowEl,'hidden',!draftEnabled);
 patchAttr(desktopNotifyRowEl,'hidden',!draftEnabled);
 patchAttr(alertSectionDividerEl,'hidden',!draftEnabled);
@@ -65888,6 +65980,7 @@ const expandedSig =[
 draftEnabled ? 1 : 0,
 draftMinContextPct,
 draftWarnBeforeSec,
+draftOverlayGlow ? 1 : 0,
 draftOverlayAlert ? 1 : 0,
 draftDesktopNotify ? 1 : 0,
 selectedTargetKey,
@@ -65925,6 +66018,7 @@ value: String(sec),
 label: t('settings.oth.promptCacheTtlSeconds',{count: sec}),
 })),
 });
+overlayGlowToggle.setProps({modelValue: draftOverlayGlow ? 'on' : 'off'});
 overlayAlertToggle.setProps({modelValue: draftOverlayAlert ? 'on' : 'off'});
 desktopNotifyToggle.setProps({modelValue: draftDesktopNotify ? 'on' : 'off'});
 const targets = collectTargetEntries();
@@ -66014,6 +66108,10 @@ settings.promptCacheMinContextPct
 );
 draftWarnBeforeSec = normalizePromptCacheWarnBeforeSec(settings.promptCacheWarnBeforeSec);
 draftOverlayAlert = normalizePromptCacheOverlayAlert(settings.promptCacheOverlayAlert);
+draftOverlayGlow = normalizePromptCacheOverlayGlow(
+settings.promptCacheOverlayGlow,
+draftOverlayAlert
+);
 draftDesktopNotify = normalizePromptCacheDesktopNotify(settings.promptCacheDesktopNotify);
 draftFamilyTtlSec = normalizePromptCacheFamilyTtlSec(settings.promptCacheFamilyTtlSec);
 draftModelTtlSec = normalizePromptCacheModelTtlSec(settings.promptCacheModelTtlSec);
@@ -66037,6 +66135,8 @@ patchText(toggleLabelEl,t('settings.oth.promptCacheAlertLabel'));
 patchText(toggleDescEl,t('settings.oth.promptCacheAlertDesc'));
 patchText(minCtxLabelEl,t('settings.oth.promptCacheMinCtxLabel'));
 patchText(warnBeforeLabelEl,t('settings.oth.promptCacheWarnBeforeLabel'));
+patchText(overlayGlowLabelEl,t('settings.oth.promptCacheOverlayGlowLabel'));
+patchText(overlayGlowDescEl,t('settings.oth.promptCacheOverlayGlowDesc'));
 patchText(overlayAlertLabelEl,t('settings.oth.promptCacheOverlayAlertLabel'));
 patchText(overlayAlertDescEl,t('settings.oth.promptCacheOverlayAlertDesc'));
 patchText(desktopNotifyLabelEl,t('settings.oth.promptCacheDesktopNotifyLabel'));
@@ -66051,6 +66151,7 @@ disposed = true;
 enableToggle.destroy();
 minCtxSelect.destroy();
 warnBeforeSelect.destroy();
+overlayGlowToggle.destroy();
 overlayAlertToggle.destroy();
 desktopNotifyToggle.destroy();
 targetSelect.destroy();
@@ -66065,6 +66166,7 @@ expandBtn,
 configBoxEl,
 minCtxSelect,
 warnBeforeSelect,
+overlayGlowToggle,
 overlayAlertToggle,
 desktopNotifyToggle,
 targetSelect,
@@ -97056,16 +97158,18 @@ cacheAlertCopyTimer = null;
 }
 });
 function positionCacheAlertElements(){
-if(disposed || cacheAlertToastEl.hasAttribute('hidden'))return;
+const glowHidden = cacheAlertGlowEl.hasAttribute('hidden');
+const toastHidden = cacheAlertToastEl.hasAttribute('hidden');
+if(disposed ||(glowHidden && toastHidden))return;
 const vh = Number(typeof window !== 'undefined' ? window.innerHeight || 800 : 800);
 const{paneRect,composerRect} = resolveHostChatAlertGeometry(capsuleHost,portalHost);
-if(cacheAlertGlowEl.style){
+if(!glowHidden && cacheAlertGlowEl.style){
 cacheAlertGlowEl.style.left = `${paneRect.left}px`;
 cacheAlertGlowEl.style.top = `${paneRect.top}px`;
 cacheAlertGlowEl.style.width = `${paneRect.width}px`;
 cacheAlertGlowEl.style.height = `${paneRect.height}px`;
 }
-if(cacheAlertToastEl.style){
+if(!toastHidden && cacheAlertToastEl.style){
 const availW = Math.max(240,paneRect.width - 24);
 const maxBarW = composerRect
 ? Math.max(260,Math.min(composerRect.width,availW,520))
@@ -97093,6 +97197,10 @@ const ev = evaluatePromptCacheStatus(promptCache,settings);
 const acEval = evaluatePromptCacheAutoCompactStatus(promptCache,settings);
 const acState = promptCache?.autoCompact || null;
 const overlayAlertEnabled = normalizePromptCacheOverlayAlert(settings?.promptCacheOverlayAlert);
+const overlayGlowEnabled = normalizePromptCacheOverlayGlow(
+settings?.promptCacheOverlayGlow,
+overlayAlertEnabled
+);
 const needLiveTick =
 !document.hidden && ev.enabled &&(ev.state === 'warm' || ev.state === 'expiring');
 if(needLiveTick && !cacheTickTimer){
@@ -97106,11 +97214,12 @@ renderCapsuleTelemetry();
 } else if(!needLiveTick){
 stopCacheTickTimer();
 }
-if(!ev.enabled || !overlayAlertEnabled || !ev.cycleKey){
+if(!ev.enabled ||(!overlayAlertEnabled && !overlayGlowEnabled)|| !ev.cycleKey){
 hideCacheAlertToast();
 return;
 }
 const canKeepVisibleExpired =
+overlayAlertEnabled &&
 ev.state === 'expired' &&
 activeCacheAlertCycleKey === ev.cycleKey &&
 !dismissedCacheAlertCycles.has(ev.cycleKey);
@@ -97122,6 +97231,7 @@ return;
 }
 activeCacheAlertCycleKey = ev.cycleKey;
 activeCacheAlertCascadeId = ev.cascadeId;
+if(overlayAlertEnabled){
 const canSkipAutoCompact = Boolean(
 acEval.active &&
 acState?.supportedEndpoint !== false &&
@@ -97154,14 +97264,15 @@ patchText(cacheAlertMetaEl,metaText);
 patchAttr(cacheAlertSkipBtn,'hidden',!canSkipAutoCompact);
 patchAttr(cacheAlertSkipBtn,'disabled',skippingAutoCompactCycle);
 patchText(cacheAlertSkipTextEl,t('promptCache.skipAutoCompactBtn'));
-patchClasses(cacheAlertGlowEl,{
-'is-expired': ev.state === 'expired',
-});
 patchClasses(cacheAlertToastEl,{
 'is-expired': ev.state === 'expired',
 });
-patchAttr(cacheAlertGlowEl,'hidden',false);
-patchAttr(cacheAlertToastEl,'hidden',false);
+}
+patchClasses(cacheAlertGlowEl,{
+'is-expired': ev.state === 'expired',
+});
+patchAttr(cacheAlertGlowEl,'hidden',!overlayGlowEnabled);
+patchAttr(cacheAlertToastEl,'hidden',!overlayAlertEnabled);
 positionCacheAlertElements();
 }
 const theme = createOverlayTheme({

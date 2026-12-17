@@ -152,6 +152,12 @@ export function isEquivalentTelemetry(prev, next) {
     Boolean(pSet?.contextWindowRiskAccepted) !== Boolean(nSet?.contextWindowRiskAccepted) ||
     Boolean(pSet?.developerExperimentRiskAccepted) !==
       Boolean(nSet?.developerExperimentRiskAccepted) ||
+    Boolean(pSet?.promptCacheAlertEnabled) !== Boolean(nSet?.promptCacheAlertEnabled) ||
+    Number(pSet?.promptCacheMinContextPct ?? 50) !== Number(nSet?.promptCacheMinContextPct ?? 50) ||
+    Number(pSet?.promptCacheWarnBeforeSec ?? 60) !== Number(nSet?.promptCacheWarnBeforeSec ?? 60) ||
+    (pSet?.promptCacheOverlayAlert !== false) !== (nSet?.promptCacheOverlayAlert !== false) ||
+    (pSet?.promptCacheOverlayGlow !== false) !== (nSet?.promptCacheOverlayGlow !== false) ||
+    Boolean(pSet?.promptCacheDesktopNotify) !== Boolean(nSet?.promptCacheDesktopNotify) ||
     Boolean(pSet?.promptCacheAutoCompactRiskAccepted) !==
       Boolean(nSet?.promptCacheAutoCompactRiskAccepted) ||
     Boolean(pSet?.promptCacheAutoCompactEnabled) !== Boolean(nSet?.promptCacheAutoCompactEnabled) ||

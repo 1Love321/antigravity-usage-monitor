@@ -44,6 +44,8 @@ import {
   normalizePromptCacheAutoCompactBeforeSec,
   normalizePromptCacheAutoCompactEnabled,
   normalizePromptCacheAutoCompactMinContextPct,
+  normalizePromptCacheOverlayAlert,
+  normalizePromptCacheOverlayGlow,
   normalizeQuotaDisplayMode,
   normalizeQuotaPaceMarker,
   normalizeQuotaResetTimeFormat,
@@ -654,6 +656,16 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'developerExperimentRiskAccepted')) {
     safePatch.developerExperimentRiskAccepted = Boolean(safePatch.developerExperimentRiskAccepted);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'promptCacheOverlayAlert')) {
+    safePatch.promptCacheOverlayAlert = normalizePromptCacheOverlayAlert(
+      safePatch.promptCacheOverlayAlert
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'promptCacheOverlayGlow')) {
+    safePatch.promptCacheOverlayGlow = normalizePromptCacheOverlayGlow(
+      safePatch.promptCacheOverlayGlow
+    );
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'promptCacheAutoCompactRiskAccepted')) {
     safePatch.promptCacheAutoCompactRiskAccepted = Boolean(

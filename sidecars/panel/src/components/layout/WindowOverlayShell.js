@@ -39,6 +39,7 @@ import {
   normalizeTopbarCapsuleSlots as normalizeClientTopbarSlots,
   normalizePluginUpdateMode as normalizeClientUpdateMode,
   normalizePromptCacheOverlayAlert,
+  normalizePromptCacheOverlayGlow,
 } from '../../../shared/settings-normalization.mjs';
 import {
   evaluatePromptCacheAutoCompactStatus,
@@ -659,18 +660,20 @@ export function mountWindowOverlay() {
     });
 
     function positionCacheAlertElements() {
-      if (disposed || cacheAlertToastEl.hasAttribute('hidden')) return;
+      const glowHidden = cacheAlertGlowEl.hasAttribute('hidden');
+      const toastHidden = cacheAlertToastEl.hasAttribute('hidden');
+      if (disposed || (glowHidden && toastHidden)) return;
       const vh = Number(typeof window !== 'undefined' ? window.innerHeight || 800 : 800);
       const { paneRect, composerRect } = resolveHostChatAlertGeometry(capsuleHost, portalHost);
 
-      if (cacheAlertGlowEl.style) {
+      if (!glowHidden && cacheAlertGlowEl.style) {
         cacheAlertGlowEl.style.left = `${paneRect.left}px`;
         cacheAlertGlowEl.style.top = `${paneRect.top}px`;
         cacheAlertGlowEl.style.width = `${paneRect.width}px`;
         cacheAlertGlowEl.style.height = `${paneRect.height}px`;
       }
 
-      if (cacheAlertToastEl.style) {
+      if (!toastHidden && cacheAlertToastEl.style) {
         const availW = Math.max(240, paneRect.width - 24);
         const maxBarW = composerRect
           ? Math.max(260, Math.min(composerRect.width, availW, 520))
@@ -699,6 +702,10 @@ export function mountWindowOverlay() {
       const acEval = evaluatePromptCacheAutoCompactStatus(promptCache, settings);
       const acState = promptCache?.autoCompact || null;
       const overlayAlertEnabled = normalizePromptCacheOverlayAlert(settings?.promptCacheOverlayAlert);
+      const overlayGlowEnabled = normalizePromptCacheOverlayGlow(
+        settings?.promptCacheOverlayGlow,
+        overlayAlertEnabled
+      );
 
       const needLiveTick =
         !document.hidden && ev.enabled && (ev.state === 'warm' || ev.state === 'expiring');
@@ -714,12 +721,13 @@ export function mountWindowOverlay() {
         stopCacheTickTimer();
       }
 
-      if (!ev.enabled || !overlayAlertEnabled || !ev.cycleKey) {
+      if (!ev.enabled || (!overlayAlertEnabled && !overlayGlowEnabled) || !ev.cycleKey) {
         hideCacheAlertToast();
         return;
       }
 
       const canKeepVisibleExpired =
+        overlayAlertEnabled &&
         ev.state === 'expired' &&
         activeCacheAlertCycleKey === ev.cycleKey &&
         !dismissedCacheAlertCycles.has(ev.cycleKey);
@@ -733,46 +741,48 @@ export function mountWindowOverlay() {
 
       activeCacheAlertCycleKey = ev.cycleKey;
       activeCacheAlertCascadeId = ev.cascadeId;
-      const canSkipAutoCompact = Boolean(
-        acEval.active &&
-          acState?.supportedEndpoint !== false &&
-          !acState?.skipped &&
-          acState?.state !== 'triggered' &&
-          acState?.state !== 'unsupported' &&
-          (acEval.state === 'scheduled' || acEval.state === 'due')
-      );
-      const titleText =
-        ev.state === 'expired'
-          ? t('promptCache.alertExpiredTitle')
-          : t('promptCache.alertExpiringTitle', {
-              time: formatPromptCacheCountdown(ev.remainingSec),
-            });
-      let metaText = t('promptCache.alertMeta', {
-        model: ev.modelLabel || ev.modelFamily || t('fmt.unknownModel'),
-        ctx: formatPromptCacheContextSummary(ev.contextPct, ev.contextTokens),
-      });
-      if (canSkipAutoCompact && acEval.remainingToTriggerSec > 0) {
-        metaText += ` · ${t('promptCache.autoCompactCountdown', {
-          time: formatPromptCacheCountdown(acEval.remainingToTriggerSec),
-        })}`;
-      } else if (acState?.state === 'triggered' && acState?.cycleKey === ev.cycleKey) {
-        metaText += ` · ${t('promptCache.autoCompactTriggeredShort')}`;
-      } else if (acState?.skipped && acState?.cycleKey === ev.cycleKey) {
-        metaText += ` · ${t('promptCache.skippedAutoCompactBtn')}`;
+      if (overlayAlertEnabled) {
+        const canSkipAutoCompact = Boolean(
+          acEval.active &&
+            acState?.supportedEndpoint !== false &&
+            !acState?.skipped &&
+            acState?.state !== 'triggered' &&
+            acState?.state !== 'unsupported' &&
+            (acEval.state === 'scheduled' || acEval.state === 'due')
+        );
+        const titleText =
+          ev.state === 'expired'
+            ? t('promptCache.alertExpiredTitle')
+            : t('promptCache.alertExpiringTitle', {
+                time: formatPromptCacheCountdown(ev.remainingSec),
+              });
+        let metaText = t('promptCache.alertMeta', {
+          model: ev.modelLabel || ev.modelFamily || t('fmt.unknownModel'),
+          ctx: formatPromptCacheContextSummary(ev.contextPct, ev.contextTokens),
+        });
+        if (canSkipAutoCompact && acEval.remainingToTriggerSec > 0) {
+          metaText += ` · ${t('promptCache.autoCompactCountdown', {
+            time: formatPromptCacheCountdown(acEval.remainingToTriggerSec),
+          })}`;
+        } else if (acState?.state === 'triggered' && acState?.cycleKey === ev.cycleKey) {
+          metaText += ` · ${t('promptCache.autoCompactTriggeredShort')}`;
+        } else if (acState?.skipped && acState?.cycleKey === ev.cycleKey) {
+          metaText += ` · ${t('promptCache.skippedAutoCompactBtn')}`;
+        }
+        patchText(cacheAlertTitleEl, titleText);
+        patchText(cacheAlertMetaEl, metaText);
+        patchAttr(cacheAlertSkipBtn, 'hidden', !canSkipAutoCompact);
+        patchAttr(cacheAlertSkipBtn, 'disabled', skippingAutoCompactCycle);
+        patchText(cacheAlertSkipTextEl, t('promptCache.skipAutoCompactBtn'));
+        patchClasses(cacheAlertToastEl, {
+          'is-expired': ev.state === 'expired',
+        });
       }
-      patchText(cacheAlertTitleEl, titleText);
-      patchText(cacheAlertMetaEl, metaText);
-      patchAttr(cacheAlertSkipBtn, 'hidden', !canSkipAutoCompact);
-      patchAttr(cacheAlertSkipBtn, 'disabled', skippingAutoCompactCycle);
-      patchText(cacheAlertSkipTextEl, t('promptCache.skipAutoCompactBtn'));
       patchClasses(cacheAlertGlowEl, {
         'is-expired': ev.state === 'expired',
       });
-      patchClasses(cacheAlertToastEl, {
-        'is-expired': ev.state === 'expired',
-      });
-      patchAttr(cacheAlertGlowEl, 'hidden', false);
-      patchAttr(cacheAlertToastEl, 'hidden', false);
+      patchAttr(cacheAlertGlowEl, 'hidden', !overlayGlowEnabled);
+      patchAttr(cacheAlertToastEl, 'hidden', !overlayAlertEnabled);
       positionCacheAlertElements();
     }
 

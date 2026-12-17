@@ -32,6 +32,7 @@ import {
   normalizePromptCacheMinContextPct,
   normalizePromptCacheModelTtlSec,
   normalizePromptCacheOverlayAlert,
+  normalizePromptCacheOverlayGlow,
   normalizePromptCacheWarnBeforeSec,
 } from '../../../shared/settings-normalization.mjs';
 
@@ -69,6 +70,7 @@ export const PromptCacheAlertConfig = defineComponent({
     let draftAutoCompactEntryOpen = false;
     let draftMinContextPct = DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT;
     let draftWarnBeforeSec = 60;
+    let draftOverlayGlow = true;
     let draftOverlayAlert = true;
     let draftDesktopNotify = false;
     let draftFamilyTtlSec = { ...DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC };
@@ -176,6 +178,30 @@ export const PromptCacheAlertConfig = defineComponent({
       control: warnBeforeSelect.el,
       inline: true,
     }).el;
+
+    const overlayGlowLabelEl = h('span', {
+      className: 'form-label',
+      text: t('settings.oth.promptCacheOverlayGlowLabel'),
+    });
+    const overlayGlowDescEl = h('span', {
+      className: 'settings-action-desc',
+      text: t('settings.oth.promptCacheOverlayGlowDesc'),
+    });
+    const overlayGlowToggle = ToggleSwitch({
+      modelValue: 'on',
+      ariaLabelKey: 'settings.oth.promptCacheOverlayGlowLabel',
+      preset: 'enable',
+      onUpdateModelValue: async (val) => {
+        const nextVal = val === 'on';
+        draftOverlayGlow = nextVal;
+        renderControls();
+        await savePatch({ promptCacheOverlayGlow: nextVal });
+      },
+    });
+    const overlayGlowRowEl = h('div', { className: 'settings-action-block prompt-cache-subrow' }, [
+      h('div', { className: 'settings-action-info' }, [overlayGlowLabelEl, overlayGlowDescEl]),
+      overlayGlowToggle.el,
+    ]);
 
     const overlayAlertLabelEl = h('span', {
       className: 'form-label',
@@ -308,6 +334,7 @@ export const PromptCacheAlertConfig = defineComponent({
     const configBoxEl = h('div', { className: 'prompt-cache-config-box', hidden: true }, [
       minCtxRowEl,
       warnBeforeRowEl,
+      overlayGlowRowEl,
       overlayAlertRowEl,
       desktopNotifyRowEl,
       alertSectionDividerEl,
@@ -410,6 +437,7 @@ export const PromptCacheAlertConfig = defineComponent({
 
       patchAttr(minCtxRowEl, 'hidden', !draftEnabled);
       patchAttr(warnBeforeRowEl, 'hidden', !draftEnabled);
+      patchAttr(overlayGlowRowEl, 'hidden', !draftEnabled);
       patchAttr(overlayAlertRowEl, 'hidden', !draftEnabled);
       patchAttr(desktopNotifyRowEl, 'hidden', !draftEnabled);
       patchAttr(alertSectionDividerEl, 'hidden', !draftEnabled);
@@ -433,6 +461,7 @@ export const PromptCacheAlertConfig = defineComponent({
         draftEnabled ? 1 : 0,
         draftMinContextPct,
         draftWarnBeforeSec,
+        draftOverlayGlow ? 1 : 0,
         draftOverlayAlert ? 1 : 0,
         draftDesktopNotify ? 1 : 0,
         selectedTargetKey,
@@ -473,6 +502,7 @@ export const PromptCacheAlertConfig = defineComponent({
         })),
       });
 
+      overlayGlowToggle.setProps({ modelValue: draftOverlayGlow ? 'on' : 'off' });
       overlayAlertToggle.setProps({ modelValue: draftOverlayAlert ? 'on' : 'off' });
       desktopNotifyToggle.setProps({ modelValue: draftDesktopNotify ? 'on' : 'off' });
 
@@ -569,6 +599,10 @@ export const PromptCacheAlertConfig = defineComponent({
         );
         draftWarnBeforeSec = normalizePromptCacheWarnBeforeSec(settings.promptCacheWarnBeforeSec);
         draftOverlayAlert = normalizePromptCacheOverlayAlert(settings.promptCacheOverlayAlert);
+        draftOverlayGlow = normalizePromptCacheOverlayGlow(
+          settings.promptCacheOverlayGlow,
+          draftOverlayAlert
+        );
         draftDesktopNotify = normalizePromptCacheDesktopNotify(settings.promptCacheDesktopNotify);
         draftFamilyTtlSec = normalizePromptCacheFamilyTtlSec(settings.promptCacheFamilyTtlSec);
         draftModelTtlSec = normalizePromptCacheModelTtlSec(settings.promptCacheModelTtlSec);
@@ -594,6 +628,8 @@ export const PromptCacheAlertConfig = defineComponent({
       patchText(toggleDescEl, t('settings.oth.promptCacheAlertDesc'));
       patchText(minCtxLabelEl, t('settings.oth.promptCacheMinCtxLabel'));
       patchText(warnBeforeLabelEl, t('settings.oth.promptCacheWarnBeforeLabel'));
+      patchText(overlayGlowLabelEl, t('settings.oth.promptCacheOverlayGlowLabel'));
+      patchText(overlayGlowDescEl, t('settings.oth.promptCacheOverlayGlowDesc'));
       patchText(overlayAlertLabelEl, t('settings.oth.promptCacheOverlayAlertLabel'));
       patchText(overlayAlertDescEl, t('settings.oth.promptCacheOverlayAlertDesc'));
       patchText(desktopNotifyLabelEl, t('settings.oth.promptCacheDesktopNotifyLabel'));
@@ -609,6 +645,7 @@ export const PromptCacheAlertConfig = defineComponent({
       enableToggle.destroy();
       minCtxSelect.destroy();
       warnBeforeSelect.destroy();
+      overlayGlowToggle.destroy();
       overlayAlertToggle.destroy();
       desktopNotifyToggle.destroy();
       targetSelect.destroy();
@@ -624,6 +661,7 @@ export const PromptCacheAlertConfig = defineComponent({
         configBoxEl,
         minCtxSelect,
         warnBeforeSelect,
+        overlayGlowToggle,
         overlayAlertToggle,
         desktopNotifyToggle,
         targetSelect,
