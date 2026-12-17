@@ -13648,46 +13648,6 @@ html[data-standalone="true"] .app-shell {
   color: var(--metric-danger);
 }
 
-.proxy-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  max-width: 100%;
-  font-size: var(--fs-xs);
-  line-height: 1.4;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.proxy-status-pill.is-active,
-.proxy-status-pill.is-warn {
-  color: var(--text-secondary);
-}
-
-.proxy-status-pill-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--text-muted) 60%, transparent);
-  flex-shrink: 0;
-}
-
-.proxy-status-pill.is-active .proxy-status-pill-dot {
-  background: var(--metric-ok);
-}
-
-.proxy-status-pill.is-warn .proxy-status-pill-dot {
-  background: var(--metric-warn);
-}
-
-.proxy-status-pill-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .proxy-field-group {
   display: flex;
   flex-direction: column;
@@ -13790,12 +13750,6 @@ html[data-standalone="true"] .app-shell {
   flex-wrap: wrap;
   gap: 6px 10px;
   padding-top: 2px;
-}
-
-.proxy-actions-row .proxy-status-pill {
-  flex: 1 1 120px;
-  justify-content: flex-end;
-  margin-left: auto;
 }
 
 .proxy-actions-row .btn-secondary,

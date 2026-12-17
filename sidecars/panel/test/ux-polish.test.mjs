@@ -503,7 +503,8 @@ test('UX polish invariants: 608px popover, embedded FX select with auto-refresh,
   assert.equal(fxRefreshCalls, 1, 'Builtin/stale FX status triggers silent background auto-refresh once');
   const currencyTrigger = genTab.refs.currencySelect.el.querySelector('.select-trigger');
   const currencyLabel = currencyTrigger.querySelector('.select-label').textContent;
-  assert.match(currencyLabel, /1 USD ≈ 6\.69/, 'Display Currency select shows merged live FX rate inline');
+  assert.doesNotMatch(currencyLabel, /1 USD ≈/, 'Display Currency trigger stays concise without inline FX rate suffix');
+  assert.match(currencyLabel, /CNY/, 'Display Currency trigger keeps resolved currency label');
   currencyTrigger.dispatchEvent({ type: 'click', stopPropagation() {} });
   const firstOptText = genTab.refs.currencySelect.el.querySelector('.select-option').textContent;
   assert.match(firstOptText, /1 USD ≈ 6\.69 CNY/, 'Dropdown option carries full FX rate line');
