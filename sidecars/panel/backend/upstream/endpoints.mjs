@@ -157,6 +157,18 @@ function createRemoteEndpointStore(cacheFilePath, sqliteFilePath = '') {
 const LOOPBACK_HTTP_ORIGIN_RE = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/i;
 
 /**
+ * 判断端点是否为真正隔离在远端机器（SSH / WSL 等）的端点：
+ * 本机 VS Code 官方扩展启动的独立 Hub (`isLocalVsCode: true`) 虽有独立 RPC 端口与配额缓存，
+ * 但与本机 Antigravity 共用本机磁盘、摘要库与永久账本，不属于远端主机。
+ *
+ * @param {object|null|undefined} endpoint
+ * @returns {boolean}
+ */
+export function isTrueRemoteEndpoint(endpoint) {
+  return Boolean(endpoint && endpoint.isRemote && !endpoint.isLocalVsCode);
+}
+
+/**
  * 注册或更新一个 SSH / 远端窗口端点（幂等；同一远端主机多窗口共享端点并分离保活 UI 目标与可发起同源 RPC 的回环目标）。
  *
  * @param {{
@@ -225,7 +237,7 @@ export function registerRemoteEndpoint(info = {}) {
       lastSeenMs: nowMs,
       preferTier2UntilMs: 0,
       inFlightCount: 0,
-      store: createRemoteEndpointStore(cacheFilePath, sqliteFilePath),
+      store: info.isLocalVsCode === true ? null : createRemoteEndpointStore(cacheFilePath, sqliteFilePath),
       quotaSummaryCache: createRemoteQuotaCache(),
       contextModelCatalog: null,
       failedFetchCooldownMap: new Map(),
@@ -350,7 +362,15 @@ export function resolveEndpointContext(rawEndpointId) {
     return { ok: false, status: 400, retryable: false, error: 'Invalid endpointId' };
   }
   if (norm === LOCAL_ENDPOINT_ID) {
-    return { ok: true, isRemote: false, id: LOCAL_ENDPOINT_ID, label: '', endpoint: null };
+    return {
+      ok: true,
+      isRemote: false,
+      isTrueRemote: false,
+      isLocalVsCode: false,
+      id: LOCAL_ENDPOINT_ID,
+      label: '',
+      endpoint: null,
+    };
   }
   const entry = remoteEndpointRegistry.get(norm);
   if (!entry) {
@@ -364,8 +384,10 @@ export function resolveEndpointContext(rawEndpointId) {
   return {
     ok: true,
     isRemote: true,
+    isTrueRemote: isTrueRemoteEndpoint(entry),
+    isLocalVsCode: entry.isLocalVsCode === true,
     id: entry.id,
-    label: entry.label || 'SSH',
+    label: entry.isLocalVsCode ? '' : (entry.label || 'SSH'),
     endpoint: entry,
   };
 }
@@ -382,7 +404,7 @@ export function getEndpointCacheStore(endpointOrId = null) {
       : endpointOrId && typeof endpointOrId === 'object' && endpointOrId.isRemote
         ? endpointOrId
         : null;
-  if (ep?.store) {
+  if (ep && isTrueRemoteEndpoint(ep) && ep.store) {
     return {
       isRemote: true,
       endpointId: ep.id,
@@ -440,7 +462,7 @@ export function clearRemoteEndpointCaches(endpointId, options = {}) {
     options && Object.prototype.hasOwnProperty.call(options, 'liveCascadeIds')
       ? options.liveCascadeIds
       : ep.lastKnownLiveCascadeIds;
-  const ok = ep.store.clearCache({ liveCascadeIds });
+  const ok = ep.store ? ep.store.clearCache({ liveCascadeIds }) : true;
   if (!ok) return false;
   ep.failedFetchCooldownMap.clear();
   ep.liveActivityMemo.clear();
@@ -538,10 +560,10 @@ export function pruneStaleRemoteEndpoints(activeRemoteWsUrls, ttlMs = ENDPOINT_S
     }
     if (ep.inFlightCount > 0) continue;
     if (nowMs - (ep.lastSeenMs || 0) >= ttlMs) {
-      if (ep.store.hasPendingTrajectoryCacheSave()) {
+      if (ep.store?.hasPendingTrajectoryCacheSave?.()) {
         ep.store.flushTrajectoryCacheNow();
       }
-      ep.store.cancelFlushTimer();
+      ep.store?.cancelFlushTimer?.();
       runEndpointDisposeHooks(ep);
       remoteEndpointRegistry.delete(id);
     }
@@ -554,7 +576,7 @@ export function listRegisteredRemoteEndpoints() {
 
 export function clearRemoteEndpointRegistry() {
   for (const ep of remoteEndpointRegistry.values()) {
-    ep.store.cancelFlushTimer();
+    ep.store?.cancelFlushTimer?.();
     runEndpointDisposeHooks(ep);
   }
   remoteEndpointRegistry.clear();
@@ -583,10 +605,10 @@ export function flushAllEndpointCachesNow() {
   }
   for (const ep of remoteEndpointRegistry.values()) {
     try {
-      if (ep.store.hasPendingTrajectoryCacheSave()) {
+      if (ep.store?.hasPendingTrajectoryCacheSave?.()) {
         ep.store.flushTrajectoryCacheNow();
       }
-      ep.store.cancelFlushTimer();
+      ep.store?.cancelFlushTimer?.();
     } catch {
       // 忽略关闭阶段远端端点刷盘异常
     }
