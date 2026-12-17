@@ -747,3 +747,121 @@ export function resolveBestLiveActivity(
     extractLiveActivity([], true, fallbackMs);
   return attachTaskSteps(chosen, fallbackTaskSteps);
 }
+
+/**
+ * When GetCascadeTrajectory hits the Language Server's ~100 MB response ceiling,
+ * steps are truncated (numTotalSteps > steps.length) even though the trajectory is
+ * valid. Paginate the missing tail via GetCascadeTrajectorySteps (and any trailing
+ * generatorMetadata) so we avoid discarding the 100 MB response in an infinite loop.
+ */
+export async function continueTruncatedTrajectory({
+  trajRes,
+  cascadeId,
+  isRemote,
+  endpoint,
+  callRpc,
+  shouldAbort,
+  maxStepPages = 16,
+  maxGenMetaPages = 8,
+}) {
+  const initialSteps = trajRes?.trajectory?.steps;
+  const expectedTotalSteps = Number(trajRes?.numTotalSteps);
+  if (
+    !Array.isArray(initialSteps) ||
+    !Number.isFinite(expectedTotalSteps) ||
+    expectedTotalSteps <= initialSteps.length ||
+    initialSteps.length === 0 ||
+    (isRemote && endpoint?._remoteIncrementalUnsupported)
+  ) {
+    return { trajRes, aborted: false };
+  }
+  const combinedSteps = initialSteps.slice();
+  const combinedGenMeta = Array.isArray(trajRes.trajectory.generatorMetadata)
+    ? trajRes.trajectory.generatorMetadata.slice()
+    : [];
+  try {
+    for (
+      let page = 0;
+      page < maxStepPages && combinedSteps.length < expectedTotalSteps;
+      page += 1
+    ) {
+      if (shouldAbort?.()) return { trajRes, aborted: true };
+      const stepOffset = combinedSteps.length;
+      const stepsRes = await callRpc('GetCascadeTrajectorySteps', { cascadeId, stepOffset });
+      if (shouldAbort?.()) return { trajRes, aborted: true };
+      const pageSteps = Array.isArray(stepsRes?.steps) ? stepsRes.steps : [];
+      if (pageSteps.length === 0) break;
+      const firstIdx = pageSteps[0]?.metadata?.sourceTrajectoryStepInfo?.stepIndex;
+      const serverIgnoredOffset =
+        (firstIdx !== undefined &&
+          Number.isFinite(Number(firstIdx)) &&
+          Number(firstIdx) < stepOffset - 1) ||
+        (pageSteps.length >= expectedTotalSteps && stepOffset >= 8);
+      if (serverIgnoredOffset) {
+        if (isRemote && endpoint && !endpoint._remoteIncrementalUnsupported) {
+          endpoint._remoteIncrementalUnsupported = true;
+        }
+        break;
+      }
+      let addedInPage = 0;
+      for (let localIdx = 0; localIdx < pageSteps.length; localIdx += 1) {
+        const step = pageSteps[localIdx];
+        const explicitIdx = step?.metadata?.sourceTrajectoryStepInfo?.stepIndex;
+        if (
+          explicitIdx !== undefined &&
+          Number.isFinite(Number(explicitIdx)) &&
+          Number(explicitIdx) < combinedSteps.length
+        ) {
+          continue;
+        }
+        combinedSteps.push(step);
+        addedInPage += 1;
+      }
+      if (addedInPage === 0) break;
+    }
+    const expectedTotalGenMeta = Number(trajRes.numTotalGeneratorMetadata);
+    if (
+      combinedSteps.length >= expectedTotalSteps &&
+      Number.isFinite(expectedTotalGenMeta) &&
+      expectedTotalGenMeta > combinedGenMeta.length
+    ) {
+      for (
+        let gmPage = 0;
+        gmPage < maxGenMetaPages && combinedGenMeta.length < expectedTotalGenMeta;
+        gmPage += 1
+      ) {
+        if (shouldAbort?.()) return { trajRes, aborted: true };
+        const gmRes = await callRpc('GetCascadeTrajectoryGeneratorMetadata', {
+          cascadeId,
+          generatorMetadataOffset: combinedGenMeta.length,
+        }).catch(() => null);
+        if (shouldAbort?.()) return { trajRes, aborted: true };
+        const pageGm = Array.isArray(gmRes?.generatorMetadata) ? gmRes.generatorMetadata : [];
+        if (pageGm.length === 0) break;
+        combinedGenMeta.push(...pageGm);
+      }
+    }
+  } catch (contErr) {
+    const contMsg = String(contErr?.message || '');
+    if (/\b(?:404|501)\b|unimplemented|not allowed|not found|unknown method/i.test(contMsg)) {
+      if (isRemote && endpoint && !endpoint._remoteIncrementalUnsupported) {
+        endpoint._remoteIncrementalUnsupported = true;
+      }
+    }
+  }
+  if (shouldAbort?.()) return { trajRes, aborted: true };
+  if (combinedSteps.length > initialSteps.length) {
+    return {
+      aborted: false,
+      trajRes: {
+        ...trajRes,
+        trajectory: {
+          ...trajRes.trajectory,
+          steps: combinedSteps,
+          generatorMetadata: combinedGenMeta,
+        },
+      },
+    };
+  }
+  return { trajRes, aborted: false };
+}

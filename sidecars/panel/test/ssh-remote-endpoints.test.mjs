@@ -4017,5 +4017,158 @@ test('Slim overlay telemetry (includeSteps=0) caps and merges multi-agent sparkl
   assert.equal(isEquivalentTelemetry(slimPayload, clonedDiff), false, 'isEquivalentTelemetry must detect sparklineSteps changes');
 });
 
+test('truncated GetCascadeTrajectory paginates missing tail via GetCascadeTrajectorySteps and multi-endpoint caches avoid thrashing', async () => {
+  const h = backendHarness({
+    userStatus: { email: 'local@example.com' },
+    summaries: {
+      '66666666-6666-4666-8666-000000000001': {
+        stepCount: 1,
+        createdTime: '2026-12-01T00:00:00Z',
+        lastModifiedTime: '2026-12-01T00:00:10Z',
+        status: 'CASCADE_RUN_STATUS_IDLE',
+      },
+    },
+    trajectories: {
+      '66666666-6666-4666-8666-000000000001': {
+        numTotalSteps: 1,
+        trajectory: {
+          cascadeId: '66666666-6666-4666-8666-000000000001',
+          steps: [
+            {
+              type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+              status: 'CORTEX_STEP_STATUS_DONE',
+              metadata: {
+                createdAt: '2026-12-01T00:00:00Z',
+                completedAt: '2026-12-01T00:00:01Z',
+                generatorModel: 'gemini-4-carbon-high',
+                sourceTrajectoryStepInfo: { stepIndex: 0 },
+                modelUsage: { model: 'gemini-4-carbon-high', inputTokens: '100', outputTokens: '50' },
+              },
+            },
+          ],
+          generatorMetadata: [],
+        },
+      },
+    },
+  });
+
+  const ep = h.registerRemoteEndpoint({
+    origin: 'http://127.0.0.1:43210',
+    csrfToken: '',
+    wsUrl: 'ws://127.0.0.1:9222/devtools/page/ssh-trunc',
+    hostLabel: 'trunc-ssh-host',
+    stableHostKey: 'trunc-ssh-host',
+  });
+
+  const cid = '77777777-7777-4777-8777-000000000001';
+  const makeStep = (idx) => ({
+    type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    metadata: {
+      createdAt: new Date(Date.parse('2026-12-01T00:00:00Z') + idx * 2000).toISOString(),
+      completedAt: new Date(Date.parse('2026-12-01T00:00:00Z') + idx * 2000 + 1000).toISOString(),
+      generatorModel: 'gemini-4-carbon-high',
+      sourceTrajectoryStepInfo: { stepIndex: idx },
+      modelUsage: { model: 'gemini-4-carbon-high', inputTokens: '100', outputTokens: '50' },
+    },
+  });
+  const allSteps = Array.from({ length: 100 }, (_, i) => makeStep(i));
+  const allGm = Array.from({ length: 100 }, (_, i) => ({
+    stepIndices: [i],
+    chatModel: { model: 'gemini-4-carbon-high', timeToFirstToken: '0.5s' },
+  }));
+  const rpcLog = [];
+  let summaryStepCount = 100;
+  let summaryLastMod = '2026-12-01T00:10:00Z';
+
+  h.setRemoteWindowRpcInvoker(async (_ep, method, body) => {
+    rpcLog.push({ method, body });
+    if (method === 'GetUserStatus') return { userStatus: { email: 'remote@example.com' } };
+    if (method === 'RetrieveUserQuotaSummary') return { response: { groups: [] } };
+    if (method === 'GetAllCascadeTrajectories') {
+      return {
+        trajectorySummaries: {
+          [cid]: {
+            stepCount: summaryStepCount,
+            createdTime: '2026-12-01T00:00:00Z',
+            lastModifiedTime: summaryLastMod,
+            status: 'CASCADE_RUN_STATUS_IDLE',
+          },
+        },
+      };
+    }
+    if (method === 'GetCascadeTrajectory') {
+      // Simulate server truncating response at 60 steps and 70 generatorMetadata entries
+      return {
+        numTotalSteps: allSteps.length,
+        numTotalGeneratorMetadata: allGm.length,
+        trajectory: {
+          cascadeId: cid,
+          steps: allSteps.slice(0, 60),
+          generatorMetadata: allGm.slice(0, 70),
+        },
+      };
+    }
+    if (method === 'GetCascadeTrajectorySteps') {
+      const off = Number(body?.stepOffset || 0);
+      // Paginate 25 steps per page to verify multi-page continuation
+      return { steps: allSteps.slice(off, off + 25) };
+    }
+    if (method === 'GetCascadeTrajectoryGeneratorMetadata') {
+      const off = Number(body?.generatorMetadataOffset || 0);
+      return { generatorMetadata: allGm.slice(off) };
+    }
+    return {};
+  });
+
+  // Poll 1: truncated GetCascadeTrajectory (60/100) continues via GetCascadeTrajectorySteps(60, 85) + GM(70)
+  const res1 = await h.executeTelemetryAction(
+    { conversationId: cid, range: 'all', stepDetails: 'display', stepRevision: '' },
+    { endpointId: ep.id }
+  );
+  const p1 = JSON.parse(res1.body);
+  assert.equal(p1.activeConversation.recentSteps.length, 100, 'all 100 steps assembled across truncated continuation pages');
+  assert.equal(
+    rpcLog.filter((c) => c.method === 'GetCascadeTrajectorySteps').map((c) => c.body.stepOffset).join(','),
+    '60,85',
+    'paginates missing tail starting from truncated length'
+  );
+  assert.ok(
+    rpcLog.some((c) => c.method === 'GetCascadeTrajectoryGeneratorMetadata' && c.body.generatorMetadataOffset === 70),
+    'also continues truncated generatorMetadata'
+  );
+
+  // Poll 2: append 2 new steps -> remote incremental sync now succeeds without re-downloading full truncated trajectory
+  allSteps.push(makeStep(100), makeStep(101));
+  allGm.push(
+    { stepIndices: [100], chatModel: { model: 'gemini-4-carbon-high', timeToFirstToken: '0.5s' } },
+    { stepIndices: [101], chatModel: { model: 'gemini-4-carbon-high', timeToFirstToken: '0.5s' } }
+  );
+  summaryStepCount = 102;
+  summaryLastMod = '2026-12-01T00:11:00Z';
+  rpcLog.length = 0;
+
+  const res2 = await h.executeTelemetryAction(
+    { conversationId: cid, range: 'all', stepDetails: 'display', stepRevision: p1.stepRevision },
+    { endpointId: ep.id }
+  );
+  const p2 = JSON.parse(res2.body);
+  assert.equal(p2.activeConversation.recentSteps.length, 102);
+  assert.equal(
+    rpcLog.filter((c) => c.method === 'GetCascadeTrajectory').length,
+    0,
+    'subsequent poll uses incremental stepOffset instead of re-fetching truncated full trajectory'
+  );
+
+  // Poll 3: Interleave a local poll and verify remote display stepRevision is preserved (no cross-endpoint eviction)
+  await h.executeTelemetryAction({ conversationId: '66666666-6666-4666-8666-000000000001', range: 'all', stepDetails: 'display', stepRevision: '' });
+  const res3 = await h.executeTelemetryAction(
+    { conversationId: cid, range: 'all', stepDetails: 'display', stepRevision: p2.stepRevision },
+    { endpointId: ep.id }
+  );
+  const p3 = JSON.parse(res3.body);
+  assert.equal(p3.stepsUnchanged, true, 'local poll does not evict remote endpoint display cache');
+});
+
 
 
