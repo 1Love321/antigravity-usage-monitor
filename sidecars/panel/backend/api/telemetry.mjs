@@ -225,19 +225,37 @@ function countProjectedDisplaySteps(stepLists) {
 }
 
 function pruneDisplayStepsCache() {
+  const endpointPrefixOf = (k) => {
+    const str = String(k || '');
+    const sep = str.indexOf('::');
+    return sep >= 0 ? str.slice(0, sep) : str;
+  };
   let totalSteps = 0;
-  for (const rec of displayStepsCache.values()) {
+  const endpointEntryCounts = new Map();
+  for (const [k, rec] of displayStepsCache.entries()) {
     totalSteps += Number(rec?.stepCount || 0);
+    const ep = endpointPrefixOf(k);
+    endpointEntryCounts.set(ep, (endpointEntryCounts.get(ep) || 0) + 1);
   }
-  while (
-    displayStepsCache.size > MAX_DISPLAY_STEP_CACHE_ENTRIES ||
-    (displayStepsCache.size > 2 && totalSteps > MAX_DISPLAY_STEP_CACHE_TOTAL_STEPS)
-  ) {
+  while (displayStepsCache.size > MAX_DISPLAY_STEP_CACHE_ENTRIES) {
     const oldestKey = displayStepsCache.keys().next().value;
     if (oldestKey === undefined) break;
     const evicted = displayStepsCache.get(oldestKey);
     displayStepsCache.delete(oldestKey);
     totalSteps -= Number(evicted?.stepCount || 0);
+    const ep = endpointPrefixOf(oldestKey);
+    endpointEntryCounts.set(ep, Math.max(0, (endpointEntryCounts.get(ep) || 1) - 1));
+  }
+  if (totalSteps > MAX_DISPLAY_STEP_CACHE_TOTAL_STEPS) {
+    for (const key of Array.from(displayStepsCache.keys())) {
+      if (totalSteps <= MAX_DISPLAY_STEP_CACHE_TOTAL_STEPS) break;
+      const ep = endpointPrefixOf(key);
+      if ((endpointEntryCounts.get(ep) || 0) <= 1) continue;
+      const evicted = displayStepsCache.get(key);
+      displayStepsCache.delete(key);
+      totalSteps -= Number(evicted?.stepCount || 0);
+      endpointEntryCounts.set(ep, Math.max(0, (endpointEntryCounts.get(ep) || 1) - 1));
+    }
   }
 }
 const displayStepFields = Object.keys(
