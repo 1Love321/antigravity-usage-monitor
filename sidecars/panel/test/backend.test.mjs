@@ -1693,6 +1693,31 @@ function encodeProtoFieldBytes(fieldNo, payload) {
   ]);
 }
 
+test('CLI newer complete IDLE replica beats stale native RUNNING in either scan order', t => {
+  const DatabaseSync = getNodeSqliteDatabaseSync();
+  if (!DatabaseSync) return t.skip('SQLite unavailable');
+  const root = mkdtempSync(fileURLToPath(new URL('./.cli-sqlite-', import.meta.url)));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cid = '278a0174-296c-45a9-bc6c-62ce7bdd82c4';
+  const roots = ['antigravity', 'antigravity-cli'].map((name, i) => {
+    const dir = join(root, name);
+    mkdirSync(dir);
+    const db = new DatabaseSync(join(dir, 'conversation_summaries.db'));
+    db.exec(`CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, status TEXT,
+      parent_conversation_id TEXT, agent_name TEXT, not_fully_idle INTEGER, killed INTEGER,
+      step_count INTEGER, last_modified_time TEXT, app_data_dir TEXT)`);
+    db.prepare('INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?,?,?,?)').run(
+      cid, 'CLI', i ? 'CASCADE_RUN_STATUS_RUNNING' : 'CASCADE_RUN_STATUS_IDLE', '', '', i, 0,
+      i ? 6 : 8, i ? '2026-12-09 09:00:45+00:00' : '2026-12-09 09:00:51+00:00', 'antigravity-cli');
+    db.close();
+    return dir;
+  });
+  assert.equal(readLocalSummaryIndex([roots[1]]).get(cid)?.status, 'CASCADE_RUN_STATUS_RUNNING');
+  for (const order of [roots, [...roots].reverse()]) {
+    assert.equal(readLocalSummaryIndex(order).get(cid)?.status, 'CASCADE_RUN_STATUS_IDLE');
+  }
+});
+
 test('Antigravity CLI annotations.pbtxt + SQLite trajectory reader recovers title, TPS, TTFT, thinking split, and 10-channel context', () => {
   assert.equal(
     parseAnnotationPbtxtTitle('last_user_view_time:{seconds:1794759792}\ntitle:"Greeting and Hello"\n'),

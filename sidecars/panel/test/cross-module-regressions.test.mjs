@@ -2896,7 +2896,17 @@ test('Background task tracking: SQLite not_fully_idle + RUNNING task_details pre
         updSumDb.close();
 
         const t3 = await buildTelemetryPayloadInternal(cid, { range: 'all', forceRefresh: false });
+        const staleDb = new DatabaseSync(${JSON.stringify(sumDbPath)});
+        staleDb.prepare("UPDATE conversation_summaries SET status = 'CASCADE_RUN_STATUS_RUNNING', not_fully_idle = 1, last_modified_time = ? WHERE conversation_id = ?")
+          .run(new Date().toISOString(), cid);
+        staleDb.close();
+        const fresh = await buildTelemetryPayloadInternal(cid, { range: 'all', forceRefresh: true });
+        const now = Date.now();
+        Date.now = () => now + 20 * 60_000;
+        const expired = await buildTelemetryPayloadInternal(cid, { range: 'all', forceRefresh: true });
         console.log(JSON.stringify({
+          fresh: fresh.runningConversations.length,
+          expired: expired.runningConversations.length,
           rc1: t1.runningConversations,
           rc2: t2.runningConversations,
           rc3: t3.runningConversations,
@@ -2943,6 +2953,9 @@ test('Background task tracking: SQLite not_fully_idle + RUNNING task_details pre
 
     // Once task-2 finishes (status -> 3 DONE, not_fully_idle -> 0), session immediately exits runningConversations
     assert.equal(parsed.rc3.length, 0, 'Completed background task clears runningConversations');
+
+    assert.equal(parsed.fresh, 1, 'fresh local RUNNING remains live');
+    assert.equal(parsed.expired, 0, 'stale local RUNNING expires after disk activity stops');
 
     // 4. Verify localized label for background_task
     setI18nLanguage('zh-CN');

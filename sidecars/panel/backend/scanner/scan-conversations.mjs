@@ -438,7 +438,9 @@ export async function enumerateAndSyncConversations({
       nowSweepMs - latestLocalTouchMs <= STALE_LOCAL_RUNNING_MAX_AGE_MS
         ? 'CASCADE_RUN_STATUS_RUNNING'
         : 'IDLE';
-    const baseConvStatus = item ? (isKilled ? 'IDLE' : item?.status || '') : localStatus;
+    const localRunning = !isRemote && summariesFromLocalDb &&
+      item?.status === 'CASCADE_RUN_STATUS_RUNNING';
+    const baseConvStatus = !item || localRunning ? localStatus : isKilled ? 'IDLE' : item.status || '';
     let activeBackgroundTasks = [];
     let isBackgroundTaskOnly = false;
     if (
