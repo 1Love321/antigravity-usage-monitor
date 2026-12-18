@@ -830,7 +830,7 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
             PLUGIN_ROOT,
             'show',
             `${remoteRef}:plugin.json`,
-          ]);
+          ], gitNetOpts);
           const parsedManifest = JSON.parse(showRes.stdout || '{}');
           const rawVer =
             typeof parsedManifest?.version === 'string' ? parsedManifest.version.trim() : '';
@@ -899,6 +899,7 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
           throw new Error('未能解析 Git 提交或仓库元信息，已中止更新');
         }
         await applyStagedGitFastForwardUpdate({
+          gitNetOpts,
           pluginRoot: PLUGIN_ROOT,
           targetBranch,
           oldHeadSha,

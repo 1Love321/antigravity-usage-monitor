@@ -4,7 +4,12 @@
 
 import {
   METRIC_STAGE_FAMILY_DEFS,
+  isPromptCacheAutoCompactActive,
+  isPromptCacheAutoCompactGateOpen,
   normalizePromptCacheAlertEnabled,
+  normalizePromptCacheAutoCompactBeforeSec,
+  normalizePromptCacheAutoCompactEnabled,
+  normalizePromptCacheAutoCompactMinContextPct,
   normalizePromptCacheMinContextPct,
   normalizePromptCacheWarnBeforeSec,
   resolveMetricStageRule,
@@ -689,6 +694,132 @@ export function evaluatePromptCacheStatus(promptCache, settings = null, nowMs = 
     elapsedSec,
     remainingSec,
     shouldAlert: false,
+  };
+}
+
+/**
+ * 评估主会话 Prompt Cache 临期自动 `/compact` 的触发资格、剩余缓冲时间与运行态（前后端共用纯函数）。
+ *
+ * @param {Record<string, any> | null | undefined} promptCache
+ * @param {Record<string, any> | null | undefined} settings
+ * @param {number} [nowMs=Date.now()]
+ */
+export function evaluatePromptCacheAutoCompactStatus(promptCache, settings = null, nowMs = Date.now()) {
+  const gateOpen = isPromptCacheAutoCompactGateOpen(settings);
+  const enabled = normalizePromptCacheAutoCompactEnabled(settings?.promptCacheAutoCompactEnabled);
+  const active = isPromptCacheAutoCompactActive(settings);
+  const minContextPct = normalizePromptCacheAutoCompactMinContextPct(
+    settings?.promptCacheAutoCompactMinContextPct
+  );
+  const configuredBeforeSec = normalizePromptCacheAutoCompactBeforeSec(
+    settings?.promptCacheAutoCompactBeforeSec
+  );
+  const contextTokens = Math.max(0, Number(promptCache?.contextTokens || 0));
+  const contextLimitTokens = Math.max(0, Number(promptCache?.contextLimitTokens || 0));
+  const rawPct = Number(promptCache?.contextPct);
+  const contextPct =
+    Number.isFinite(rawPct) && rawPct > 0
+      ? Math.round(rawPct * 10) / 10
+      : contextLimitTokens > 0 && contextTokens > 0
+        ? Math.round((contextTokens / contextLimitTokens) * 1000) / 10
+        : 0;
+  const base = {
+    gateOpen,
+    enabled,
+    active,
+    state: 'disabled',
+    ttlSec: 0,
+    ttlSource: 'disabled',
+    minContextPct,
+    beforeSec: configuredBeforeSec,
+    elapsedSec: 0,
+    remainingSec: 0,
+    remainingToTriggerSec: 0,
+    triggerAtMs: 0,
+    shouldTriggerNow: false,
+    cycleKey: '',
+    lastTouchMs: 0,
+    cascadeId: String(promptCache?.cascadeId || ''),
+    title: String(promptCache?.title || ''),
+    hasRunningSubagents: Boolean(promptCache?.hasRunningSubagents),
+    waitingApproval: Boolean(promptCache?.waitingApproval),
+    contextTokens,
+    contextPct,
+    modelLabel: String(promptCache?.modelLabel || ''),
+    modelFamily: String(promptCache?.modelFamily || 'Other'),
+    modelGroupId: String(promptCache?.modelGroupId || ''),
+  };
+
+  if (!active) return base;
+  if (!promptCache || typeof promptCache !== 'object') {
+    return { ...base, state: 'idle_empty' };
+  }
+
+  const lastTouchMs = Number(promptCache.lastTouchMs || 0);
+  const resolvedTtl = resolvePromptCacheTtlSec(promptCache, settings);
+  const ttlSec = resolvedTtl.ttlSec;
+  const effectiveBeforeSec =
+    ttlSec > 0 ? Math.min(configuredBeforeSec, Math.max(15, ttlSec - 10)) : configuredBeforeSec;
+  const common = {
+    ...base,
+    ttlSec,
+    ttlSource: resolvedTtl.source,
+    beforeSec: effectiveBeforeSec,
+    lastTouchMs: lastTouchMs > 0 ? Math.floor(lastTouchMs) : 0,
+    modelFamily: resolvedTtl.family,
+    cycleKey:
+      promptCache.cascadeId && lastTouchMs > 0
+        ? `${String(promptCache.cascadeId).toLowerCase()}:${Math.floor(lastTouchMs)}`
+        : '',
+  };
+
+  if (ttlSec <= 0) return { ...common, state: 'model_disabled' };
+  if (promptCache.isMainRunning === true) return { ...common, state: 'running' };
+  if (!(lastTouchMs > 0)) return { ...common, state: 'idle_empty' };
+  if (promptCache.lastStepIsCompaction === true) return { ...common, state: 'compacted' };
+  if (minContextPct > 0 && common.contextPct < minContextPct) {
+    return { ...common, state: 'below_threshold' };
+  }
+  if (common.hasRunningSubagents) return { ...common, state: 'busy_subagents' };
+  if (common.waitingApproval) return { ...common, state: 'waiting_approval' };
+
+  const safeNow = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+  const elapsedSec = Math.max(0, Math.floor((safeNow - lastTouchMs) / 1000));
+  const remainingSec = ttlSec - elapsedSec;
+  const triggerAtMs = common.lastTouchMs + Math.max(0, ttlSec - effectiveBeforeSec) * 1000;
+
+  if (remainingSec <= 0) {
+    return {
+      ...common,
+      state: 'expired',
+      elapsedSec,
+      remainingSec: 0,
+      remainingToTriggerSec: 0,
+      triggerAtMs,
+      shouldTriggerNow: false,
+    };
+  }
+
+  if (remainingSec <= effectiveBeforeSec) {
+    return {
+      ...common,
+      state: 'due',
+      elapsedSec,
+      remainingSec,
+      remainingToTriggerSec: 0,
+      triggerAtMs,
+      shouldTriggerNow: true,
+    };
+  }
+
+  return {
+    ...common,
+    state: 'scheduled',
+    elapsedSec,
+    remainingSec,
+    remainingToTriggerSec: Math.max(1, remainingSec - effectiveBeforeSec),
+    triggerAtMs,
+    shouldTriggerNow: false,
   };
 }
 

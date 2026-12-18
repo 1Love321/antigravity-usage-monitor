@@ -33,20 +33,24 @@ import {
   isTopbarMultiSessionVisible as isClientTopbarMultiSessionVisible,
   normalizeCapsuleClickAction,
   normalizeCapsuleHoverMode,
+  normalizeConsumptionModules,
   normalizeHoverModules as normalizeClientHoverModules,
   normalizeMultiSessionCapsuleStyle,
   normalizeTopbarMultiSessionMode as normalizeClientTopbarMultiSessionMode,
   normalizeTopbarCapsuleSlots as normalizeClientTopbarSlots,
   normalizePluginUpdateMode as normalizeClientUpdateMode,
   normalizePromptCacheOverlayAlert,
+  normalizePromptCacheOverlayGlow,
 } from '../../../shared/settings-normalization.mjs';
 import {
+  evaluatePromptCacheAutoCompactStatus,
   evaluatePromptCacheStatus,
   formatPromptCacheContextSummary,
   formatPromptCacheCountdown,
 } from '../../../shared/telemetry-display-rules.mjs';
 
 import { fetchTelemetry, selectConversation, setOverlayStepsDemand, startAsyncTelemetryLoop } from '../../store/telemetryActions.js';
+import { skipPromptCacheAutoCompactCycle } from '../../store/settingsActions.js';
 import { getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, resolveScopedConversation } from '../../domain/telemetrySelectors.js';
 import { telemetryStore } from '../../store/telemetryState.js';
 import { triggerPluginUpdate } from '../../store/maintenanceActions.js';
@@ -325,7 +329,13 @@ export function mountWindowOverlay() {
 
     function resolveTargetViewForCapsuleSlot(slotKey) {
       if (!slotKey) return '';
-      if (slotKey === 'cost' || slotKey === 'session_cost') return 'consumption';
+      if (slotKey === 'cost' || slotKey === 'session_cost') {
+        const consMods = normalizeConsumptionModules(
+          telemetryStore.getState().telemetry?.settings?.consumptionModules
+        );
+        if (consMods.length > 0) return 'consumption';
+        return slotKey === 'session_cost' ? 'steps' : 'overview';
+      }
       if (
         slotKey === 'tps' ||
         slotKey === 'stream_tps' ||
@@ -511,7 +521,10 @@ export function mountWindowOverlay() {
     const cacheAlertTitleEl = h('div', { className: 'wm-cache-alert-title', text: '' });
     const cacheAlertMetaEl = h('div', { className: 'wm-cache-alert-meta text-mono', text: '' });
     const cacheAlertCopyTextEl = h('span', { text: t('promptCache.copyCompactBtn') });
+    const cacheAlertSkipTextEl = h('span', { text: t('promptCache.skipAutoCompactBtn') });
     let activeCacheAlertCycleKey = '';
+    let activeCacheAlertCascadeId = '';
+    let skippingAutoCompactCycle = false;
     let cacheAlertCopyTimer = null;
     let cacheTickTimer = null;
     const dismissedCacheAlertCycles = new Set();
@@ -539,14 +552,54 @@ export function mountWindowOverlay() {
         rememberDismissedCacheCycle(activeCacheAlertCycleKey);
       }
       activeCacheAlertCycleKey = '';
+      activeCacheAlertCascadeId = '';
+      skippingAutoCompactCycle = false;
       if (cacheAlertCopyTimer) {
         clearTimeout(cacheAlertCopyTimer);
         cacheAlertCopyTimer = null;
       }
       patchText(cacheAlertCopyTextEl, t('promptCache.copyCompactBtn'));
+      patchText(cacheAlertSkipTextEl, t('promptCache.skipAutoCompactBtn'));
+      patchAttr(cacheAlertSkipBtn, 'hidden', true);
+      patchAttr(cacheAlertSkipBtn, 'disabled', false);
       patchAttr(cacheAlertGlowEl, 'hidden', true);
       patchAttr(cacheAlertToastEl, 'hidden', true);
     }
+
+    const cacheAlertSkipBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'wm-cache-alert-skip-btn',
+        hidden: true,
+        onClick: async (e) => {
+          e?.stopPropagation?.();
+          if (skippingAutoCompactCycle || !activeCacheAlertCycleKey) return;
+          skippingAutoCompactCycle = true;
+          patchAttr(cacheAlertSkipBtn, 'disabled', true);
+          try {
+            await skipPromptCacheAutoCompactCycle(
+              activeCacheAlertCycleKey,
+              activeCacheAlertCascadeId
+            );
+            if (!disposed) {
+              patchText(cacheAlertSkipTextEl, t('promptCache.skippedAutoCompactBtn'));
+            }
+          } catch (error) {
+            console.error('Skip prompt cache auto-compact failed', error);
+            if (!disposed) {
+              patchAttr(cacheAlertSkipBtn, 'disabled', false);
+            }
+          } finally {
+            if (!disposed) {
+              skippingAutoCompactCycle = false;
+              renderCapsuleTelemetry();
+            }
+          }
+        },
+      },
+      [cacheAlertSkipTextEl]
+    );
 
     const cacheAlertCopyBtn = h(
       'button',
@@ -599,7 +652,11 @@ export function mountWindowOverlay() {
       [
         createSvgIcon('warning', { size: 14, className: 'wm-cache-alert-icon' }),
         h('div', { className: 'wm-cache-alert-body' }, [cacheAlertTitleEl, cacheAlertMetaEl]),
-        h('div', { className: 'wm-cache-alert-actions' }, [cacheAlertCopyBtn, cacheAlertCloseBtn]),
+        h('div', { className: 'wm-cache-alert-actions' }, [
+          cacheAlertSkipBtn,
+          cacheAlertCopyBtn,
+          cacheAlertCloseBtn,
+        ]),
       ]
     );
     scope.add(() => {
@@ -611,18 +668,20 @@ export function mountWindowOverlay() {
     });
 
     function positionCacheAlertElements() {
-      if (disposed || cacheAlertToastEl.hasAttribute('hidden')) return;
+      const glowHidden = cacheAlertGlowEl.hasAttribute('hidden');
+      const toastHidden = cacheAlertToastEl.hasAttribute('hidden');
+      if (disposed || (glowHidden && toastHidden)) return;
       const vh = Number(typeof window !== 'undefined' ? window.innerHeight || 800 : 800);
       const { paneRect, composerRect } = resolveHostChatAlertGeometry(capsuleHost, portalHost);
 
-      if (cacheAlertGlowEl.style) {
+      if (!glowHidden && cacheAlertGlowEl.style) {
         cacheAlertGlowEl.style.left = `${paneRect.left}px`;
         cacheAlertGlowEl.style.top = `${paneRect.top}px`;
         cacheAlertGlowEl.style.width = `${paneRect.width}px`;
         cacheAlertGlowEl.style.height = `${paneRect.height}px`;
       }
 
-      if (cacheAlertToastEl.style) {
+      if (!toastHidden && cacheAlertToastEl.style) {
         const availW = Math.max(240, paneRect.width - 24);
         const maxBarW = composerRect
           ? Math.max(260, Math.min(composerRect.width, availW, 520))
@@ -648,12 +707,16 @@ export function mountWindowOverlay() {
       const promptCache = telemetry?.activeConversation?.promptCache || null;
       const settings = telemetry?.settings || null;
       const ev = evaluatePromptCacheStatus(promptCache, settings);
+      const acEval = evaluatePromptCacheAutoCompactStatus(promptCache, settings);
+      const acState = promptCache?.autoCompact || null;
       const overlayAlertEnabled = normalizePromptCacheOverlayAlert(settings?.promptCacheOverlayAlert);
+      const overlayGlowEnabled = normalizePromptCacheOverlayGlow(
+        settings?.promptCacheOverlayGlow,
+        overlayAlertEnabled
+      );
 
       const needLiveTick =
-        ev.enabled &&
-        !document.hidden &&
-        (ev.state === 'warm' || ev.state === 'expiring');
+        !document.hidden && ev.enabled && (ev.state === 'warm' || ev.state === 'expiring');
       if (needLiveTick && !cacheTickTimer) {
         cacheTickTimer = setInterval(() => {
           if (disposed || document.hidden) {
@@ -666,12 +729,13 @@ export function mountWindowOverlay() {
         stopCacheTickTimer();
       }
 
-      if (!ev.enabled || !overlayAlertEnabled || !ev.cycleKey) {
+      if (!ev.enabled || (!overlayAlertEnabled && !overlayGlowEnabled) || !ev.cycleKey) {
         hideCacheAlertToast();
         return;
       }
 
       const canKeepVisibleExpired =
+        overlayAlertEnabled &&
         ev.state === 'expired' &&
         activeCacheAlertCycleKey === ev.cycleKey &&
         !dismissedCacheAlertCycles.has(ev.cycleKey);
@@ -684,26 +748,49 @@ export function mountWindowOverlay() {
       }
 
       activeCacheAlertCycleKey = ev.cycleKey;
-      const titleText =
-        ev.state === 'expired'
-          ? t('promptCache.alertExpiredTitle')
-          : t('promptCache.alertExpiringTitle', {
-              time: formatPromptCacheCountdown(ev.remainingSec),
-            });
-      const metaText = t('promptCache.alertMeta', {
-        model: ev.modelLabel || ev.modelFamily || t('fmt.unknownModel'),
-        ctx: formatPromptCacheContextSummary(ev.contextPct, ev.contextTokens),
-      });
-      patchText(cacheAlertTitleEl, titleText);
-      patchText(cacheAlertMetaEl, metaText);
+      activeCacheAlertCascadeId = ev.cascadeId;
+      if (overlayAlertEnabled) {
+        const canSkipAutoCompact = Boolean(
+          acEval.active &&
+            acState?.supportedEndpoint !== false &&
+            !acState?.skipped &&
+            acState?.state !== 'triggered' &&
+            acState?.state !== 'unsupported' &&
+            (acEval.state === 'scheduled' || acEval.state === 'due')
+        );
+        const titleText =
+          ev.state === 'expired'
+            ? t('promptCache.alertExpiredTitle')
+            : t('promptCache.alertExpiringTitle', {
+                time: formatPromptCacheCountdown(ev.remainingSec),
+              });
+        let metaText = t('promptCache.alertMeta', {
+          model: ev.modelLabel || ev.modelFamily || t('fmt.unknownModel'),
+          ctx: formatPromptCacheContextSummary(ev.contextPct, ev.contextTokens),
+        });
+        if (canSkipAutoCompact && acEval.remainingToTriggerSec > 0) {
+          metaText += ` · ${t('promptCache.autoCompactCountdown', {
+            time: formatPromptCacheCountdown(acEval.remainingToTriggerSec),
+          })}`;
+        } else if (acState?.state === 'triggered' && acState?.cycleKey === ev.cycleKey) {
+          metaText += ` · ${t('promptCache.autoCompactTriggeredShort')}`;
+        } else if (acState?.skipped && acState?.cycleKey === ev.cycleKey) {
+          metaText += ` · ${t('promptCache.skippedAutoCompactBtn')}`;
+        }
+        patchText(cacheAlertTitleEl, titleText);
+        patchText(cacheAlertMetaEl, metaText);
+        patchAttr(cacheAlertSkipBtn, 'hidden', !canSkipAutoCompact);
+        patchAttr(cacheAlertSkipBtn, 'disabled', skippingAutoCompactCycle);
+        patchText(cacheAlertSkipTextEl, t('promptCache.skipAutoCompactBtn'));
+        patchClasses(cacheAlertToastEl, {
+          'is-expired': ev.state === 'expired',
+        });
+      }
       patchClasses(cacheAlertGlowEl, {
         'is-expired': ev.state === 'expired',
       });
-      patchClasses(cacheAlertToastEl, {
-        'is-expired': ev.state === 'expired',
-      });
-      patchAttr(cacheAlertGlowEl, 'hidden', false);
-      patchAttr(cacheAlertToastEl, 'hidden', false);
+      patchAttr(cacheAlertGlowEl, 'hidden', !overlayGlowEnabled);
+      patchAttr(cacheAlertToastEl, 'hidden', !overlayAlertEnabled);
       positionCacheAlertElements();
     }
 
@@ -1038,6 +1125,7 @@ export function mountWindowOverlay() {
         if (!cacheAlertCopyTimer) {
           patchText(cacheAlertCopyTextEl, t('promptCache.copyCompactBtn'));
         }
+        patchText(cacheAlertSkipTextEl, t('promptCache.skipAutoCompactBtn'));
         panels.refreshLocale();
         renderCapsuleTelemetry();
       }

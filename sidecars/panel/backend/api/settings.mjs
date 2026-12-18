@@ -1,5 +1,6 @@
 /** @fileoverview 偏好、上下文、启动配置、CLI、多语言动作和独立端口监听器。 */
 
+import { resolveConsumptionComputeFlags } from '../../shared/settings-normalization.mjs';
 import { SETTINGS_FILE, detectRemoteHostEnvironment } from '../core/environment.mjs';
 import {
   buildEndpointErrorResponse,
@@ -9,7 +10,11 @@ import {
   trackEndpointRequestStart,
 } from '../upstream/endpoints.mjs';
 import { callLsRpc, getContextModelCatalog } from '../upstream/rpc.mjs';
-import { clearPromptCacheDesktopAlerts } from './telemetry.mjs';
+import {
+  clearPromptCacheAutoCompactTimers,
+  clearPromptCacheDesktopAlerts,
+} from './telemetry.mjs';
+import { isPromptCacheAutoCompactActive } from '../../shared/settings-normalization.mjs';
 import { clearTelemetryBuilderMemo, inFlightRequests } from '../telemetry/service.mjs';
 import {
   collectHostI18nUntranslatedFromActiveTargets,
@@ -25,7 +30,9 @@ import {
   getContextWindowModels,
   hasActiveComposerZoneItems,
   hasActiveTopbarZoneItems,
+  isAccountSwitchFeatureActive,
   isContextWindowFeatureActive,
+  isDeveloperExperimentFeatureActive,
   isContextWindowOption,
   isContextWindowSettingId,
   normalizeFullSettings,
@@ -188,6 +195,28 @@ export function executeSettingsAction(data) {
     windowMountMode: nextWindowMountMode,
     vsCodeMountMode: nextVsCodeMountMode,
   };
+  // 兼容旧调用方直接提交 *RiskAccepted: true（未显式携带子入口开关）的场景
+  if (
+    payload.riskyAccountEnabled === undefined &&
+    payload.accountSwitchRiskAccepted === true &&
+    mergedForNorm.riskyFeaturesEnabled !== false
+  ) {
+    mergedForNorm.riskyAccountEnabled = true;
+  }
+  if (
+    payload.riskyContextWindowEnabled === undefined &&
+    payload.contextWindowRiskAccepted === true &&
+    mergedForNorm.riskyFeaturesEnabled !== false
+  ) {
+    mergedForNorm.riskyContextWindowEnabled = true;
+  }
+  if (
+    payload.riskyAutoCompactEnabled === undefined &&
+    payload.promptCacheAutoCompactRiskAccepted === true &&
+    mergedForNorm.riskyFeaturesEnabled !== false
+  ) {
+    mergedForNorm.riskyAutoCompactEnabled = true;
+  }
   const updated = normalizeFullSettings(mergedForNorm);
   if (!saveJson(SETTINGS_FILE, updated)) {
     return {
@@ -203,15 +232,16 @@ export function executeSettingsAction(data) {
     current.enableWindowOverlay
   );
   const prevVsCodeMountMode = normalizeVsCodeMountMode(current.vsCodeMountMode);
+  const prevAccountActive = isAccountSwitchFeatureActive(current);
+  const nextAccountActive = isAccountSwitchFeatureActive(updated);
   const prevContextActive = isContextWindowFeatureActive(current);
   const nextContextActive = isContextWindowFeatureActive(updated);
+  const prevDevExpActive = isDeveloperExperimentFeatureActive(current);
+  const nextDevExpActive = isDeveloperExperimentFeatureActive(updated);
   const riskyGateChanged =
-    Boolean(updated.developerModeEnabled) !== Boolean(current.developerModeEnabled) ||
-    Boolean(updated.riskyFeaturesEnabled) !== Boolean(current.riskyFeaturesEnabled) ||
-    Boolean(updated.accountSwitchRiskAccepted) !== Boolean(current.accountSwitchRiskAccepted) ||
-    Boolean(updated.contextWindowRiskAccepted) !== Boolean(current.contextWindowRiskAccepted) ||
-    Boolean(updated.developerExperimentRiskAccepted) !==
-      Boolean(current.developerExperimentRiskAccepted);
+    prevAccountActive !== nextAccountActive ||
+    prevContextActive !== nextContextActive ||
+    prevDevExpActive !== nextDevExpActive;
   const devExpOverridesChanged =
     Boolean(updated.developerProxyObserveEnabled) !==
       Boolean(current.developerProxyObserveEnabled) ||
@@ -223,10 +253,7 @@ export function executeSettingsAction(data) {
     prevContextActive !== nextContextActive ||
     (updated.contextWindowMainEnabled !== false) !== (current.contextWindowMainEnabled !== false) ||
     (updated.contextWindowSwarmEnabled === true) !== (current.contextWindowSwarmEnabled === true) ||
-    Boolean(updated.developerModeEnabled) !== Boolean(current.developerModeEnabled) ||
-    Boolean(updated.riskyFeaturesEnabled) !== Boolean(current.riskyFeaturesEnabled) ||
-    Boolean(updated.developerExperimentRiskAccepted) !==
-      Boolean(current.developerExperimentRiskAccepted) ||
+    prevDevExpActive !== nextDevExpActive ||
     devExpOverridesChanged;
   const bridgeAuxChanged =
     (updated.autoConfigureLaunch !== false) !== (current.autoConfigureLaunch !== false) ||
@@ -238,11 +265,14 @@ export function executeSettingsAction(data) {
     String(updated.networkProxyMode || 'system') !== String(current.networkProxyMode || 'system') ||
     String(updated.networkProxyUrl || '') !== String(current.networkProxyUrl || '') ||
     String(updated.networkProxyBypass || '') !== String(current.networkProxyBypass || '');
+  const consumptionComputeChanged =
+    resolveConsumptionComputeFlags(updated).sig !== resolveConsumptionComputeFlags(current).sig;
   const affectsBackendTelemetry =
     updated.weeklyLimitMode !== current.weeklyLimitMode ||
     updated.weeklyTokenBudget !== current.weeklyTokenBudget ||
     updated.weeklyCostBudget !== current.weeklyCostBudget ||
     (updated.detectExternalQuotaUsage === true) !== (current.detectExternalQuotaUsage === true) ||
+    consumptionComputeChanged ||
     riskyGateChanged ||
     contextWindowScopeChanged ||
     networkProxyChanged ||
@@ -259,6 +289,9 @@ export function executeSettingsAction(data) {
     updated.promptCacheDesktopNotify !== true
   ) {
     clearPromptCacheDesktopAlerts();
+  }
+  if (!isPromptCacheAutoCompactActive(updated)) {
+    clearPromptCacheAutoCompactTimers();
   }
   void notifyOverlaySettingsChanged(updated);
   const prevHasComposerZones = hasActiveComposerZoneItems(current);
@@ -398,6 +431,8 @@ export function executeResetSettingsAction() {
   invalidateDefaultCloudCodeProxyUpstreamCache();
   clearOsSystemProxyCache();
   clearTelemetryBuilderMemo();
+  clearPromptCacheDesktopAlerts();
+  clearPromptCacheAutoCompactTimers();
   const prevMountMode = normalizeWindowMountMode(
     current.windowMountMode,
     current.enableWindowOverlay

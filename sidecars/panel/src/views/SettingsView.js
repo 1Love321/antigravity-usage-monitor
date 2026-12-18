@@ -7,7 +7,7 @@
 import { defineComponent } from '../core/component.js';
 import { h, patchAttr, patchClasses } from '../core/domPatch.js';
 import { i18nStore, t } from '../i18n/index.js';
-import { isRiskyFeaturesGateOpen } from '../../shared/settings-normalization.mjs';
+import { isRiskyAccountEntryOpen } from '../../shared/settings-normalization.mjs';
 import { telemetryStore } from '../store/telemetryState.js';
 import {
   consumeSettingsFocusTarget,
@@ -27,7 +27,30 @@ import { SettingsStructureTab } from './settings/SettingsStructureTab.js';
 export const SHOW_ACCOUNT_TAB = true;
 
 function isAccountTabVisible(settings) {
-  return Boolean(SHOW_ACCOUNT_TAB && isRiskyFeaturesGateOpen(settings));
+  return Boolean(SHOW_ACCOUNT_TAB && isRiskyAccountEntryOpen(settings));
+}
+
+function buildPromptCacheAutoCompactSig(pc) {
+  if (!pc || typeof pc !== 'object') return '';
+  const ac = pc.autoCompact || null;
+  const lr = ac?.lastResult || null;
+  return [
+    pc.cascadeId || '',
+    Number(pc.lastTouchMs || 0),
+    pc.isMainRunning ? 1 : 0,
+    pc.hasRunningSubagents ? 1 : 0,
+    pc.waitingApproval ? 1 : 0,
+    pc.lastStepIsCompaction ? 1 : 0,
+    Math.round(Number(pc.contextPct || 0)),
+    pc.modelGroupId || '',
+    ac?.active ? 1 : 0,
+    ac?.state || '',
+    ac?.skipped ? 1 : 0,
+    ac?.supportedEndpoint === false ? 0 : 1,
+    lr?.status || '',
+    lr?.reason || '',
+    lr?.cycleKey || '',
+  ].join('|');
 }
 
 function isDeveloperTabVisible(settings, uiState = uiStore.getState()) {
@@ -275,7 +298,9 @@ export const SettingsView = defineComponent({
             telemetry?.cacheRebuild,
             telemetry?.networkProxy,
             telemetry?.cliStatusLine,
-            telemetry?.cliUsageHook
+            telemetry?.cliUsageHook,
+            telemetry?.activeConversation?.promptCache || null,
+            telemetry?.endpoint || null
           );
         }
       } else if (settingsSubTab !== 'account') {
@@ -303,6 +328,9 @@ export const SettingsView = defineComponent({
         developerRadar: st.telemetry?.developerRadar,
         cliStatusLine: st.telemetry?.cliStatusLine,
         cliUsageHook: st.telemetry?.cliUsageHook,
+        promptCacheAutoCompactSig: buildPromptCacheAutoCompactSig(
+          st.telemetry?.activeConversation?.promptCache
+        ),
         hostPlatform: st.telemetry?.hostPlatform,
         cloudStatus: st.telemetry?.cloudStatus,
         fxStatus: st.telemetry?.fxStatus,

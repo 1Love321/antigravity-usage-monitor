@@ -11,6 +11,7 @@
  * double-quoting so punctuation / boolean operators never cause syntax errors.
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BRAIN_DIRS } from '../../core/environment.mjs';
@@ -60,6 +61,9 @@ const TSL_SEARCH_UPSERT_SQL = `
     step_count = excluded.step_count, is_archived = excluded.is_archived,
     is_redacted = excluded.is_redacted, source_write_seq = excluded.source_write_seq
 `;
+
+const TSL_SEARCH_BUMP_SEQ_SQL =
+  'UPDATE session_search_docs SET source_write_seq = ? WHERE lower_id = ?';
 
 const TSL_SEARCH_BACKFILL_UPSERT_SQL = `${TSL_SEARCH_UPSERT_SQL}
   WHERE excluded.source_write_seq >= session_search_docs.source_write_seq
@@ -472,6 +476,40 @@ export function tslEnsureSearchSchema(db) {
 
 export function tslPrepareSearchUpsertStmt(db) {
   return db.prepare(TSL_SEARCH_UPSERT_SQL);
+}
+
+export function tslPrepareSearchSeqBumpStmt(db) {
+  return db.prepare(TSL_SEARCH_BUMP_SEQ_SQL);
+}
+
+export function tslComputeSearchDocSig(doc) {
+  if (!doc || typeof doc !== 'object') return '';
+  const hash = createHash('sha256');
+  for (const raw of [
+    doc.cascadeId || '', doc.title || '', doc.workspacePath || '', doc.appSource || '',
+    doc.promptsText || '', doc.promptTurnsJson || '', doc.artifactNames || '',
+    Number(doc.stepCount || 0), doc.isArchived ? 1 : 0, doc.isRedacted ? 1 : 0,
+  ]) {
+    const value = String(raw);
+    hash.update(String(value.length)).update(':').update(value).update('\0');
+  }
+  return hash.digest('hex');
+}
+
+/**
+ * 同步热路径会话的搜索索引行：若索引内容签名未变且目标行存在，仅轻量推进 `source_write_seq`
+ * 保持与 `conversations.write_seq` 对齐（免触发 `updated_at_ms` 二级索引写盘、免触发 FTS5 更新且免后续 backfill）；
+ * 若签名变化或索引行已外部缺失则自动回退完整 upsert 自愈。
+ */
+export function tslSyncSearchDocInDb(db, doc, prevSearchDocSig, { upsertStmt = null, bumpSeqStmt = null } = {}) {
+  const computedSig = tslComputeSearchDocSig(doc);
+  if (prevSearchDocSig && prevSearchDocSig === computedSig && doc?.lowerId) {
+    const bumpStmt = bumpSeqStmt || db.prepare(TSL_SEARCH_BUMP_SEQ_SQL);
+    const res = bumpStmt.run(doc.sourceWriteSeq, doc.lowerId);
+    if (Number(res?.changes || 0) > 0) return computedSig;
+  }
+  tslUpsertSearchDocInDb(db, doc, upsertStmt);
+  return computedSig;
 }
 
 export function tslUpsertSearchDocInDb(db, doc, preparedStmt = null) {
