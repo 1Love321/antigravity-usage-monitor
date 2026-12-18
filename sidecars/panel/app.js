@@ -33446,19 +33446,32 @@ return { requestAccounts, requestAccountAction, submitAccountAction };
 // --- src/api/maintenanceApi.js ---
 const { postCacheRebuild, postCloudSync, postPluginUpdate, postFxSync, postBridgeRelaunch, requestQuotaReservationLog, postCliStatusLineAction } = (() => {
 function postCacheRebuild(context){
-return callSidecarApiWithCompatibility('/api/cache/rebuild',{body:{},context});
+return callSidecarApiWithCompatibility('/api/cache/rebuild',{
+body:{},
+context,
+cdpTimeoutMs: 60000,
+});
 }
 function postCloudSync(context){
-return callSidecarApiWithCompatibility('/api/cloud-sync',{body:{},context});
+return callSidecarApiWithCompatibility('/api/cloud-sync',{
+body:{},
+context,
+cdpTimeoutMs: 25000,
+});
 }
 function postPluginUpdate(context){
-return callSidecarApiWithCompatibility('/api/plugin-update',{body:{},context});
+return callSidecarApiWithCompatibility('/api/plugin-update',{
+body:{},
+context,
+cdpTimeoutMs: 60000,
+});
 }
 function postFxSync(context){
 return callSidecarApiWithCompatibility('/api/fx-sync',{
 body:{},
 compatibilityBody:{__fxAction: 'sync'},
 context,
+cdpTimeoutMs: 20000,
 });
 }
 function postBridgeRelaunch(options,context){
@@ -33466,6 +33479,7 @@ return callSidecarApiWithCompatibility('/api/bridge/relaunch',{
 body: options,
 compatibilityBody:{...options,__bridgeAction: 'relaunch'},
 context,
+cdpTimeoutMs: 20000,
 });
 }
 function requestQuotaReservationLog(context){
@@ -36082,6 +36096,7 @@ forceDelays.clear();
 resetConsumptionCacheScope();
 abortSidecarApiKey('telemetry-poll');
 abortSidecarApiKey('telemetry-force');
+abortSidecarApiKey('telemetry-update-poll');
 abortSidecarApiKey('consumption-range');
 abortSidecarApiKey('consumption-presets');
 abortSidecarApiKey('conversation-switch');
@@ -36098,8 +36113,8 @@ telemetry: null,
 syncState: 'idle',
 },{sync: true});
 }
-async function fetchTelemetry({force = false} ={}){
-if(!force && activeForceCount > 0){
+async function fetchTelemetry({force = false,silent = false} ={}){
+if(!force && !silent && activeForceCount > 0){
 return telemetryStore.getState().telemetry;
 }
 const overlay = isWindowOverlayMode();
@@ -36130,10 +36145,37 @@ if(current.selectedTimeRange === 'custom'){
 if(current.customStartMs > 0)params.set('startMs',String(current.customStartMs));
 if(current.customEndMs > 0)params.set('endMs',String(current.customEndMs));
 }
-if(force)params.set('force','1');
+if(force && !silent)params.set('force','1');
 params.set('stepDetails','display');
 if(shouldOmitOverlaySteps()){
 params.set('includeSteps','0');
+}
+if(silent){
+const silentEpoch = telemetryReadEpoch;
+const silentCtx = captureEndpointContext(()=> silentEpoch === telemetryReadEpoch);
+const silentParams = new URLSearchParams();
+silentParams.set('includeSteps','0');
+if(lastReceivedConversationList?.revision){
+silentParams.set('conversationsRevision',lastReceivedConversationList.revision);
+}
+if(lastReceivedUsageDisplay?.revision){
+silentParams.set('usageDisplayRevision',lastReceivedUsageDisplay.revision);
+}
+try{
+const payload = await queryTelemetry(silentParams,'telemetry-update-poll',silentCtx,{
+cdpTimeoutMs: 10000,
+});
+if(!silentCtx.isValid()|| !payload || typeof payload !== 'object')return null;
+if(payload.cloudStatus){
+const cur = telemetryStore.getState().telemetry;
+if(cur){
+telemetryStore.setState({telemetry:{...cur,cloudStatus: payload.cloudStatus}});
+}
+}
+return payload;
+} catch{
+return null;
+}
 }
 if(force){
 inFlightTelemetryPoll = null;
@@ -36174,6 +36216,7 @@ const reqPool = String(params.get('pool')|| 'all');
 const reqStartMs = Number(params.get('startMs')|| 0);
 const reqEndMs = Number(params.get('endMs')|| 0);
 const startMs = Date.now();
+const abortKey = force ? 'telemetry-force' : 'telemetry-poll';
 if(force){
 activeForceCount += 1;
 polling.pause();
@@ -36196,7 +36239,7 @@ params.set('conversationsRevision',previousList?.revision || '');
 const previousUsageDisplay = force ? null : lastReceivedUsageDisplay;
 params.set('usageDisplayRevision',previousUsageDisplay?.revision || '');
 const cdpTimeoutMs = force ? 20000 : 10000;
-let payload = await queryTelemetry(params,force ? 'telemetry-force' : 'telemetry-poll',context,{
+let payload = await queryTelemetry(params,abortKey,context,{
 cdpTimeoutMs,
 });
 if(!context.isValid())return null;
@@ -36217,7 +36260,7 @@ const fullParams = new URLSearchParams(params);
 if(stepsMismatch)fullParams.set('stepRevision','');
 if(listMismatch)fullParams.set('conversationsRevision','');
 if(usageDisplayMismatch)fullParams.set('usageDisplayRevision','');
-payload = await queryTelemetry(fullParams,force ? 'telemetry-force' : 'telemetry-poll',context,{
+payload = await queryTelemetry(fullParams,abortKey,context,{
 cdpTimeoutMs,
 });
 if(!context.isValid())return null;
@@ -37838,10 +37881,31 @@ telemetryStore.setState({telemetry: nextTelemetry});
 void fetchTelemetry({force: true});
 return res;
 }
-async function triggerPluginUpdate(){
+function compareClientSemver(a,b){
+const parse =(raw)=>{
+const cleaned = String(raw || '').trim().replace(/^v/i,'').replace(/\+.*$/,'');
+if(!cleaned)return null;
+const dashIdx = cleaned.indexOf('-');
+const core =(dashIdx >= 0 ? cleaned.slice(0,dashIdx): cleaned).split('.').map((n)=> Number.parseInt(n,10)|| 0);
+const pre = dashIdx >= 0 ? cleaned.slice(dashIdx + 1): '';
+return{core,pre};
+};
+const pa = parse(a);
+const pb = parse(b);
+if(!pa || !pb)return 0;
+for(let i = 0;i < Math.max(pa.core.length,pb.core.length,3);i += 1){
+const diff =(pa.core[i]|| 0)-(pb.core[i]|| 0);
+if(diff !== 0)return diff > 0 ? 1 : -1;
+}
+if(!pa.pre && !pb.pre)return 0;
+if(!pa.pre && pb.pre)return 1;
+if(pa.pre && !pb.pre)return -1;
+return pa.pre < pb.pre ? -1 : pa.pre > pb.pre ? 1 : 0;
+}
+async function triggerPluginUpdate({pollIntervalMs = 750,maxWaitMs = 300_000} ={}){
 clearPluginUpdateNotice();
 const context = captureEndpointContext();
-const res = await postPluginUpdate(context);
+let res = await postPluginUpdate(context);
 assertRequestContext(context);
 if(res?.cloudStatus){
 const cur = telemetryStore.getState().telemetry;
@@ -37850,6 +37914,91 @@ telemetryStore.setState({
 telemetry:{...cur,cloudStatus: res.cloudStatus},
 });
 }
+}
+if((res?.accepted || res?.inProgress)&& !res?.restarting && res?.ok !== false){
+const startingVersion =
+res?.previousVersion ||
+res?.cloudStatus?.currentPluginVersion ||
+telemetryStore.getState().telemetry?.cloudStatus?.currentPluginVersion ||
+'';
+const initialLastUpdateError = String(
+res?.cloudStatus?.lastUpdateError ||
+telemetryStore.getState().telemetry?.cloudStatus?.lastUpdateError ||
+''
+);
+const startedAtMs = Number(res?.startedAtMs || Date.now());
+const deadlineMs = Date.now()+ Math.max(1000,Number(maxWaitMs)|| 300_000);
+const stepDelayMs = Math.max(10,Number(pollIntervalMs)|| 750);
+let consecutiveNulls = 0;
+let consecutiveIdleWithoutResult = 0;
+let settledRes = null;
+while(Date.now()< deadlineMs){
+await new Promise((r)=> setTimeout(r,stepDelayMs));
+assertRequestContext(context);
+const tel = await fetchTelemetry({silent: true}).catch(()=> null);
+assertRequestContext(context);
+if(!tel){
+consecutiveNulls += 1;
+if(consecutiveNulls >= 30){
+settledRes ={ok: false,message: ''};
+break;
+}
+continue;
+}
+consecutiveNulls = 0;
+const cs = tel.cloudStatus || null;
+if(
+cs?.currentPluginVersion &&
+startingVersion &&
+compareClientSemver(cs.currentPluginVersion,startingVersion)> 0
+){
+settledRes = cs.lastUpdateResult?.ok
+?{...cs.lastUpdateResult,cloudStatus: cs}
+:{
+ok: true,
+mode: cs.installMode || 'git',
+previousVersion: startingVersion,
+currentVersion: cs.currentPluginVersion,
+restarting: true,
+message: cs.lastUpdateResult?.message || '',
+cloudStatus: cs,
+};
+break;
+}
+if(cs && !cs.isUpdating){
+const resAt = Number(cs.lastUpdateResult?.updatedAtMs || 0);
+if(cs.lastUpdateResult && resAt >= startedAtMs - 1500){
+settledRes ={...cs.lastUpdateResult,cloudStatus: cs};
+break;
+}
+const errAt = Number(cs.lastUpdateErrorAtMs || 0);
+const isFreshUpdateError =
+errAt > 0
+? errAt >= startedAtMs - 1500
+: Boolean(cs.lastUpdateError && cs.lastUpdateError !== initialLastUpdateError);
+if(cs.lastUpdateError && isFreshUpdateError){
+settledRes ={ok: false,message: cs.lastUpdateError,cloudStatus: cs};
+break;
+}
+if(res?.alreadyUpdating){
+settledRes ={
+ok: false,
+skipped: true,
+message: cs.lastUpdateResult?.message || '',
+cloudStatus: cs,
+};
+break;
+}
+consecutiveIdleWithoutResult += 1;
+if(consecutiveIdleWithoutResult >= 2){
+settledRes ={ok: false,skipped: true,message: '',cloudStatus: cs};
+break;
+}
+} else{
+consecutiveIdleWithoutResult = 0;
+}
+}
+res = settledRes ||{ok: false,message: ''};
 }
 if(!res?.ok){
 const failureMsg =
@@ -77019,6 +77168,7 @@ patchText(syncPricingBtnText,t('settings.gen.syncBtn'));
 },
 [createSvgIcon('refresh',{size: 12}),syncPricingBtnText]
 );
+let isUpdateClickBusy = false;
 const updatePluginBtnText = h('span',{text: t('settings.gen.checkUpdateBtn')});
 const updatePluginBtn = h(
 'button',
@@ -77026,6 +77176,8 @@ const updatePluginBtn = h(
 type: 'button',
 className: 'btn-secondary',
 onClick: async()=>{
+if(isUpdateClickBusy)return;
+isUpdateClickBusy = true;
 patchAttr(updatePluginBtn,'disabled',true);
 try{
 if(!latestCloudStatus?.updateAvailable){
@@ -77060,6 +77212,7 @@ if(res?.cloudStatus){
 latestCloudStatus = res.cloudStatus;
 }
 if(res?.ok){
+clearPluginUpdateNotice();
 dismissedCloudErrorSig = activeCloudErrorSig;
 showCloudFeedback(res.message || t('settings.gen.updatedRestartMsg'),5000);
 } else{
@@ -77076,6 +77229,7 @@ setPluginUpdateNotice(err?.message || t('settings.gen.updateFailedMsg'),{
 tone: 'error',
 });
 } finally{
+isUpdateClickBusy = false;
 if(!disposed){
 patchAttr(updatePluginBtn,'disabled',false);
 renderCloudStatus(latestCloudStatus);
@@ -77301,18 +77455,21 @@ pricingSyncSub,
 const curVer = cs.currentPluginVersion || '';
 const latVer = cs.latestPluginVersion || curVer;
 const modeTag = cs.installMode === 'git' ? 'Git' : 'ZIP';
+const updatingNow = isUpdateClickBusy || Boolean(cs.isUpdating);
 patchText(versionVal,curVer ? `v${curVer}` : '—');
 if(cs.updateAvailable && draftPluginUpdateMode !== 'off'){
 patchText(versionSub,t('settings.gen.canUpgradeSub',{ver: latVer,mode: modeTag}));
 patchClasses(versionSub,{'accent-ok': true});
-patchText(updatePluginBtnText,t('settings.gen.upgradeToBtn',{ver: latVer}));
+patchText(updatePluginBtnText,updatingNow ? t('capsule.updating'): t('settings.gen.upgradeToBtn',{ver: latVer}));
 patchClasses(updatePluginBtn,{'btn-primary': true,'btn-secondary': false});
 } else if(draftPluginUpdateMode === 'off'){
 patchText(versionSub,t('settings.gen.updateOffSub',{mode: modeTag}));
 patchClasses(versionSub,{'accent-ok': false});
 patchText(
 updatePluginBtnText,
-cs.updateAvailable
+updatingNow
+? t('capsule.updating')
+: cs.updateAvailable
 ? t('settings.gen.manualUpgradeBtn',{ver: latVer})
 : t('settings.gen.checkUpdateBtn')
 );
@@ -77325,9 +77482,10 @@ cs.lastSyncError
 : t('settings.gen.latestSub',{mode: modeTag})
 );
 patchClasses(versionSub,{'accent-ok': false});
-patchText(updatePluginBtnText,t('settings.gen.checkUpdateBtn'));
+patchText(updatePluginBtnText,updatingNow ? t('capsule.updating'): t('settings.gen.checkUpdateBtn'));
 patchClasses(updatePluginBtn,{'btn-primary': false,'btn-secondary': true});
 }
+patchAttr(updatePluginBtn,'disabled',updatingNow);
 renderUpdateAlert();
 }
 function refreshLabels(){
@@ -91886,11 +92044,15 @@ telemetry?.settings?.pluginUpdateMode,
 telemetry?.settings?.autoUpdatePlugin
 );
 const showUpdate = Boolean(cloudStatus?.updateAvailable)&& updateMode !== 'off';
+const updatingNow = isHeaderUpdating || Boolean(cloudStatus?.isUpdating);
 patchAttr(updateBtn,'hidden',!showUpdate);
+patchAttr(updateBtn,'disabled',updatingNow);
 if(showUpdate && !isHeaderUpdating){
 patchText(
 updateBtnText,
-cloudStatus?.latestPluginVersion
+cloudStatus?.isUpdating
+? t('header.upgrading')
+: cloudStatus?.latestPluginVersion
 ? t('header.upgradeToVer',{ver: cloudStatus.latestPluginVersion})
 : t('header.hasUpdate')
 );
@@ -105361,8 +105523,19 @@ latestVer,
 zoneManager.getActiveTriggerHost().getAttribute('data-dock')=== 'composer'
 );
 if(showUpdatePrompt){
+const updatingNow = isTopbarUpdating || Boolean(telemetry.cloudStatus?.isUpdating);
+patchAttr(topbarUpdateBtn,'disabled',updatingNow);
+patchClasses(topbarUpdateBtn,{'is-updating': updatingNow});
+patchSvgIcon(topbarUpdateIcon,updatingNow ? 'refresh' : 'arrow-down');
 if(!isTopbarUpdating){
-patchText(topbarUpdateLabel,latestVer ? `v${latestVer}` : t('capsule.newVersion'));
+patchText(
+topbarUpdateLabel,
+telemetry.cloudStatus?.isUpdating
+? t('capsule.updating')
+: latestVer
+? `v${latestVer}`
+: t('capsule.newVersion')
+);
 }
 patchAttr(topbarUpdateBtn,'title',t('capsule.ariaUpdateTitle'));
 }

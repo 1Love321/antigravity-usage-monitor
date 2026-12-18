@@ -9,28 +9,31 @@
  *    与触发文件压轴写入及全量回滚（`applyStagedGitFastForwardUpdate`）。
  */
 
-import { compareSemver, isValidSemver, pluginUpdateState } from '../pricing/catalog.mjs';
+import {
+  canonicalizeFsPath,
+  pruneEmptyParentDirs,
+  removePathQuietly,
+  removePathSafely,
+  replaceFileAtomicallyWithRetry,
+  runExecFileWithTreeKill,
+  syncPosixDirectory,
+} from '../core/fs-atomic.mjs';
+import {
+  GIT_UPDATE_CLAIM_MAX_AGE_MS,
+  GIT_UPDATE_CLAIM_PREFIX,
+  GIT_UPDATE_CLAIM_STALE_MS,
+  compareSemver,
+  inspectGitUpdateClaims,
+  isGitUpdateClaimActiveOnDisk,
+  isValidSemver,
+  pluginUpdateState,
+  resolvePluginGitDir,
+} from '../pricing/catalog.mjs';
 import { LS_ADDR, lsRuntimeEndpoint } from '../core/environment.mjs';
 import { PLUGIN_ROOT } from '../core/paths.mjs';
 import { basename, dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  closeSync,
-  cpSync,
-  existsSync,
-  fsyncSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
-import { execFile } from 'node:child_process';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { parentPort, threadId } from 'node:worker_threads';
 import { loadJson } from '../storage/cache/json-files.mjs';
 
@@ -55,9 +58,13 @@ export const REQUIRED_PLUGIN_CORE_FILES = Object.freeze([
 ]);
 
 export const STALE_UPDATE_STAGING_MAX_AGE_MS = 2 * 60 * 1000;
+const GIT_UPDATE_CLAIM_HEARTBEAT_MS = 5000;
+const GIT_PARTIAL_PREFETCH_CHUNK = 150;
+const GIT_UNMERGED_XY_CODES = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
+const STALE_UPDATE_TMP_RE = /^\.usage-monitor-(?:rb-)?[a-f0-9-]+-.+\.tmp$/i;
 
 /**
- * 以 Promise 形式安全执行外部子进程命令（默认隐藏 Windows 控制台窗口并设置 25 秒超时与 8 MiB 缓冲）。
+ * 以 Promise 形式安全执行外部子进程命令（支持超时树级清理与 `stdin` 传递）。
  *
  * @param {string} cmd 可执行文件名
  * @param {string[]} args 参数列表
@@ -65,25 +72,7 @@ export const STALE_UPDATE_STAGING_MAX_AGE_MS = 2 * 60 * 1000;
  * @returns {Promise<{stdout: string, stderr: string}>}
  */
 export function runUpdaterExecFile(cmd, args, opts = {}) {
-  return new Promise((resolve, reject) => {
-    if (typeof execFile !== 'function') {
-      reject(new Error('execFile unavailable in current environment'));
-      return;
-    }
-    execFile(
-      cmd,
-      args,
-      { windowsHide: true, timeout: 25000, maxBuffer: 8 * 1024 * 1024, ...opts },
-      (err, stdout, stderr) => {
-        if (err) {
-          const detail = String(stderr || stdout || err.message || '').trim();
-          reject(new Error(detail || err.message, { cause: err }));
-          return;
-        }
-        resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
-      }
-    );
-  });
+  return runExecFileWithTreeKill(cmd, args, opts);
 }
 
 /**
@@ -172,28 +161,6 @@ export function formatCorruptedCoreFilesError(prefix, { missingFiles, emptyFiles
   return `${prefix}（${parts.join('；')}）`;
 }
 
-function resolvePluginGitDir(pluginRoot) {
-  const dotGit = join(pluginRoot, '.git');
-  if (!existsSync(dotGit)) return '';
-  try {
-    const st = statSync(dotGit);
-    if (st && typeof st.isFile === 'function' && st.isFile()) {
-      const content = String(readFileSync(dotGit, 'utf8') || '');
-      const match = /^gitdir:\s*(.+)$/im.exec(content);
-      if (!match) return '';
-      const rawDir = match[1].trim();
-      if (!rawDir) return '';
-      if (rawDir.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(rawDir)) {
-        return rawDir;
-      }
-      return join(pluginRoot, rawDir);
-    }
-  } catch {
-    return '';
-  }
-  return dotGit;
-}
-
 /**
  * 解析 `git diff-tree -r --no-renames --name-status -z <oldSha> <targetSha>` 输出，
  * 返回经过路径穿越与 `.git` 防护校验的更新文件与删除文件清单。
@@ -230,68 +197,9 @@ export function parseGitDiffTreeNameStatusZ(stdout) {
   return { updatedPaths, deletedPaths };
 }
 
-function pruneEmptyParentDirs(startDir, stopDir) {
-  const stopKey = normalizeUpdatePathKey(stopDir);
-  if (!stopKey) return;
-  let current = startDir;
-  while (current) {
-    const curKey = normalizeUpdatePathKey(current);
-    if (!curKey || curKey === stopKey || !curKey.startsWith(`${stopKey}/`)) break;
-    const base = basename(current).toLowerCase();
-    if (base === '.git' || base === '.data' || base === 'node_modules' || base === 'plan') break;
-    try {
-      const entries = readdirSync(current);
-      if (entries.length > 0) break;
-      rmSync(current, { recursive: false, force: true });
-    } catch {
-      break;
-    }
-    const parent = dirname(current);
-    if (!parent || normalizeUpdatePathKey(parent) === curKey) break;
-    current = parent;
-  }
-}
-
-function isTransientWindowsFsLockError(err) {
-  return (
-    process.platform === 'win32' &&
-    (err?.code === 'EPERM' || err?.code === 'EBUSY' || err?.code === 'EACCES')
-  );
-}
-
-async function replaceFileAtomicallyWithRetry(tmpPath, destPath, { maxAttempts = 5 } = {}) {
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    try {
-      renameSync(tmpPath, destPath);
-      return;
-    } catch (err) {
-      if (!isTransientWindowsFsLockError(err) || attempt + 1 >= maxAttempts) {
-        throw err;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
-    }
-  }
-}
-
-function canonicalizeGitUpdatePath(targetPath) {
-  const raw = String(targetPath || '').trim();
-  if (!raw) return '';
-  let resolved = raw;
-  try {
-    resolved =
-      typeof realpathSync?.native === 'function' ? realpathSync.native(raw) : realpathSync(raw);
-  } catch {
-    resolved = raw;
-  }
-  const normalized = resolved.replace(/\\/g, '/').replace(/\/+$/, '');
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
-}
-
 const GIT_UPDATE_STAGING_DIRNAME = 'usage-monitor-update';
 const GIT_UPDATE_JOURNAL_FILENAME = 'pending.json';
-const GIT_UPDATE_CLAIM_PREFIX = 'usage-monitor-update-claim-';
-const GIT_UPDATE_CLAIM_STALE_MS = 15 * 60 * 1000;
-const GIT_UPDATE_SHA_RE = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+const GIT_UPDATE_SHA_RE = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const GIT_UPDATE_UUID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const inThreadGitUpdateQueues = new Map();
 let activeGitUpdateRecoveryCount = 0;
@@ -300,8 +208,30 @@ export function isGitUpdateRecoveryInFlight() {
   return activeGitUpdateRecoveryCount > 0;
 }
 
-export function isPluginUpdateBusy() {
-  return Boolean(pluginUpdateState.isUpdating || activeGitUpdateRecoveryCount > 0);
+export function isPluginUpdateBusy(pluginRoot = PLUGIN_ROOT) {
+  return Boolean(
+    pluginUpdateState.isUpdating ||
+      activeGitUpdateRecoveryCount > 0 ||
+      isGitUpdateClaimActiveOnDisk(pluginRoot)
+  );
+}
+
+export function sweepStaleUpdateTempFiles(pluginRoot = PLUGIN_ROOT) {
+  const removed = [];
+  if (!pluginRoot) return removed;
+  for (const dir of [pluginRoot, join(pluginRoot, 'sidecars', 'panel')]) {
+    try {
+      if (!existsSync(dir)) continue;
+      for (const name of readdirSync(dir)) {
+        if (!STALE_UPDATE_TMP_RE.test(String(name || ''))) continue;
+        removePathSafely(join(dir, name), { recursive: false });
+        removed.push(name);
+      }
+    } catch {
+      // 忽略单目录清扫异常
+    }
+  }
+  return removed;
 }
 
 /**
@@ -324,7 +254,7 @@ export function inspectPluginInstallHealth({
 } = {}) {
   const { missingFiles, emptyFiles } = inspectRequiredPluginFiles(pluginRoot);
   const gitDir = resolvePluginGitDir(pluginRoot);
-  const updateBusy = isPluginUpdateBusy();
+  const updateBusy = isPluginUpdateBusy(pluginRoot);
   const journalPath = gitDir ? join(gitDir, GIT_UPDATE_STAGING_DIRNAME, GIT_UPDATE_JOURNAL_FILENAME) : '';
   const pendingGitUpdate =
     !updateBusy && journalPath && existsSync(journalPath) ? { path: journalPath } : null;
@@ -374,7 +304,7 @@ export function inspectPluginInstallHealth({
 }
 
 function serializeInThreadGitUpdate(gitDir, fn) {
-  const key = canonicalizeGitUpdatePath(gitDir) || String(gitDir || '');
+  const key = canonicalizeFsPath(gitDir) || String(gitDir || '');
   const prev = inThreadGitUpdateQueues.get(key) || Promise.resolve();
   const next = prev.then(fn, fn);
   const tail = next.then(
@@ -396,7 +326,12 @@ function serializeInThreadGitUpdate(gitDir, fn) {
 async function withGitUpdateClaim(
   gitDir,
   callback,
-  { maxWaitMs = 4000, shouldContinue = null } = {}
+  {
+    maxWaitMs = 4000,
+    shouldContinue = null,
+    staleMs = GIT_UPDATE_CLAIM_STALE_MS,
+    maxAgeMs = GIT_UPDATE_CLAIM_MAX_AGE_MS,
+  } = {}
 ) {
   return serializeInThreadGitUpdate(gitDir, async () => {
     const deadlineMs = Date.now() + Math.max(0, Number(maxWaitMs) || 0);
@@ -409,42 +344,57 @@ async function withGitUpdateClaim(
       // 先向宿主登记声明路径，确保 Worker 异常退出时主线程能精确清理（同时主线程退出兜底按前缀清扫）。
       parentPort?.postMessage({ type: 'git_update_claim', path: claimPath, gitDir });
       let shouldRetryBusy = false;
-      try {
-        writeFileSync(claimPath, '', { flag: 'wx' });
-        const nowMs = Date.now();
-        for (const other of readdirSync(gitDir)) {
-          if (other === claimName || !other.startsWith(GIT_UPDATE_CLAIM_PREFIX)) continue;
-          const otherPath = join(gitDir, other);
-          const suffix = other.slice(GIT_UPDATE_CLAIM_PREFIX.length);
-          const pid = Number(suffix.split('-')[0]);
-          if (!Number.isSafeInteger(pid) || pid <= 0) continue;
-          let pidAlive = true;
+      let heartbeatTimer = null;
+      let released = false;
+      const startedAtMs = Date.now();
+      const heartbeatTmpPath = join(gitDir, `.usage-monitor-claim-hb-${process.pid}-${threadId}.tmp`);
+      const writeClaimMeta = () => {
+        if (released) return;
+        const payload = JSON.stringify({
+          pid: process.pid,
+          threadId,
+          startedAtMs,
+          heartbeatMs: Date.now(),
+        });
+        try {
+          writeFileSync(heartbeatTmpPath, payload, 'utf8');
+          renameSync(heartbeatTmpPath, claimPath);
+        } catch {
+          removePathQuietly(heartbeatTmpPath, { recursive: false });
           try {
-            process.kill(pid, 0);
-          } catch (err) {
-            if (err?.code === 'ESRCH') {
-              pidAlive = false;
-            }
-          }
-          if (!pidAlive) {
-            rmSync(otherPath, { force: true });
-            continue;
-          }
-          try {
-            const st = statSync(otherPath, { throwIfNoEntry: false });
-            if (!st) continue;
-            if (st.mtimeMs > 0 && nowMs - st.mtimeMs >= GIT_UPDATE_CLAIM_STALE_MS) {
-              rmSync(otherPath, { force: true });
-              continue;
-            }
+            writeFileSync(claimPath, payload, 'utf8');
           } catch {
-            continue;
+            // 忽略心跳写入瞬态竞争
           }
-          const busyErr = new Error(`另一个进程或 Worker 正在处理 Git 插件更新（${other}），请稍后重试`);
+        }
+      };
+      try {
+        writeFileSync(
+          claimPath,
+          JSON.stringify({ pid: process.pid, threadId, startedAtMs, heartbeatMs: startedAtMs }),
+          { flag: 'wx' }
+        );
+        const nowMs = Date.now();
+        const { activeClaims } = inspectGitUpdateClaims(gitDir, {
+          nowMs,
+          staleMs,
+          maxAgeMs,
+          excludeName: claimName,
+          removeStale: true,
+        });
+        if (activeClaims.length > 0) {
+          const busyErr = new Error(
+            `另一个进程或 Worker 正在处理 Git 插件更新（${activeClaims[0].name}），请稍后重试`
+          );
           busyErr.code = 'GIT_UPDATE_BUSY';
           throw busyErr;
         }
-        return await callback();
+        heartbeatTimer =
+          typeof setInterval === 'function'
+            ? setInterval(writeClaimMeta, GIT_UPDATE_CLAIM_HEARTBEAT_MS)
+            : null;
+        heartbeatTimer?.unref?.();
+        return await callback({ touchClaim: writeClaimMeta });
       } catch (err) {
         if (err?.code === 'GIT_UPDATE_BUSY' && Date.now() < deadlineMs) {
           shouldRetryBusy = true;
@@ -452,7 +402,12 @@ async function withGitUpdateClaim(
           throw err;
         }
       } finally {
-        rmSync(claimPath, { force: true });
+        released = true;
+        if (heartbeatTimer && typeof clearInterval === 'function') {
+          clearInterval(heartbeatTimer);
+        }
+        removePathQuietly(heartbeatTmpPath, { recursive: false });
+        removePathSafely(claimPath, { recursive: false });
         parentPort?.postMessage({ type: 'git_update_claim_released', path: claimPath, gitDir });
       }
       if (shouldRetryBusy) {
@@ -469,12 +424,105 @@ async function withGitUpdateClaim(
   });
 }
 
-function createGitUpdateRunner(pluginRoot, execGit) {
-  const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
+function createGitUpdateRunner(pluginRoot, execGit, baseEnv = null) {
+  const env = { ...(baseEnv || process.env), GIT_OPTIONAL_LOCKS: '0' };
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) {
     delete env[key];
   }
   return (...args) => execGit('git', ['-C', pluginRoot, ...args], { env });
+}
+
+export async function inspectGitPorcelainWorktree(
+  git,
+  gitDir = '',
+  { checkDiffOnModifiedOnly = true, refreshIndex = false } = {}
+) {
+  let statusRes;
+  try {
+    statusRes = await git('status', '--porcelain');
+  } catch (statusErr) {
+    if (/index\.lock/i.test(String(statusErr?.message || ''))) {
+      const lockErr = new Error(
+        '检测到残留的 .git/index.lock（可能因上次更新被中断），请删除该锁文件并执行 git reset --hard origin/main 后重试'
+      );
+      lockErr.code = 'GIT_INDEX_LOCK';
+      throw lockErr;
+    }
+    throw statusErr;
+  }
+  const lines = String(statusRes?.stdout || '')
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0);
+  if (lines.length === 0) {
+    return { dirty: false, conflicted: false, dirtyPaths: [], conflictPaths: [] };
+  }
+  const conflictPaths = [];
+  const otherPaths = [];
+  const modifiedOnlyPaths = [];
+  for (const line of lines) {
+    const xy = line.slice(0, 2);
+    const rel = line.slice(3).trim();
+    if (!rel) continue;
+    if (GIT_UNMERGED_XY_CODES.has(xy)) {
+      conflictPaths.push(rel);
+    } else if (xy === ' M') {
+      modifiedOnlyPaths.push(rel);
+    } else {
+      otherPaths.push(rel);
+    }
+  }
+  if (conflictPaths.length > 0) {
+    return {
+      dirty: true,
+      conflicted: true,
+      dirtyPaths: [...conflictPaths, ...otherPaths, ...modifiedOnlyPaths],
+      conflictPaths,
+    };
+  }
+  let resolvedGitDir = gitDir;
+  if (checkDiffOnModifiedOnly && modifiedOnlyPaths.length > 0 && !resolvedGitDir) {
+    try {
+      const gdRes = await git('rev-parse', '--absolute-git-dir');
+      resolvedGitDir = String(gdRes?.stdout || '').trim();
+    } catch {
+      resolvedGitDir = '';
+    }
+  }
+  let realModifiedPaths = modifiedOnlyPaths;
+  if (checkDiffOnModifiedOnly && modifiedOnlyPaths.length > 0 && resolvedGitDir && existsSync(join(resolvedGitDir, 'index'))) {
+    if (refreshIndex) {
+      try {
+        await git('update-index', '-q', '--refresh');
+      } catch {
+        // 忽略 stat 刷新退出码，交由 diff --quiet 验证语义差异
+      }
+    }
+    try {
+      await git('diff', '--quiet');
+      await git('diff', '--cached', '--quiet');
+      realModifiedPaths = [];
+    } catch {
+      try {
+        const diffNames = await git('diff', '--name-only');
+        const parsed = String(diffNames?.stdout || '')
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (parsed.length > 0) {
+          realModifiedPaths = parsed;
+        }
+      } catch {
+        // 保留 status 提取的路径
+      }
+    }
+  }
+  const dirtyPaths = [...otherPaths, ...realModifiedPaths];
+  return {
+    dirty: dirtyPaths.length > 0,
+    conflicted: false,
+    dirtyPaths,
+    conflictPaths: [],
+  };
 }
 
 async function readGitUpdateHead(git, gitDir, branch) {
@@ -484,7 +532,7 @@ async function readGitUpdateHead(git, gitDir, branch) {
   const ref = (await git('symbolic-ref', 'HEAD')).stdout.trim();
   if (
     !metadata ||
-    canonicalizeGitUpdatePath(metadata) !== canonicalizeGitUpdatePath(gitDir) ||
+    canonicalizeFsPath(metadata) !== canonicalizeFsPath(gitDir) ||
     ref !== `refs/heads/${branch}`
   ) {
     throw new Error('Git 工作树或分支与更新记录不匹配');
@@ -518,6 +566,31 @@ function verifyGitTriggerContents(pluginRoot, entry) {
   throw new Error(`触发文件与记录中的更新前、更新后内容均不匹配: ${entry.rel}`);
 }
 
+async function writeTriggerFileAtomically({ srcPath, destPath, stagingDir, tmpName }) {
+  const stagingTmpDir = join(stagingDir, 'tmp');
+  const stagingTmpPath = join(stagingTmpDir, tmpName);
+  const siblingTmpPath = join(dirname(destPath), `.${tmpName}`);
+  mkdirSync(dirname(destPath), { recursive: true });
+  try {
+    mkdirSync(stagingTmpDir, { recursive: true });
+    removePathSafely(stagingTmpPath, { recursive: false });
+    cpSync(srcPath, stagingTmpPath);
+    await replaceFileAtomicallyWithRetry(stagingTmpPath, destPath);
+    return;
+  } catch (err) {
+    if (err?.code !== 'EXDEV') throw err;
+  } finally {
+    removePathSafely(stagingTmpPath, { recursive: false });
+  }
+  try {
+    removePathSafely(siblingTmpPath, { recursive: false });
+    cpSync(srcPath, siblingTmpPath);
+    await replaceFileAtomicallyWithRetry(siblingTmpPath, destPath);
+  } finally {
+    removePathSafely(siblingTmpPath, { recursive: false });
+  }
+}
+
 async function finishGitUpdateTriggers(pluginRoot, stagingDir, record, onBeforeWriteFile) {
   const stagedTreeDir = join(stagingDir, 'tree');
   for (const entry of record.triggers) {
@@ -525,25 +598,22 @@ async function finishGitUpdateTriggers(pluginRoot, stagingDir, record, onBeforeW
   }
   for (const entry of record.triggers) {
     const destPath = resolveRelInDir(pluginRoot, entry.rel);
-    const tmpPath = join(dirname(destPath), `.usage-monitor-${record.token}-${basename(destPath)}.tmp`);
-    try {
-      rmSync(tmpPath, { force: true });
+    if (!verifyGitTriggerContents(pluginRoot, entry)) continue;
+    if (typeof onBeforeWriteFile === 'function') {
+      onBeforeWriteFile(entry.rel);
       if (!verifyGitTriggerContents(pluginRoot, entry)) continue;
-      if (typeof onBeforeWriteFile === 'function') {
-        onBeforeWriteFile(entry.rel);
-        if (!verifyGitTriggerContents(pluginRoot, entry)) continue;
-      }
-      if (entry.after === null) {
-        rmSync(destPath, { force: true });
-        pruneEmptyParentDirs(dirname(destPath), pluginRoot);
-        continue;
-      }
-      mkdirSync(dirname(destPath), { recursive: true });
-      cpSync(resolveRelInDir(stagedTreeDir, entry.rel), tmpPath);
-      await replaceFileAtomicallyWithRetry(tmpPath, destPath);
-    } finally {
-      rmSync(tmpPath, { force: true });
     }
+    if (entry.after === null) {
+      removePathSafely(destPath, { recursive: false });
+      pruneEmptyParentDirs(dirname(destPath), pluginRoot, normalizeUpdatePathKey);
+      continue;
+    }
+    await writeTriggerFileAtomically({
+      srcPath: resolveRelInDir(stagedTreeDir, entry.rel),
+      destPath,
+      stagingDir,
+      tmpName: `usage-monitor-${record.token}-${basename(destPath)}.tmp`,
+    });
   }
 }
 
@@ -580,7 +650,7 @@ async function restoreStagedGitBackupFiles({
     const targetPath = resolveRelInDir(pluginRoot, rel);
     if (existsSync(targetPath)) {
       rmSync(targetPath, { recursive: true, force: true });
-      pruneEmptyParentDirs(dirname(targetPath), pluginRoot);
+      pruneEmptyParentDirs(dirname(targetPath), pluginRoot, normalizeUpdatePathKey);
     }
   }
   for (const rel of nonTriggerBackedUp) {
@@ -602,41 +672,19 @@ async function restoreStagedGitBackupFiles({
     const targetPath = resolveRelInDir(pluginRoot, rel);
     if (existsSync(targetPath)) {
       rmSync(targetPath, { force: true });
-      pruneEmptyParentDirs(dirname(targetPath), pluginRoot);
+      pruneEmptyParentDirs(dirname(targetPath), pluginRoot, normalizeUpdatePathKey);
     }
   }
   for (const rel of triggerBackedUp) {
     const backupPath = resolveRelInDir(backupDir, rel);
     const targetPath = resolveRelInDir(pluginRoot, rel);
     if (!existsSync(backupPath)) continue;
-    const tmpPath = join(dirname(targetPath), `.usage-monitor-rb-${token}-${basename(targetPath)}.tmp`);
-    try {
-      rmSync(tmpPath, { force: true });
-      mkdirSync(dirname(targetPath), { recursive: true });
-      cpSync(backupPath, tmpPath);
-      await replaceFileAtomicallyWithRetry(tmpPath, targetPath);
-    } finally {
-      rmSync(tmpPath, { force: true });
-    }
-  }
-}
-
-function syncGitUpdateDir(dirPath) {
-  if (process.platform === 'win32') return;
-  let fd;
-  try {
-    fd = openSync(dirPath, 'r');
-  } catch {
-    return;
-  }
-  try {
-    fsyncSync(fd);
-  } catch (err) {
-    if (!['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'EBADF', 'EROFS'].includes(err?.code)) {
-      throw err;
-    }
-  } finally {
-    closeSync(fd);
+    await writeTriggerFileAtomically({
+      srcPath: backupPath,
+      destPath: targetPath,
+      stagingDir: dirname(backupDir),
+      tmpName: `usage-monitor-rb-${token}-${basename(targetPath)}.tmp`,
+    });
   }
 }
 
@@ -656,7 +704,7 @@ function removeGitStagingDir(stagingDir) {
 
 function clearGitUpdateJournal(stagingDir, journalPath) {
   rmSync(journalPath, { force: true });
-  syncGitUpdateDir(stagingDir);
+  syncPosixDirectory(stagingDir);
 }
 
 function gitUpdateRecoveryError(journalPath, err, cause = err) {
@@ -749,19 +797,19 @@ export async function recoverStagedGitFastForwardUpdate({ pluginRoot = PLUGIN_RO
       }
       await finishGitUpdateTriggers(pluginRoot, stagingDir, record);
       clearGitUpdateJournal(stagingDir, journalPath);
-      try {
-        removeGitStagingDir(stagingDir);
-      } catch {
-        // 清理失败不影响已完成恢复，下次更新声明内会自动覆盖
-      }
+      sweepStaleUpdateTempFiles(pluginRoot);
+      removePathQuietly(stagingDir);
       return true;
     },
       {
-        maxWaitMs: 5000,
+        maxWaitMs: 15000,
         shouldContinue: () => Boolean(lstatSync(journalPath, { throwIfNoEntry: false })),
       }
     );
   } catch (err) {
+    if (err?.code === 'GIT_UPDATE_BUSY') {
+      return false;
+    }
     throw gitUpdateRecoveryError(journalPath, err);
   } finally {
     activeGitUpdateRecoveryCount = Math.max(0, activeGitUpdateRecoveryCount - 1);
@@ -792,20 +840,19 @@ export async function applyStagedGitFastForwardUpdate(options = {}) {
   if (oldHeadSha === targetSha) {
     return { changedFiles: 0, deferredFiles: [], oldHeadSha, targetSha };
   }
-  return withGitUpdateClaim(gitDir, async () => {
+  return withGitUpdateClaim(gitDir, async ({ touchClaim }) => {
     const stagingDir = join(gitDir, GIT_UPDATE_STAGING_DIRNAME);
     const journalPath = join(stagingDir, GIT_UPDATE_JOURNAL_FILENAME);
     if (lstatSync(journalPath, { throwIfNoEntry: false })) {
       throw new Error(`有待恢复的 Git 插件更新（${journalPath}），请重试恢复`);
     }
-    const git = createGitUpdateRunner(pluginRoot, execGit);
-    if (
-      (await readGitUpdateHead(git, gitDir, targetBranch)) !== oldHeadSha ||
-      (await git('status', '--porcelain')).stdout.trim()
-    ) {
-      throw new Error('Git 工作树、分支或 HEAD 在准备更新期间已变更');
+    const git = createGitUpdateRunner(pluginRoot, execGit, options.gitNetOpts?.env || options.gitEnv || null);
+    const wtState = await inspectGitPorcelainWorktree(git, gitDir, { refreshIndex: true });
+    if ((await readGitUpdateHead(git, gitDir, targetBranch)) !== oldHeadSha || wtState.dirty) {
+      const detail = wtState.dirtyPaths.length > 0 ? `（${wtState.dirtyPaths.slice(0, 4).join(', ')}）` : '';
+      throw new Error(`Git 工作树、分支或 HEAD 在准备更新期间已变更${detail}`);
     }
-    removeGitStagingDir(stagingDir);
+    removePathSafely(stagingDir);
     return applyStagedGitUpdateInternal({
       ...options,
       pluginRoot,
@@ -814,8 +861,19 @@ export async function applyStagedGitFastForwardUpdate(options = {}) {
       git,
       stagingDir,
       journalPath,
+      touchClaim,
     });
   });
+}
+
+function splitDeferredUpdatePaths(paths, deferredRank) {
+  const regular = [];
+  const deferred = [];
+  for (const rel of paths) {
+    (deferredRank.has(rel.toLowerCase()) ? deferred : regular).push(rel);
+  }
+  deferred.sort((a, b) => deferredRank.get(a.toLowerCase()) - deferredRank.get(b.toLowerCase()));
+  return { regular, deferred };
 }
 
 async function applyStagedGitUpdateInternal({
@@ -825,38 +883,25 @@ async function applyStagedGitUpdateInternal({
   targetSha,
   gitDir,
   previousVersion = '',
+  gitEnv = null,
   execGit,
   git,
   gitNetOpts = {},
   stagingDir,
   journalPath,
+  touchClaim = null,
   verifySyntax = verifyPluginJsSyntax,
   onBeforeUpdateRef = null,
   onBeforeWriteFile = null,
 }) {
-  const diffRes = await git(
-    'diff-tree',
-    '-r',
-    '--no-renames',
-    '--name-status',
-    '-z',
-    oldHeadSha,
-    targetSha
-  );
+  const diffRes = await git('diff-tree', '-r', '--no-renames', '--name-status', '-z', oldHeadSha, targetSha);
   const { updatedPaths, deletedPaths } = parseGitDiffTreeNameStatusZ(diffRes.stdout);
 
   if (updatedPaths.length === 0 && deletedPaths.length === 0) {
     if (typeof onBeforeUpdateRef === 'function') {
       onBeforeUpdateRef();
     }
-    await git(
-      'update-ref',
-      '-m',
-      `plugin-updater: fast-forward ${targetBranch} to ${targetSha.slice(0, 12)}`,
-      'HEAD',
-      targetSha,
-      oldHeadSha
-    );
+    await git('update-ref', '-m', `plugin-updater: fast-forward ${targetBranch} to ${targetSha.slice(0, 12)}`, 'HEAD', targetSha, oldHeadSha);
     await git('read-tree', targetSha);
     return { changedFiles: 0, deferredFiles: [], oldHeadSha, targetSha };
   }
@@ -868,45 +913,47 @@ async function applyStagedGitUpdateInternal({
   const deferredRank = new Map(
     DEFERRED_UPDATE_TRIGGER_FILES.map((rel, idx) => [toPosixRelPath(rel).toLowerCase(), idx])
   );
-
-  const nonTriggerUpdatedPaths = [];
-  const deferredWritePaths = [];
-  for (const rel of updatedPaths) {
-    if (deferredRank.has(rel.toLowerCase())) {
-      deferredWritePaths.push(rel);
-    } else {
-      nonTriggerUpdatedPaths.push(rel);
-    }
-  }
-  deferredWritePaths.sort(
-    (a, b) => deferredRank.get(a.toLowerCase()) - deferredRank.get(b.toLowerCase())
-  );
-
-  const nonTriggerDeletedPaths = [];
-  const deferredDeletePaths = [];
-  for (const rel of deletedPaths) {
-    if (deferredRank.has(rel.toLowerCase())) {
-      deferredDeletePaths.push(rel);
-    } else {
-      nonTriggerDeletedPaths.push(rel);
-    }
-  }
-  deferredDeletePaths.sort(
-    (a, b) => deferredRank.get(a.toLowerCase()) - deferredRank.get(b.toLowerCase())
-  );
+  const { regular: nonTriggerUpdatedPaths, deferred: deferredWritePaths } = splitDeferredUpdatePaths(updatedPaths, deferredRank);
+  const { regular: nonTriggerDeletedPaths, deferred: deferredDeletePaths } = splitDeferredUpdatePaths(deletedPaths, deferredRank);
 
   try {
+    const effectiveGitEnv = gitNetOpts?.env || gitEnv || null;
+    const effectiveGitNetOpts =
+      gitNetOpts && Object.keys(gitNetOpts).length > 0
+        ? gitNetOpts
+        : effectiveGitEnv
+          ? { env: effectiveGitEnv }
+          : {};
     // Scan only the target tree. Batch missing objects before checkout-index can
     // spawn a separate lazy fetch per file while holding the staging directory.
+    touchClaim?.();
     const objects = await git('rev-list', '--objects', '--no-object-names', '--missing=print', `${targetSha}^{tree}`);
-    const missing = objects.stdout.split(/\r?\n/).filter(line => /^\?(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(line));
-    for (let i = 0; i < missing.length; i += 150) {
-      const ids = missing.slice(i, i + 150).map(line => line.slice(1));
-      await execGit('git', ['-C', pluginRoot, 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', ...ids],
-        { ...gitNetOpts, timeout: 120000 });
+    const seen = new Set();
+    const missing = [];
+    for (const line of String(objects?.stdout || '').split(/\r?\n/)) {
+      if (!line.startsWith('?')) continue;
+      const oid = line.slice(1).trim().split(/\s+/)[0];
+      if (GIT_UPDATE_SHA_RE.test(oid) && !seen.has(oid)) {
+        seen.add(oid);
+        missing.push(oid);
+      }
+    }
+    for (let i = 0; i < missing.length; i += GIT_PARTIAL_PREFETCH_CHUNK) {
+      const ids = missing.slice(i, i + GIT_PARTIAL_PREFETCH_CHUNK);
+      await execGit(
+        'git',
+        ['-C', pluginRoot, 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', ...ids],
+        { ...effectiveGitNetOpts, timeout: 120000 }
+      );
+      touchClaim?.();
     }
     mkdirSync(stagedTreeDir, { recursive: true });
-    const tempIndexEnv = { ...(gitNetOpts.env || process.env), GIT_NO_LAZY_FETCH: '1', GIT_INDEX_FILE: tempIndexFile };
+    const tempIndexEnv = {
+      ...(effectiveGitEnv || process.env),
+      GIT_NO_LAZY_FETCH: '1',
+      GIT_OPTIONAL_LOCKS: '0',
+      GIT_INDEX_FILE: tempIndexFile,
+    };
     delete tempIndexEnv.GIT_DIR;
     delete tempIndexEnv.GIT_WORK_TREE;
     delete tempIndexEnv.GIT_COMMON_DIR;
@@ -914,8 +961,9 @@ async function applyStagedGitUpdateInternal({
     await execGit(
       'git',
       ['--git-dir', gitDir, '--work-tree', stagedTreeDir, 'checkout-index', '-a', '-f'],
-      { env: tempIndexEnv }
+      { env: tempIndexEnv, timeout: missing.length > 0 ? 120000 : 60000 }
     );
+    touchClaim?.();
 
     const stagedHealth = inspectRequiredPluginFiles(stagedTreeDir);
     if (stagedHealth.missingFiles.length > 0 || stagedHealth.emptyFiles.length > 0) {
@@ -933,7 +981,9 @@ async function applyStagedGitUpdateInternal({
       }
     }
     await verifySyntax(stagedTreeDir);
-    if ((await git('status', '--porcelain')).stdout.trim()) {
+    touchClaim?.();
+    const midWtState = await inspectGitPorcelainWorktree(git, gitDir);
+    if (midWtState.dirty) {
       throw new Error('Git 工作树在准备更新期间已变更');
     }
 
@@ -944,11 +994,7 @@ async function applyStagedGitUpdateInternal({
       }
     }
   } catch (prepErr) {
-    try {
-      removeGitStagingDir(stagingDir);
-    } catch {
-      // 忽略清理异常
-    }
+    removePathQuietly(stagingDir);
     throw prepErr;
   }
 
@@ -986,11 +1032,7 @@ async function applyStagedGitUpdateInternal({
       triggers,
     };
   } catch (backupErr) {
-    try {
-      removeGitStagingDir(stagingDir);
-    } catch {
-      // 忽略清理异常
-    }
+    removePathQuietly(stagingDir);
     throw backupErr;
   }
 
@@ -1004,8 +1046,8 @@ async function applyStagedGitUpdateInternal({
     for (const rel of nonTriggerDeletedPaths) {
       const targetPath = resolveRelInDir(pluginRoot, rel);
       if (existsSync(targetPath)) {
-        rmSync(targetPath, { recursive: true, force: true });
-        pruneEmptyParentDirs(dirname(targetPath), pluginRoot);
+        rmSync(targetPath, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 });
+        pruneEmptyParentDirs(dirname(targetPath), pluginRoot, normalizeUpdatePathKey);
       }
     }
     for (const rel of nonTriggerUpdatedPaths) {
@@ -1039,17 +1081,10 @@ async function applyStagedGitUpdateInternal({
     if (record.triggers.length > 0) {
       await publishGitUpdateJournal(journalPath, record);
       journalPublished = true;
-      syncGitUpdateDir(stagingDir);
-      syncGitUpdateDir(gitDir);
+      syncPosixDirectory(stagingDir);
+      syncPosixDirectory(gitDir);
     }
-    await git(
-      'update-ref',
-      '-m',
-      `plugin-updater: fast-forward ${targetBranch} to ${targetSha.slice(0, 12)}`,
-      'HEAD',
-      targetSha,
-      oldHeadSha
-    );
+    await git('update-ref', '-m', `plugin-updater: fast-forward ${targetBranch} to ${targetSha.slice(0, 12)}`, 'HEAD', targetSha, oldHeadSha);
     refUpdated = true;
     await git('read-tree', targetSha);
     indexUpdated = true;
@@ -1062,17 +1097,10 @@ async function applyStagedGitUpdateInternal({
           verifyGitTriggerContents(pluginRoot, entry);
         }
         await publishGitUpdateJournal(journalPath, { ...record, rollingBack: true });
-        syncGitUpdateDir(stagingDir);
+        syncPosixDirectory(stagingDir);
       }
       if (refUpdated) {
-        await git(
-          'update-ref',
-          '-m',
-          'plugin-updater: rollback failed fast-forward',
-          'HEAD',
-          oldHeadSha,
-          targetSha
-        );
+        await git('update-ref', '-m', 'plugin-updater: rollback failed fast-forward', 'HEAD', oldHeadSha, targetSha);
       }
       if (indexUpdated) {
         await git('read-tree', oldHeadSha);
@@ -1093,29 +1121,18 @@ async function applyStagedGitUpdateInternal({
       if (journalPublished) {
         throw gitUpdateRecoveryError(journalPath, rollbackErr, applyErr);
       }
-      try {
-        removeGitStagingDir(stagingDir);
-      } catch {
-        // 忽略清理异常
-      }
+      removePathQuietly(stagingDir);
       throw applyErr;
     }
-    try {
-      removeGitStagingDir(stagingDir);
-    } catch {
-      // 忽略清理异常
-    }
+    removePathQuietly(stagingDir);
     throw applyErr;
   }
 
   if (journalPublished) {
     clearGitUpdateJournal(stagingDir, journalPath);
   }
-  try {
-    removeGitStagingDir(stagingDir);
-  } catch {
-    // 若在写入 plugin.json 后被宿主瞬时重启，残留 stagingDir 将由下次 Git 更新声明内清理
-  }
+  sweepStaleUpdateTempFiles(pluginRoot);
+  removePathQuietly(stagingDir);
 
   return {
     changedFiles: updatedPaths.length + deletedPaths.length,

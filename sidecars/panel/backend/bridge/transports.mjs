@@ -228,8 +228,13 @@ export function createBridgeTransports({
     return handleApiRequest(pathname, method, data, { endpointId: authoritativeEndpointId });
   }
 
-  async function executeRpcBatch(rpcBatch, authoritativeEndpointId = LOCAL_ENDPOINT_ID) {
-    const tasks = rpcBatch.map(async (item) => {
+  async function executeRpcBatch(
+    rpcBatch,
+    authoritativeEndpointId = LOCAL_ENDPOINT_ID,
+    { onDeferredResult = null, inlineWaitMs = 450 } = {}
+  ) {
+    if (!Array.isArray(rpcBatch) || rpcBatch.length === 0) return [];
+    const runItem = async (item) => {
       const reqId = String(item?.id || '');
       if (!reqId) return null;
       try {
@@ -275,9 +280,39 @@ export function createBridgeTransports({
           error: err?.message || 'Internal bridge error',
         };
       }
+    };
+
+    if (typeof onDeferredResult !== 'function') {
+      const settled = await Promise.all(rpcBatch.map(runItem));
+      return settled.filter(Boolean);
+    }
+
+    const inlineResults = [];
+    let inlineWindowClosed = false;
+    const tasks = rpcBatch.map((item) =>
+      runItem(item).then((resItem) => {
+        if (!resItem) return null;
+        if (!inlineWindowClosed) {
+          inlineResults.push(resItem);
+          return resItem;
+        }
+        Promise.resolve(onDeferredResult(resItem)).catch(() => {});
+        return null;
+      })
+    );
+    let waitTimer = null;
+    const allDone = Promise.all(tasks).then(() => true);
+    const waitBudget = new Promise((resolve) => {
+      waitTimer = setTimeout(() => resolve(false), Math.max(20, Number(inlineWaitMs) || 450));
+      waitTimer.unref?.();
     });
-    const settled = await Promise.all(tasks);
-    return settled.filter(Boolean);
+    await Promise.race([allDone, waitBudget]);
+    if (waitTimer) {
+      clearTimeout(waitTimer);
+      waitTimer = null;
+    }
+    inlineWindowClosed = true;
+    return inlineResults;
   }
 
   async function ensureBridgeServer() {

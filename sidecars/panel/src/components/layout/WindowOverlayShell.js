@@ -1082,8 +1082,19 @@ export function mountWindowOverlay() {
         zoneManager.getActiveTriggerHost().getAttribute('data-dock') === 'composer'
       );
       if (showUpdatePrompt) {
+        const updatingNow = isTopbarUpdating || Boolean(telemetry.cloudStatus?.isUpdating);
+        patchAttr(topbarUpdateBtn, 'disabled', updatingNow);
+        patchClasses(topbarUpdateBtn, { 'is-updating': updatingNow });
+        patchSvgIcon(topbarUpdateIcon, updatingNow ? 'refresh' : 'arrow-down');
         if (!isTopbarUpdating) {
-          patchText(topbarUpdateLabel, latestVer ? `v${latestVer}` : t('capsule.newVersion'));
+          patchText(
+            topbarUpdateLabel,
+            telemetry.cloudStatus?.isUpdating
+              ? t('capsule.updating')
+              : latestVer
+                ? `v${latestVer}`
+                : t('capsule.newVersion')
+          );
         }
         patchAttr(topbarUpdateBtn, 'title', t('capsule.ariaUpdateTitle'));
       }

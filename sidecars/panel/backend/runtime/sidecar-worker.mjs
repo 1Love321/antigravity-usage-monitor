@@ -22,6 +22,7 @@ import { flushSafetyMonitorStateNow } from '../safety/scanner.mjs';
 import { flushAllEndpointCachesNow } from '../upstream/endpoints.mjs';
 import { shutdownSessionPages } from '../sessions/pages.mjs';
 import { stopLocalBackgroundCacheRebuild } from '../scanner/background-drain.mjs';
+import { setActiveSamePidWorkerThreads } from '../pricing/catalog.mjs';
 import { isPluginUpdateBusy } from '../updater/staged-apply.mjs';
 
 let shuttingDown = false;
@@ -91,6 +92,10 @@ async function gracefulStop() {
 
 parentPort?.on('message', async (msg) => {
   if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'active_workers') {
+    setActiveSamePidWorkerThreads(msg.threadIds);
+    return;
+  }
   if (msg.type === 'shutdown') {
     await gracefulStop();
     try {

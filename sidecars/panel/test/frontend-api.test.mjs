@@ -14,6 +14,15 @@ import {
 } from '../src/core/sidebarHotReload.js';
 import { requestSessionMigration } from '../src/api/sessionApi.js';
 import { submitAccountAction } from '../src/api/accountApi.js';
+import {
+  postBridgeRelaunch,
+  postCacheRebuild,
+  postCloudSync,
+  postFxSync,
+  postPluginUpdate,
+} from '../src/api/maintenanceApi.js';
+import { triggerPluginUpdate } from '../src/store/maintenanceActions.js';
+import { uiStore } from '../src/store/uiStore.js';
 import { WINDOW_BRIDGE_KEY } from '../shared/window-bridge-protocol.mjs';
 import { createTelemetryPolling } from '../src/store/telemetryPolling.js';
 
@@ -989,4 +998,144 @@ test('frontend:F02: local HTTPS overlay recovers from CDP timeout back to HTTP w
   await remoteReq;
   assert.equal(remoteFetchCalls, 0, 'HTTPS Remote-SSH must stay strictly in CDP mode on timeout');
   assert.equal(remoteHttpsBridge.transportMode, 'cdp');
+});
+
+test('maintenanceApi propagates extended cdpTimeoutMs budgets and triggerPluginUpdate polls async 202 acceptance cleanly', async (t) => {
+  // 1. Extended CDP timeouts prevent premature 10s failures on maintenance endpoints
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const cdpBridge = {
+    port: 43823,
+    token: 'cdp-maint-tok',
+    endpointId: 'remote:test-node',
+    isRemoteEndpoint: true,
+    transportMode: 'cdp',
+  };
+  installWindow(t, {
+    location: { protocol: 'https:', origin: 'https://127.0.0.1:49800' },
+    [WINDOW_BRIDGE_KEY]: cdpBridge,
+    fetch: async () => response({ ok: true }),
+  });
+
+  const slowCases = [
+    { fn: () => postPluginUpdate(), timeoutMs: 60000, label: 'postPluginUpdate' },
+    { fn: () => postCacheRebuild(), timeoutMs: 60000, label: 'postCacheRebuild' },
+    { fn: () => postCloudSync(), timeoutMs: 25000, label: 'postCloudSync' },
+    { fn: () => postFxSync(), timeoutMs: 20000, label: 'postFxSync' },
+    { fn: () => postBridgeRelaunch({ action: 'probe' }), timeoutMs: 20000, label: 'postBridgeRelaunch' },
+  ];
+  for (const tc of slowCases) {
+    let settled = false;
+    const promise = tc.fn().catch((err) => {
+      settled = true;
+      return err;
+    });
+    await setImmediate();
+    t.mock.timers.tick(tc.timeoutMs - 1);
+    await setImmediate();
+    assert.equal(settled, false, `${tc.label} must not time out before ${tc.timeoutMs}ms`);
+    t.mock.timers.tick(1);
+    const err = await promise;
+    assert.equal(err?.code, 'CDP_TIMEOUT', `${tc.label} should time out cleanly at ${tc.timeoutMs}ms`);
+  }
+  t.mock.timers.reset();
+
+  // 2. triggerPluginUpdate polls /api/telemetry after 202 accepted and handles upgrade, concurrent click, and error notices
+  let telemetryCount = 0;
+  let scenario = 'success';
+  const httpBridge = {
+    port: 43824,
+    token: 'http-maint-tok',
+    endpointId: 'local',
+    isRemoteEndpoint: false,
+    transportMode: 'http',
+  };
+  installWindow(t, {
+    location: { protocol: 'http:', origin: 'http://127.0.0.1:43824' },
+    [WINDOW_BRIDGE_KEY]: httpBridge,
+    fetch: async (url) => {
+      const target = String(url || '');
+      if (target.includes('/api/plugin-update')) {
+        if (scenario === 'concurrent') {
+          return response({
+            ok: true,
+            accepted: true,
+            inProgress: true,
+            alreadyUpdating: true,
+            previousVersion: '1.6.4',
+            startedAtMs: Date.now() - 200,
+            cloudStatus: { isUpdating: true, currentPluginVersion: '1.6.4' },
+          }, 202);
+        }
+        return response({
+          ok: true,
+          accepted: true,
+          inProgress: true,
+          previousVersion: '1.6.4',
+          startedAtMs: Date.now(),
+          cloudStatus: { isUpdating: true, currentPluginVersion: '1.6.4' },
+        }, 202);
+      }
+      if (target.includes('/api/telemetry')) {
+        telemetryCount += 1;
+        if (scenario === 'failure') {
+          return response({
+            cloudStatus: {
+              isUpdating: false,
+              currentPluginVersion: '1.6.4',
+              lastUpdateError: '检测到未提交更改',
+              lastUpdateResult: {
+                ok: false,
+                mode: 'git',
+                message: '检测到未提交更改',
+                updatedAtMs: Date.now() + 50,
+              },
+            },
+          });
+        }
+        if (telemetryCount === 1) {
+          return response({
+            cloudStatus: { isUpdating: true, currentPluginVersion: '1.6.4' },
+          });
+        }
+        return response({
+          cloudStatus: {
+            isUpdating: false,
+            currentPluginVersion: '1.6.5',
+            lastUpdateResult: {
+              ok: true,
+              mode: 'git',
+              previousVersion: '1.6.4',
+              currentVersion: '1.6.5',
+              restarting: false,
+              message: '已升级至 v1.6.5',
+              updatedAtMs: Date.now() + 50,
+            },
+          },
+        });
+      }
+      return response({});
+    },
+  });
+
+  telemetryStore.setState({
+    endpointId: 'local',
+    telemetry: { cloudStatus: { currentPluginVersion: '1.6.4', isUpdating: false } },
+  });
+  uiStore.setState({ pluginUpdateNotice: null });
+
+  const okRes = await triggerPluginUpdate({ pollIntervalMs: 15, maxWaitMs: 2000 });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.currentVersion, '1.6.5');
+  assert.equal(uiStore.getState().pluginUpdateNotice, null);
+
+  scenario = 'failure';
+  const failRes = await triggerPluginUpdate({ pollIntervalMs: 15, maxWaitMs: 2000 });
+  assert.equal(failRes.ok, false);
+  assert.equal(uiStore.getState().pluginUpdateNotice?.message, '检测到未提交更改');
+
+  scenario = 'concurrent';
+  telemetryCount = 0;
+  const concurrentRes = await triggerPluginUpdate({ pollIntervalMs: 15, maxWaitMs: 2000 });
+  assert.equal(concurrentRes.ok, true);
+  assert.equal(concurrentRes.currentVersion, '1.6.5');
 });

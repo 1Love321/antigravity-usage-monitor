@@ -335,13 +335,17 @@ export const TopSessionHeader = defineComponent({
         telemetry?.settings?.autoUpdatePlugin
       );
       const showUpdate = Boolean(cloudStatus?.updateAvailable) && updateMode !== 'off';
+      const updatingNow = isHeaderUpdating || Boolean(cloudStatus?.isUpdating);
       patchAttr(updateBtn, 'hidden', !showUpdate);
+      patchAttr(updateBtn, 'disabled', updatingNow);
       if (showUpdate && !isHeaderUpdating) {
         patchText(
           updateBtnText,
-          cloudStatus?.latestPluginVersion
-            ? t('header.upgradeToVer', { ver: cloudStatus.latestPluginVersion })
-            : t('header.hasUpdate')
+          cloudStatus?.isUpdating
+            ? t('header.upgrading')
+            : cloudStatus?.latestPluginVersion
+              ? t('header.upgradeToVer', { ver: cloudStatus.latestPluginVersion })
+              : t('header.hasUpdate')
         );
       }
 

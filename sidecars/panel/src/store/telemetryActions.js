@@ -110,6 +110,7 @@ export function resetTelemetryForEndpointSwitch() {
   resetConsumptionCacheScope();
   abortSidecarApiKey('telemetry-poll');
   abortSidecarApiKey('telemetry-force');
+  abortSidecarApiKey('telemetry-update-poll');
   abortSidecarApiKey('consumption-range');
   abortSidecarApiKey('consumption-presets');
   abortSidecarApiKey('conversation-switch');
@@ -127,8 +128,8 @@ export function resetTelemetryForEndpointSwitch() {
   }, { sync: true });
 }
 
-export async function fetchTelemetry({ force = false } = {}) {
-  if (!force && activeForceCount > 0) {
+export async function fetchTelemetry({ force = false, silent = false } = {}) {
+  if (!force && !silent && activeForceCount > 0) {
     return telemetryStore.getState().telemetry;
   }
 
@@ -160,12 +161,39 @@ export async function fetchTelemetry({ force = false } = {}) {
     if (current.customStartMs > 0) params.set('startMs', String(current.customStartMs));
     if (current.customEndMs > 0) params.set('endMs', String(current.customEndMs));
   }
-  if (force) params.set('force', '1');
+  if (force && !silent) params.set('force', '1');
   params.set('stepDetails', 'display');
   if (shouldOmitOverlaySteps()) {
     params.set('includeSteps', '0');
   }
 
+  if (silent) {
+    const silentEpoch = telemetryReadEpoch;
+    const silentCtx = captureEndpointContext(() => silentEpoch === telemetryReadEpoch);
+    const silentParams = new URLSearchParams();
+    silentParams.set('includeSteps', '0');
+    if (lastReceivedConversationList?.revision) {
+      silentParams.set('conversationsRevision', lastReceivedConversationList.revision);
+    }
+    if (lastReceivedUsageDisplay?.revision) {
+      silentParams.set('usageDisplayRevision', lastReceivedUsageDisplay.revision);
+    }
+    try {
+      const payload = await queryTelemetry(silentParams, 'telemetry-update-poll', silentCtx, {
+        cdpTimeoutMs: 10000,
+      });
+      if (!silentCtx.isValid() || !payload || typeof payload !== 'object') return null;
+      if (payload.cloudStatus) {
+        const cur = telemetryStore.getState().telemetry;
+        if (cur) {
+          telemetryStore.setState({ telemetry: { ...cur, cloudStatus: payload.cloudStatus } });
+        }
+      }
+      return payload;
+    } catch {
+      return null;
+    }
+  }
   if (force) {
     inFlightTelemetryPoll = null;
     return requestTelemetry(params, true);
@@ -206,6 +234,7 @@ async function requestTelemetry(params, force) {
   const reqStartMs = Number(params.get('startMs') || 0);
   const reqEndMs = Number(params.get('endMs') || 0);
   const startMs = Date.now();
+  const abortKey = force ? 'telemetry-force' : 'telemetry-poll';
 
   if (force) {
     activeForceCount += 1;
@@ -230,7 +259,7 @@ async function requestTelemetry(params, force) {
     const previousUsageDisplay = force ? null : lastReceivedUsageDisplay;
     params.set('usageDisplayRevision', previousUsageDisplay?.revision || '');
     const cdpTimeoutMs = force ? 20000 : 10000;
-    let payload = await queryTelemetry(params, force ? 'telemetry-force' : 'telemetry-poll', context, {
+    let payload = await queryTelemetry(params, abortKey, context, {
       cdpTimeoutMs,
     });
     if (!context.isValid()) return null;
@@ -252,7 +281,7 @@ async function requestTelemetry(params, force) {
       if (stepsMismatch) fullParams.set('stepRevision', '');
       if (listMismatch) fullParams.set('conversationsRevision', '');
       if (usageDisplayMismatch) fullParams.set('usageDisplayRevision', '');
-      payload = await queryTelemetry(fullParams, force ? 'telemetry-force' : 'telemetry-poll', context, {
+      payload = await queryTelemetry(fullParams, abortKey, context, {
         cdpTimeoutMs,
       });
       if (!context.isValid()) return null;
