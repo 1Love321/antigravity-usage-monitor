@@ -27,6 +27,13 @@ import {
 import { isEquivalentTelemetry } from '../src/store/telemetryReconcile.js';
 import { setI18nLanguage } from '../src/i18n/index.js';
 import { SettingsGeneralTab } from '../src/views/settings/SettingsGeneralTab.js';
+import { ConsumptionView } from '../src/views/ConsumptionView.js';
+import { createTrendAreaChart } from '../src/components/charts/TrendAreaChart.js';
+import { createSessionLineChart } from '../src/components/charts/SessionLineChart.js';
+import { createModelFitChart } from '../src/components/charts/ModelFitChart.js';
+import { SafetyMonitorCard } from '../src/components/widgets/SafetyMonitorCard.js';
+import { telemetryStore } from '../src/store/telemetryState.js';
+import { uiStore } from '../src/store/uiStore.js';
 import { renderCliUsageReport } from '../backend/cli/usage-render.mjs';
 
 test('tokenUnitMode schema defaults to compact (k/M/B) and normalizes aliases safely', () => {
@@ -253,4 +260,174 @@ test('CLI usage report respects settings.tokenUnitMode for zh-CN cjk formatting'
   );
   assert.match(compactOut, /80\.0k/);
   assert.match(compactOut, /150\.0M/);
+});
+
+test('ConsumptionView, SafetyMonitorCard, and charts re-render when tokenUnitMode changes on unchanged data', async (t) => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevFetch = globalThis.fetch;
+  const prevMode = getTokenUnitMode();
+  const prevTelState = telemetryStore.getState();
+  const prevUiState = uiStore.getState();
+  const { document, window } = createMockDom();
+  globalThis.document = document;
+  globalThis.window = window;
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, presets: {} }) });
+
+  let view = null;
+  let trendChart = null;
+  let lineChart = null;
+  let fitChart = null;
+  let safetyCard = null;
+  let koTab = null;
+
+  t.after(() => {
+    view?.destroy?.();
+    trendChart?.destroy?.();
+    lineChart?.destroy?.();
+    fitChart?.destroy?.();
+    safetyCard?.destroy?.();
+    koTab?.destroy?.();
+    telemetryStore.setState(prevTelState);
+    uiStore.setState(prevUiState);
+    setTokenUnitMode(prevMode);
+    setI18nLanguage('auto');
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.fetch = prevFetch;
+  });
+
+  setI18nLanguage('zh-CN');
+  setTokenUnitMode('compact');
+
+  // 1. TrendAreaChart peak badge updates on tokenUnitMode change with identical series
+  trendChart = createTrendAreaChart();
+  const trendSlots = [
+    { startMs: Date.parse('2026-12-01T00:00:00Z'), label: '12/01', tokens: 80_000, inputTokens: 60_000, outputTokens: 20_000, costUsd: 0.4, calls: 2 },
+    { startMs: Date.parse('2026-12-02T00:00:00Z'), label: '12/02', tokens: 150_000_000, inputTokens: 100_000_000, outputTokens: 50_000_000, costUsd: 12, calls: 8 },
+  ];
+  trendChart.update(trendSlots);
+  assert.match(trendChart.el.textContent, /150\.00M/);
+  setTokenUnitMode('cjk');
+  trendChart.update(trendSlots);
+  assert.match(trendChart.el.textContent, /1\.5亿/);
+  assert.doesNotMatch(trendChart.el.textContent, /150\.00M/);
+
+  // 2. SessionLineChart summaryBadge and multi-series legend update on tokenUnitMode change
+  setTokenUnitMode('compact');
+  lineChart = createSessionLineChart();
+  const sampleSteps = [
+    { stepIndex: 1, modelKey: 'm-a', modelShort: 'Model A', inputTokens: 40_000, cacheReadTokens: 10_000, outputTokens: 30_000, contextTokens: 80_000, tokPerSec: 50, ttftSec: 1.2 },
+    { stepIndex: 2, modelKey: 'm-b', modelShort: 'Model B', inputTokens: 60_000, cacheReadTokens: 20_000, outputTokens: 40_000, contextTokens: 120_000, tokPerSec: 60, ttftSec: 1.0 },
+  ];
+  const resCompact = lineChart.update({ steps: sampleSteps, metric: 'totalTokens', modelGroupKeys: ['Model A', 'Model B'] });
+  assert.match(resCompact.summaryBadge, /200\.0k/);
+  assert.match(lineChart.el.textContent, /80\.0k/);
+  setTokenUnitMode('cjk');
+  const resCjk = lineChart.update({ steps: sampleSteps, metric: 'totalTokens', modelGroupKeys: ['Model A', 'Model B'] });
+  assert.match(resCjk.summaryBadge, /20万/);
+  assert.match(lineChart.el.textContent, /8万/);
+
+  // 3. ModelFitChart does not stay pinned on stale dataPreSig when tokenUnitMode changes
+  setTokenUnitMode('compact');
+  fitChart = createModelFitChart();
+  const fitCompact = fitChart.update({ steps: sampleSteps, metric: 'tps', modelGroupKeys: ['Model A'] });
+  assert.equal(fitCompact.sampleCount, 1);
+  setTokenUnitMode('cjk');
+  const fitCjk = fitChart.update({ steps: sampleSteps, metric: 'tps', modelGroupKeys: ['Model A'] });
+  assert.equal(fitCjk.sampleCount, 1);
+
+  // 4. SafetyMonitorCard token range updates on tokenUnitMode change
+  setTokenUnitMode('compact');
+  safetyCard = SafetyMonitorCard({});
+  const safetyArgs = {
+    enabled: true,
+    safetyMonitor: {
+      enabled: true,
+      window5h: { flashLiteCalls: 3, heavyCalls: 1, totalStreamGen: 4, hiddenStreamGen: 1, estInputTokensLower: 20_000, estInputTokensUpper: 80_000 },
+      alerts: {},
+    },
+    safetyRange: { flashLiteCalls: 3, heavyCalls: 1, totalStreamGen: 4, hiddenStreamGen: 1, estInputTokensLower: 20_000, estInputTokensUpper: 80_000 },
+    rangeKey: 'today',
+    rangeLabel: '今日',
+    dateSpan: '12/02',
+  };
+  safetyCard.refs.update(safetyArgs);
+  assert.match(safetyCard.el.textContent, /20\.0k/);
+  assert.match(safetyCard.el.textContent, /80\.0k/);
+  setTokenUnitMode('cjk');
+  safetyCard.refs.update(safetyArgs);
+  assert.match(safetyCard.el.textContent, /2万/);
+  assert.match(safetyCard.el.textContent, /8万/);
+
+  // 5. ConsumptionView renderTuple invalidates when settings.tokenUnitMode changes on identical consumption object
+  setTokenUnitMode('compact');
+  uiStore.setState({ activeTab: 'consumption', activeView: 'consumption', settingsOpen: false });
+  const sharedCons = {
+    revision: 1,
+    range: '7d',
+    account: {
+      totalTokens: 150_000_000,
+      inputTokens: 80_000_000,
+      cacheReadTokens: 50_000_000,
+      outputTokens: 20_000_000,
+      thinkingTokens: 5_000_000,
+      responseTokens: 15_000_000,
+      cacheHitPct: 38.5,
+      costUsd: 12.5,
+      calls: 10,
+      sessions: 2,
+    },
+    trendSeries: trendSlots,
+    topConversations: [],
+    topWorkspaces: [],
+    sourcesBreakdown: [],
+    monthlyYear: 2026,
+    monthlySeries: [],
+  };
+  const sharedModels = [];
+  telemetryStore.setState({
+    range: '7d',
+    telemetry: {
+      settings: { ...DEFAULT_SETTINGS_SCHEMA, language: 'zh-CN', tokenUnitMode: 'compact' },
+      consumption: sharedCons,
+      modelBreakdown: sharedModels,
+      quotas: { pools: [] },
+      endpoint: { isRemote: false },
+    },
+  });
+  view = ConsumptionView({});
+  assert.match(view.el.textContent, /150\.00M/);
+
+  setTokenUnitMode('cjk');
+  telemetryStore.setState(
+    {
+      telemetry: {
+        ...telemetryStore.getState().telemetry,
+        settings: { ...DEFAULT_SETTINGS_SCHEMA, language: 'zh-CN', tokenUnitMode: 'cjk' },
+      },
+    },
+    { sync: true }
+  );
+  await Promise.resolve();
+  assert.match(view.el.textContent, /1\.5亿/);
+  assert.doesNotMatch(view.el.textContent, /150\.00M/);
+
+  // 6. ko-KR selector label matches actual 万 / 亿 output instead of mixing Hangul 만 / 억
+  setI18nLanguage('ko-KR');
+  setTokenUnitMode('compact');
+  koTab = SettingsGeneralTab({});
+  koTab.refs.renderSettings({
+    ...DEFAULT_SETTINGS_SCHEMA,
+    language: 'ko-KR',
+    tokenUnitMode: 'compact',
+  });
+  const koTrigger = koTab.refs.tokenUnitSelect.el.querySelector('.select-trigger');
+  koTrigger.dispatchEvent({ type: 'click', stopPropagation() {} });
+  const koOpts = Array.from(koTab.refs.tokenUnitSelect.el.querySelectorAll('.select-option')).map(
+    (el) => el.textContent || ''
+  );
+  const koCjkText = koOpts.find((txt) => txt.includes('万 / 亿'));
+  assert.ok(koCjkText, 'ko-KR cjk option must display 万 / 亿 units');
+  assert.doesNotMatch(koCjkText, /만 \/ 억/, 'ko-KR cjk option must not claim Hangul 만 / 억 when outputting 万 / 亿');
 });

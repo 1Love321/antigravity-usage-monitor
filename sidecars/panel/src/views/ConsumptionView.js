@@ -15,7 +15,7 @@ import { createConsumptionBreakdownPanel } from '../features/consumption/Consump
 import { defineComponent } from '../core/component.js';
 import { h, patchAttr, patchText } from '../core/domPatch.js';
 
-import { formatDateSpanBadge, formatFxRateCaption, formatPctNumber, formatQuotaPoolLabel, formatSecondaryCostApprox, formatTokensPrecise, formatUsd } from '../core/formatters.js';
+import { formatDateSpanBadge, formatFxRateCaption, formatPctNumber, formatQuotaPoolLabel, formatSecondaryCostApprox, formatTokensPrecise, formatUsd, getEffectiveTokenUnitSig } from '../core/formatters.js';
 import {
   buildModelDisplaySettingsSig,
   normalizeModelDisplayMode,
@@ -605,6 +605,8 @@ export const ConsumptionView = defineComponent({
       const monthlyYear = cons.monthlyYear || now.getFullYear();
       const locale = i18nStore.getState().locale;
       const displayCurrency = normalizeDisplayCurrency(slice.displayCurrency);
+      const tokenUnitMode = normalizeTokenUnitMode(slice.tokenUnitMode);
+      const tokenUnitSig = getEffectiveTokenUnitSig(locale);
       const fxStatus = slice.fxStatus || null;
       const fxStatusSig = fxStatus
         ? `${fxStatus.source || 'builtin'}|${fxStatus.date || ''}|${Number(fxStatus.fetchedAtMs || 0)}`
@@ -613,6 +615,8 @@ export const ConsumptionView = defineComponent({
       const renderTuple = [
         locale,
         displayCurrency,
+        tokenUnitMode,
+        tokenUnitSig,
         fxStatusSig,
         slice.range,
         activePoolFilter,

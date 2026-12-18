@@ -12,7 +12,7 @@ import {
   patchStyleVar,
   patchText,
 } from '../../core/domPatch.js';
-import { formatPctNumber, formatTokens } from '../../core/formatters.js';
+import { formatPctNumber, formatTokens, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { scaleBucketsExact } from '../../../shared/telemetry-display-rules.mjs';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
@@ -136,6 +136,7 @@ function buildSafetyCardSignature({
   const al = safetyMonitor?.alerts || {};
   return [
     locale,
+    getEffectiveTokenUnitSig(locale),
     'on',
     rangeKey || '',
     rangeLabel || '',

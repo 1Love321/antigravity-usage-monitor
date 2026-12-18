@@ -8,7 +8,7 @@ import {
   findWidthMorphingPopover,
   resolvePopoverMorphWidthDelta,
 } from '../../core/geometry.js';
-import { formatTokens } from '../../core/formatters.js';
+import { formatTokens, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { formatStepAnomalyInlineSummary } from '../../domain/stepDiagnostics.js';
 import { resolveModelDisplayInfo } from '../../domain/modelPresentation.js';
 import { buildModelDisplaySettingsSig } from '../../../shared/settings-normalization.mjs';
@@ -725,7 +725,8 @@ export function createModelFitChart() {
               : s.costUsd ?? '';
       preStepParts += `${s.stepIndex ?? i},${s.agentIndex ?? 0},${s.isFailedAttemptStep ? 1 : 0},${s.isCompactionStep ? 1 : 0},${s.modelKey || s.modelShort || s.modelLabel || ''},${metricRaw},${s.contextTokens || 0},${s.cacheHitPct ?? ''},${s.anomalySig || ''};`;
     }
-    const dataPreSig = `${locale}|${metric}|${showAgentPrefix}|${buildModelDisplaySettingsSig(displaySettings)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
+    const tokenUnitSig = getEffectiveTokenUnitSig(locale);
+    const dataPreSig = `${locale}|${tokenUnitSig}|${metric}|${showAgentPrefix}|${buildModelDisplaySettingsSig(displaySettings)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
     if (dataPreSig === lastDataPreSig && cachedPrepared) {
       if (lastRenderedViewW !== viewW) {
         renderProjectedFromPrepared(cachedPrepared, { skipMorph: _skipMorph });
@@ -907,7 +908,7 @@ export function createModelFitChart() {
       }
 
       const dataSig =
-        `multi|${locale}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+        `multi|${locale}|${tokenUnitSig}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
         seriesList
           .map(
             (s) =>
@@ -1011,7 +1012,7 @@ export function createModelFitChart() {
     });
 
     const dataSig =
-      `single|${locale}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+      `single|${locale}|${tokenUnitSig}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
       baseSamples
         .map(
           (s) => `${s.xVal}:${s.rawVal.toFixed(4)}:${s.fitVal.toFixed(4)}:${s.st?.anomalySig || ''}`

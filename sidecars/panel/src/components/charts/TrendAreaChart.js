@@ -13,7 +13,7 @@ import {
   patchStyleVar,
   patchText,
 } from '../../core/domPatch.js';
-import { formatDateSpanBadge, formatShortMonthName, formatTokensPrecise, formatTrendSlotFullLabel, formatUsd } from '../../core/formatters.js';
+import { formatDateSpanBadge, formatShortMonthName, formatTokensPrecise, formatTrendSlotFullLabel, formatUsd, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { SVG_NS } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
 import { createConsumptionBreakdownContent } from '../widgets/ConsumptionTooltipContent.js';
@@ -1319,7 +1319,7 @@ export function createTrendAreaChart({ onSelectSlot = null } = {}) {
     patchText(hmMoreEl, t('chart.trend.hmMore'));
 
     const sig =
-      `${locale}|${useHeatmap ? `hm:${currentHmMode}` : `line:${viewW}`}|` +
+      `${locale}|${getEffectiveTokenUnitSig(locale)}|${useHeatmap ? `hm:${currentHmMode}` : `line:${viewW}`}|` +
       slots
         .map((s) => {
           const mSig = Array.isArray(s?.modelSegments)

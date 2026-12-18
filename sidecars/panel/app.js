@@ -12765,10 +12765,10 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "settings.gen.tokenUnitDesc": "패널, 차트 및 리포트의 토큰 수 축약 단위",
 "settings.gen.tokenUnitCompact": "국제 표기 (k / M / B)",
 "settings.gen.tokenUnitCompactSub": "예: 12.5k · 1.2M · 1.50B",
-"settings.gen.tokenUnitCjk": "만 / 억 표기 ({units})",
+"settings.gen.tokenUnitCjk": "중문 단위 ({units})",
 "settings.gen.tokenUnitCjkSub": "예: 1.25{tenThousand} · 1.50{hundredMillion}",
 "settings.gen.tokenUnitAuto": "UI 언어 따르기 ({active})",
-"settings.gen.tokenUnitAutoSub": "중국어·일본어는 만/억, 기타 언어는 k / M / B 사용",
+"settings.gen.tokenUnitAutoSub": "중국어·일본어는 万/亿, 기타 언어는 k / M / B 사용",
 "settings.gen.themeAccent": "강조 색상",
 "settings.gen.themeAccentDesc": "버튼, 강조 표시 및 차트의 기본 강조 색상",
 "settings.gen.accentHost": "호스트 따르기",
@@ -41341,7 +41341,7 @@ patchAttr(hmGridEl,'aria-label',t('chart.trend.hmAria'));
 patchText(hmLessEl,t('chart.trend.hmLess'));
 patchText(hmMoreEl,t('chart.trend.hmMore'));
 const sig =
-`${locale}|${useHeatmap ? `hm:${currentHmMode}` : `line:${viewW}`}|` +
+`${locale}|${getEffectiveTokenUnitSig(locale)}|${useHeatmap ? `hm:${currentHmMode}` : `line:${viewW}`}|` +
 slots
 .map((s)=>{
 const mSig = Array.isArray(s?.modelSegments)
@@ -42959,6 +42959,7 @@ clearHover();
 return{summaryBadge: lastSummaryBadge};
 }
 const locale = getEffectiveLocale();
+const tokenUnitSig = getEffectiveTokenUnitSig(locale);
 const extColorSig = modelColorByGroup
 ? Array.from(modelColorByGroup.entries())
 .map(([k,v])=> `${k}=${v}`)
@@ -42969,7 +42970,7 @@ for(let i = 0;i < matchedSteps.length;i += 1){
 const s = matchedSteps[i];
 preStepParts += `${s.stepIndex ?? i},${s.agentIndex ?? 0},${s.modelKey || s.modelShort || ''},${s.inputTokens || 0},${s.cacheReadTokens || 0},${s.outputTokens || 0},${s.contextTokens || 0},${s.tokPerSec ?? ''},${s.ttftSec ?? ''},${s.costUsd ?? ''},${s.anomalySig || ''};`;
 }
-const dataPreSig = `${locale}|${metric}|${showAgentPrefix}|${buildModelDisplaySettingsSig(displaySettings)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
+const dataPreSig = `${locale}|${tokenUnitSig}|${metric}|${showAgentPrefix}|${buildModelDisplaySettingsSig(displaySettings)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
 if(dataPreSig === lastDataPreSig && cachedPrepared){
 if(lastRenderedViewW !== viewW){
 renderProjectedFromPrepared(cachedPrepared,{skipMorph: _skipMorph});
@@ -43131,7 +43132,7 @@ const colorSig = Array.from(modelColorMap.entries())
 .map(([k,v])=> `${k}=${v}`)
 .join(',');
 const dataSig =
-`${locale}|${metric}|${showAgentPrefix}|${isMultiCompare ? 'multi' : 'single'}:${targetKeys.join(',')}|${colorSig}|` +
+`${locale}|${tokenUnitSig}|${metric}|${showAgentPrefix}|${isMultiCompare ? 'multi' : 'single'}:${targetKeys.join(',')}|${colorSig}|` +
 rawItems
 .map(
 (p)=>
@@ -44193,7 +44194,8 @@ metric === 'tps'
 : s.costUsd ?? '';
 preStepParts += `${s.stepIndex ?? i},${s.agentIndex ?? 0},${s.isFailedAttemptStep ? 1 : 0},${s.isCompactionStep ? 1 : 0},${s.modelKey || s.modelShort || s.modelLabel || ''},${metricRaw},${s.contextTokens || 0},${s.cacheHitPct ?? ''},${s.anomalySig || ''};`;
 }
-const dataPreSig = `${locale}|${metric}|${showAgentPrefix}|${buildModelDisplaySettingsSig(displaySettings)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
+const tokenUnitSig = getEffectiveTokenUnitSig(locale);
+const dataPreSig = `${locale}|${tokenUnitSig}|${metric}|${showAgentPrefix}|${buildModelDisplaySettingsSig(displaySettings)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
 if(dataPreSig === lastDataPreSig && cachedPrepared){
 if(lastRenderedViewW !== viewW){
 renderProjectedFromPrepared(cachedPrepared,{skipMorph: _skipMorph});
@@ -44364,7 +44366,7 @@ s.baseSamples = baseSamples;
 totalSampleCount += baseSamples.length;
 }
 const dataSig =
-`multi|${locale}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+`multi|${locale}|${tokenUnitSig}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
 seriesList
 .map(
 (s)=>
@@ -44460,7 +44462,7 @@ compareHint: '',
 };
 });
 const dataSig =
-`single|${locale}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+`single|${locale}|${tokenUnitSig}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
 baseSamples
 .map(
 (s)=> `${s.xVal}:${s.rawVal.toFixed(4)}:${s.fitVal.toFixed(4)}:${s.st?.anomalySig || ''}`
@@ -59907,6 +59909,7 @@ const w5 = safetyMonitor?.window5h ||{};
 const al = safetyMonitor?.alerts ||{};
 return[
 locale,
+getEffectiveTokenUnitSig(locale),
 'on',
 rangeKey || '',
 rangeLabel || '',
@@ -85270,6 +85273,8 @@ const currentMonthIdx = now.getMonth();
 const monthlyYear = cons.monthlyYear || now.getFullYear();
 const locale = i18nStore.getState().locale;
 const displayCurrency = normalizeDisplayCurrency(slice.displayCurrency);
+const tokenUnitMode = normalizeTokenUnitMode(slice.tokenUnitMode);
+const tokenUnitSig = getEffectiveTokenUnitSig(locale);
 const fxStatus = slice.fxStatus || null;
 const fxStatusSig = fxStatus
 ? `${fxStatus.source || 'builtin'}|${fxStatus.date || ''}|${Number(fxStatus.fetchedAtMs || 0)}`
@@ -85278,6 +85283,8 @@ const selection = ranking.getSelection();
 const renderTuple =[
 locale,
 displayCurrency,
+tokenUnitMode,
+tokenUnitSig,
 fxStatusSig,
 slice.range,
 activePoolFilter,
