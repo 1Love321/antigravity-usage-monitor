@@ -225,6 +225,151 @@ export function isSqliteBusyError(err) {
 }
 
 /**
+ * 判断异常是否源自 SQLite 引擎（而非调用方回调中的纯 JS 逻辑错误），
+ * 用于 `immutable=1` 只读回退路径避免重复执行抛出普通 JS 异常的查询回调。
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function isSqliteError(err) {
+  if (!err || typeof err !== 'object') return false;
+  if (err.code === 'ERR_SQLITE_ERROR' || Number.isInteger(err.errcode)) return true;
+  const msg = String(err.message || err.errstr || err.code || '');
+  return /SQLITE_|database is locked|database disk image is malformed|file is not a database|unable to open database|disk I\/O error/i.test(
+    msg
+  );
+}
+
+const SQLITE_IMMUTABLE_RACE_PRIMARY_CODES = new Set([
+  5, // SQLITE_BUSY
+  6, // SQLITE_LOCKED
+  8, // SQLITE_READONLY
+  10, // SQLITE_IOERR
+  11, // SQLITE_CORRUPT
+  14, // SQLITE_CANTOPEN
+  15, // SQLITE_PROTOCOL
+  17, // SQLITE_SCHEMA
+  26, // SQLITE_NOTADB
+]);
+
+const SQLITE_IMMUTABLE_RACE_MSG_RE =
+  /SQLITE_(?:BUSY|LOCKED|READONLY|IOERR|CORRUPT|CANTOPEN|PROTOCOL|SCHEMA|NOTADB)|database is locked|database disk image is malformed|file is not a database|unable to open database|disk I\/O error/i;
+
+/**
+ * 判断 `immutable=1` 只读模式下抛出的异常是否可能源自并发写/checkpoint 竞态，决定是否退回常规只读重试：
+ * - 非 SQLite 异常（回调内纯 JS 错）绝不重试；
+ * - 锁/I/O/损坏/Schema 变更类 SQLite 异常立即回退常规只读；
+ * - 确定性 `SQLITE_ERROR`（如缺表 `no such table`、缺列）仅在磁盘已出现活跃辅助文件时回退，
+ *   防止静态库上的缺表探测无谓退回常规只读并在磁盘遗留 `-wal`/`-shm`。
+ *
+ * @param {unknown} err
+ * @param {string} dbPath
+ * @returns {boolean}
+ */
+export function shouldFallbackFromImmutableRead(err, dbPath) {
+  if (!isSqliteError(err)) return false;
+  if (Number.isInteger(err.errcode)) {
+    if (SQLITE_IMMUTABLE_RACE_PRIMARY_CODES.has(err.errcode & 0xff)) {
+      return true;
+    }
+    return hasActiveSqliteSidecars(dbPath);
+  }
+  const msg = String(err.message || err.errstr || err.code || '');
+  if (SQLITE_IMMUTABLE_RACE_MSG_RE.test(msg)) return true;
+  return hasActiveSqliteSidecars(dbPath);
+}
+
+/**
+ * 将本地绝对文件路径编码为 SQLite 只读不可变 URI（`file:///...?immutable=1`），
+ * 零新增 `node:url` 依赖以兼容 VM 单测沙箱与 Windows/POSIX 路径。
+ * 遇到 `:memory:`、已是 `file:` URI、Windows UNC/设备路径（`\\...` / `//host/...`）、非绝对路径或非法字符时返回空字符串。
+ *
+ * @param {string} dbPath
+ * @returns {string}
+ */
+export function toSqliteImmutableFileUri(dbPath) {
+  if (!dbPath || typeof dbPath !== 'string' || dbPath.includes('\0')) return '';
+  if (dbPath === ':memory:' || dbPath.startsWith('file:')) return '';
+  // 拒绝 Windows UNC 与设备前缀（标准 node:sqlite 未启用 SQLITE_ALLOW_URI_AUTHORITY，
+  // 且 file://localhost/... 会被 SQLite 剥离 authority 误开本地路径）
+  if (dbPath.startsWith('\\\\')) return '';
+  const encodePathSegments = (rawPath) => {
+    try {
+      return rawPath
+        .split('/')
+        .map((seg) => encodeURIComponent(seg))
+        .join('/');
+    } catch {
+      return '';
+    }
+  };
+
+  // POSIX 绝对路径：/Users/.../foo.db -> file:///Users/.../foo.db?immutable=1
+  // 按 POSIX.1 规范，恰好两根前导斜杠 `//host/...` 属于实现定义/Windows 正斜杠 UNC，保守跳过；三根及以上等价于单 `/`
+  if (dbPath.startsWith('/')) {
+    if (/^\/\/[^/]/.test(dbPath)) return '';
+    const normalized = dbPath.replace(/^\/+/, '/');
+    if (normalized === '/') return '';
+    const encoded = encodePathSegments(normalized);
+    return encoded ? `file://${encoded}?immutable=1` : '';
+  }
+  // Windows 盘符绝对路径：C:\Users\...\foo.db -> file:///C:/Users/.../foo.db?immutable=1
+  if (/^[A-Za-z]:[\\/]/.test(dbPath)) {
+    const normalized = dbPath.replace(/\\/g, '/').replace(/^([A-Za-z]:)\/+/, '$1/');
+    const drive = normalized.slice(0, 2);
+    const rest = normalized.slice(2);
+    if (rest === '/') return '';
+    const encoded = encodePathSegments(rest);
+    return encoded ? `file:///${drive}${encoded}?immutable=1` : '';
+  }
+  return '';
+}
+
+function hasActiveSqliteSidecars(dbPath, walStat = null) {
+  if (walStat && Number(walStat.size || 0) > 0) return true;
+  if (typeof statSync !== 'function') return true;
+  try {
+    const walSt = statSync(`${dbPath}-wal`, { throwIfNoEntry: false });
+    if (walSt && Number(walSt.size || 0) > 0) return true;
+    if (statSync(`${dbPath}-shm`, { throwIfNoEntry: false })) return true;
+    const journalSt = statSync(`${dbPath}-journal`, { throwIfNoEntry: false });
+    if (journalSt && Number(journalSt.size || 0) > 0) return true;
+    return false;
+  } catch {
+    // 无法探测辅助文件状态时保守走常规只读打开
+    return true;
+  }
+}
+
+/**
+ * 以零写盘副作用优先打开只读 SQLite 数据库：
+ * - 当使用原生 `node:sqlite` 且无活跃辅助文件（`-wal` 不存在或为 0 字节、无 `-shm` 共享内存文件、无非空 `-journal`）时，
+ *   使用 `file://...?immutable=1` 只读打开，避免 SQLite 为静态 WAL 库创建并遗留 `0B .db-wal` 与 `32 KiB .db-shm`；
+ * - 当存在活跃 `-shm`、非空 `-wal` / `-journal` 或 URI 打开不受支持时，自动走常规 `{ readOnly: true }` 以保证锁安全与最新 WAL 可见性。
+ *
+ * @param {Function} DatabaseSync
+ * @param {string} dbPath
+ * @param {{ walStat?: import('node:fs').Stats | null, allowImmutable?: boolean }} [options={}]
+ * @returns {{ db: any, usedImmutable: boolean }}
+ */
+export function openReadOnlySqliteDb(DatabaseSync, dbPath, { walStat = null, allowImmutable = true } = {}) {
+  const isMockCtor =
+    typeof globalThis.DatabaseSync === 'function' && DatabaseSync === globalThis.DatabaseSync;
+  if (allowImmutable && !isMockCtor) {
+    const immutableUri = toSqliteImmutableFileUri(dbPath);
+    if (immutableUri && !hasActiveSqliteSidecars(dbPath, walStat)) {
+      try {
+        const db = new DatabaseSync(immutableUri, { readOnly: true });
+        return { db, usedImmutable: true };
+      } catch {
+        // 若当前 SQLite 运行时拒绝 URI 参数则透明回退至常规只读路径
+      }
+    }
+  }
+  return { db: new DatabaseSync(dbPath, { readOnly: true }), usedImmutable: false };
+}
+
+/**
  * 以只读模式打开 SQLite 数据库执行查询并在 `finally` 中立即关闭连接，避免长连接阻塞宿主 WAL checkpoint。
  * 打开前先执行无锁头部就绪校验；遇到瞬时锁竞争（`SQLITE_BUSY`）时自动重试 1 次。
  *
@@ -243,10 +388,14 @@ export function withReadOnlySqliteDb(
   if (!isSqliteDbReadyForRead(dbPath, { dbStat, walStat, skipWalStat })) return null;
   const attempts = Math.max(1, Math.floor(Number(maxAttempts) || 2));
   const timeout = Math.max(50, Math.floor(Number(busyTimeoutMs) || 1000));
+  let allowImmutable = true;
   for (let attempt = 0; attempt < attempts; attempt++) {
     let db = null;
+    let usedImmutable = false;
     try {
-      db = new DatabaseSync(dbPath, { readOnly: true });
+      const opened = openReadOnlySqliteDb(DatabaseSync, dbPath, { walStat, allowImmutable });
+      db = opened.db;
+      usedImmutable = opened.usedImmutable;
       try {
         db.exec(`PRAGMA busy_timeout = ${timeout};`);
       } catch {
@@ -254,6 +403,12 @@ export function withReadOnlySqliteDb(
       }
       return queryFn(db);
     } catch (err) {
+      if (usedImmutable && shouldFallbackFromImmutableRead(err, dbPath)) {
+        // 极罕见竞态：打开瞬间宿主恰好触发并发写入/checkpoint，关闭旧句柄后退回常规只读重试（不消耗 busy 重试配额）
+        allowImmutable = false;
+        attempt -= 1;
+        continue;
+      }
       if (attempt + 1 < attempts && isSqliteBusyError(err)) {
         continue;
       }

@@ -69,7 +69,7 @@ import {
   finalizeScannerConversations,
 } from './conversation-family.mjs';
 import { existsSync } from 'node:fs';
-import { getEndpointCacheStore, getRegisteredRemoteEndpoint } from '../upstream/endpoints.mjs';
+import { getEndpointCacheStore, getRegisteredRemoteEndpoint, isTrueRemoteEndpoint } from '../upstream/endpoints.mjs';
 import { hasBuiltinNodeSqlite } from '../storage/sqlite/client.mjs';
 import {
   hasDroppedContextGroups,
@@ -108,7 +108,7 @@ const LS_SCAN_FOREGROUND_BUDGET = 16;
  * @returns {Set<string> | null}
  */
 export function collectAuthoritativeLiveCascadeIds(endpoint = null) {
-  if (endpoint && endpoint.isRemote) {
+  if (isTrueRemoteEndpoint(endpoint)) {
     return endpoint.lastKnownLiveCascadeIds instanceof Set
       ? new Set(endpoint.lastKnownLiveCascadeIds)
       : null;
@@ -228,7 +228,7 @@ export async function enumerateAndSyncConversations({
   expectedGeneration = null,
   endpoint = null,
 }) {
-  const isRemote = Boolean(endpoint && endpoint.isRemote);
+  const isRemote = isTrueRemoteEndpoint(endpoint);
   const scanGeneration =
     !isRemote && Number.isInteger(expectedGeneration)
       ? expectedGeneration
@@ -302,7 +302,7 @@ export async function enumerateAndSyncConversations({
     // 先处理已就绪的文件监听事件，再使用历史会话的文件元数据。
     if (!forceRefresh && hasActiveWatchers) await lsScanYieldMacrotask();
   }
-  const { diskConvMap, canonicalIdByLower, summariesByLower, mergedSideQuestionParents, localSummaryByLower, sqliteAvailable, observedLiveIds, hasConfirmedLocalAuthority, hiddenArchivedIds, hasAuthoritativeSourceSnapshot } = prepareScannerSourceSnapshot({
+  const { diskConvMap, canonicalIdByLower, summariesByLower, mergedSideQuestionParents, localSummaryByLower, sqliteAvailable, observedLiveIds, hasConfirmedLocalAuthority, hiddenArchivedIds, hasAuthoritativeSourceSnapshot, probedRequestedCidLower } = prepareScannerSourceSnapshot({
     diskScan,
     isRemote,
     forceRefresh,
@@ -316,6 +316,7 @@ export async function enumerateAndSyncConversations({
     cacheWriteState,
     summariesAvailable,
     endpoint,
+    requestedConvId,
   });
 
     const normalizedPollAccount = normalizeScannerOwnerAccount(currentAccountName);
@@ -438,7 +439,9 @@ export async function enumerateAndSyncConversations({
       nowSweepMs - latestLocalTouchMs <= STALE_LOCAL_RUNNING_MAX_AGE_MS
         ? 'CASCADE_RUN_STATUS_RUNNING'
         : 'IDLE';
-    const baseConvStatus = item ? (isKilled ? 'IDLE' : item?.status || '') : localStatus;
+    const localRunning = !isRemote && summariesFromLocalDb &&
+      item?.status === 'CASCADE_RUN_STATUS_RUNNING';
+    const baseConvStatus = !item || localRunning ? localStatus : isKilled ? 'IDLE' : item.status || '';
     let activeBackgroundTasks = [];
     let isBackgroundTaskOnly = false;
     if (
@@ -617,6 +620,7 @@ export async function enumerateAndSyncConversations({
         ...(workspaceUri ? { workspaceUri } : {}),
         inSummaries: false,
         needsInitialLoad: true,
+        ...(cidLower === probedRequestedCidLower ? { probedRequestedOnly: true } : {}),
         isSubagent,
         isSideQuestion,
         parentConversationId,

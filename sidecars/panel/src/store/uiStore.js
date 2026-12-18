@@ -5,13 +5,16 @@
 import { createReactiveStore } from '../core/reactive.js';
 import { t } from '../i18n/index.js';
 
-export function getViewTabs() {
-  return [
-    { value: 'overview', label: t('nav.overview'), icon: 'pulse' },
-    { value: 'consumption', label: t('nav.consumption'), icon: 'chart-bar' },
+export function getViewTabs({ includeConsumption = true } = {}) {
+  const tabs = [{ value: 'overview', label: t('nav.overview'), icon: 'pulse' }];
+  if (includeConsumption !== false) {
+    tabs.push({ value: 'consumption', label: t('nav.consumption'), icon: 'chart-bar' });
+  }
+  tabs.push(
     { value: 'steps', label: t('nav.steps'), icon: 'table' },
-    { value: 'settings', label: t('nav.settings'), icon: 'sliders' },
-  ];
+    { value: 'settings', label: t('nav.settings'), icon: 'sliders' }
+  );
+  return tabs;
 }
 
 export const DEEP_DEVELOPER_UNLOCK_TAPS = 7;
@@ -21,7 +24,7 @@ export const uiStore = createReactiveStore({
   monitorVisible: true,
   stepsSubTab: 'steps', // 'turns' | 'steps' | 'models'
   settingsSubTab: 'general', // 'general' | 'structure' | 'sessions' | 'account' | 'developer' | 'other'
-  settingsStructureTab: 'mount', // 'mount' | 'hover' | 'overview' | 'steps'
+  settingsStructureTab: 'mount', // 'mount' | 'hover' | 'overview' | 'consumption' | 'steps'
   deepDeveloperUnlocked: false, // 仅当前面板会话内存有效，关闭或重启后自动恢复隐藏
   selectedAgentScope: 'all', // 'all' | 'main' | <subagent cascadeId>
   ctxInspectorAgentId: 'main', // 'main' | 'auto' | <subagent cascadeId>

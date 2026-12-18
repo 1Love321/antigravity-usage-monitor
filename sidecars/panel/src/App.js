@@ -12,15 +12,18 @@ import { isWindowOverlayMode } from './core/httpClient.js';
 import { i18nStore, t } from './i18n/index.js';
 import {
   isContextWindowFeatureActive,
+  normalizeConsumptionModules,
   normalizePromptCacheOverlayAlert,
   normalizeWindowMountMode as normalizeClientWindowMountMode,
 } from '../shared/settings-normalization.mjs';
 import {
+  evaluatePromptCacheAutoCompactStatus,
   evaluatePromptCacheStatus,
   formatPromptCacheContextSummary,
   formatPromptCacheCountdown,
 } from '../shared/telemetry-display-rules.mjs';
 import { fetchTelemetry } from './store/telemetryActions.js';
+import { skipPromptCacheAutoCompactCycle } from './store/settingsActions.js';
 import { getDefaultCtxInspectorAgentId, resolveScopedConversation } from './domain/telemetrySelectors.js';
 import { telemetryStore } from './store/telemetryState.js';
 import { dismissUiToast, getViewTabs, showUiToast, uiStore } from './store/uiStore.js';
@@ -32,12 +35,7 @@ import { ConsumptionView } from './views/ConsumptionView.js';
 import { StepsDetailView } from './views/StepsDetailView.js';
 import { SettingsView } from './views/SettingsView.js';
 
-const APP_VIEW_SHORTCUT_MAP = Object.freeze({
-  1: 'overview',
-  2: 'consumption',
-  3: 'steps',
-  4: 'settings',
-});
+const APP_VIEW_SHORTCUT_KEYS = Object.freeze(['1', '2', '3', '4']);
 
 function isEditableKeyTarget(e) {
   const path = typeof e?.composedPath === 'function' ? e.composedPath() : null;
@@ -58,11 +56,20 @@ export const App = defineComponent({
   setup({ getProps, onCleanup }) {
     const onLayoutChange =
       typeof getProps?.()?.onLayoutChange === 'function' ? getProps().onLayoutChange : null;
+    function isConsumptionTabEnabled(settings = telemetryStore.getState().telemetry?.settings) {
+      return normalizeConsumptionModules(settings?.consumptionModules).length > 0;
+    }
+
+    function getVisibleViewTabs(settings = telemetryStore.getState().telemetry?.settings) {
+      return getViewTabs({ includeConsumption: isConsumptionTabEnabled(settings) });
+    }
+
     const sessionHeader = TopSessionHeader();
     const topPillNav = TopLongPillNav({
       modelValue: uiStore.getState().activeView,
-      items: getViewTabs(),
+      items: getVisibleViewTabs(),
       onUpdateModelValue: (nextView) => {
+        if (nextView === 'consumption' && !isConsumptionTabEnabled()) return;
         uiStore.setState({ activeView: nextView });
       },
     });
@@ -133,11 +140,15 @@ export const App = defineComponent({
           if (!e || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
           if (isEditableKeyTarget(e)) return;
           const key = String(e.key || '');
-          const mappedView = APP_VIEW_SHORTCUT_MAP[key];
-          if (mappedView) {
-            e.preventDefault();
-            if (uiStore.getState().activeView !== mappedView) {
-              uiStore.setState({ activeView: mappedView });
+          const shortcutIdx = APP_VIEW_SHORTCUT_KEYS.indexOf(key);
+          if (shortcutIdx >= 0) {
+            const visibleTabs = getVisibleViewTabs();
+            const mappedView = visibleTabs[shortcutIdx]?.value || '';
+            if (mappedView) {
+              e.preventDefault();
+              if (uiStore.getState().activeView !== mappedView) {
+                uiStore.setState({ activeView: mappedView });
+              }
             }
             return;
           }
@@ -160,17 +171,35 @@ export const App = defineComponent({
       ]
     );
 
+    let lastStepsBadgeSig = '';
+
+    function reconcileActiveViewForVisibleTabs(
+      settings = telemetryStore.getState().telemetry?.settings
+    ) {
+      if (!isConsumptionTabEnabled(settings) && uiStore.getState().activeView === 'consumption') {
+        uiStore.setState({ activeView: 'overview' });
+        return true;
+      }
+      return false;
+    }
+
     function syncStepsBadge() {
       const uiSt = uiStore.getState();
+      const telemetry = telemetryStore.getState().telemetry;
       const scopeForBadge = uiSt.activeView === 'steps' ? uiSt.selectedAgentScope : 'all';
       const { scopedConv } = resolveScopedConversation(
-        telemetryStore.getState().telemetry,
+        telemetry,
         scopeForBadge,
         uiSt.ctxInspectorAgentId
       );
       const stepCount = scopedConv?.stepCount ?? 0;
+      const tabs = getVisibleViewTabs(telemetry?.settings);
+      const badgeSig = `${uiSt.activeView}|${stepCount}|${tabs.map((item) => `${item.value}:${item.label}`).join(',')}`;
+      if (badgeSig === lastStepsBadgeSig) return;
+      lastStepsBadgeSig = badgeSig;
       topPillNav.setProps({
-        items: getViewTabs().map((tabItem) =>
+        modelValue: uiSt.activeView,
+        items: tabs.map((tabItem) =>
           tabItem.value === 'steps'
             ? { ...tabItem, badge: stepCount > 0 ? stepCount : '' }
             : tabItem
@@ -181,6 +210,10 @@ export const App = defineComponent({
     const unsubUi = uiStore.subscribe(
       (st) => st.activeView,
       (activeView) => {
+        if (activeView === 'consumption' && !isConsumptionTabEnabled()) {
+          uiStore.setState({ activeView: 'overview' });
+          return;
+        }
         topPillNav.setValue(activeView);
         for (const [key, paneEl] of Object.entries(viewMap)) {
           patchAttr(paneEl, 'hidden', key !== activeView);
@@ -218,6 +251,7 @@ export const App = defineComponent({
     }
 
     syncContextAgentModeFromSettings(telemetryStore.getState().telemetry?.settings);
+    reconcileActiveViewForVisibleTabs(telemetryStore.getState().telemetry?.settings);
 
     // 独立浏览器 / 右侧辅助栏模式：复用全局 AppToast 推送主会话缓存临期提醒（每空闲周期至多一次）
     let standaloneCacheTickTimer = null;
@@ -239,6 +273,8 @@ export const App = defineComponent({
       const settings = telemetry?.settings;
       const promptCache = telemetry?.activeConversation?.promptCache || null;
       const ev = evaluatePromptCacheStatus(promptCache, settings);
+      const acEval = evaluatePromptCacheAutoCompactStatus(promptCache, settings);
+      const acState = promptCache?.autoCompact || null;
       const overlayAlertEnabled = normalizePromptCacheOverlayAlert(settings?.promptCacheOverlayAlert);
       if (!ev.enabled || !overlayAlertEnabled || !ev.cycleKey) {
         stopStandaloneCacheTicker();
@@ -251,16 +287,42 @@ export const App = defineComponent({
           if (!oldest) break;
           notifiedStandaloneCacheCycles.delete(oldest);
         }
+        const canSkipAutoCompact = Boolean(
+          acEval.active &&
+            acState?.supportedEndpoint !== false &&
+            !acState?.skipped &&
+            acState?.state !== 'triggered' &&
+            acState?.state !== 'unsupported' &&
+            (acEval.state === 'scheduled' || acEval.state === 'due')
+        );
+        let detailText = t('promptCache.alertMeta', {
+          model: ev.modelLabel || ev.modelFamily || t('fmt.unknownModel'),
+          ctx: formatPromptCacheContextSummary(ev.contextPct, ev.contextTokens),
+        });
+        if (canSkipAutoCompact && acEval.remainingToTriggerSec > 0) {
+          detailText += ` · ${t('promptCache.autoCompactCountdown', {
+            time: formatPromptCacheCountdown(acEval.remainingToTriggerSec),
+          })}`;
+        }
         showUiToast({
           message: t('promptCache.alertExpiringTitle', {
             time: formatPromptCacheCountdown(ev.remainingSec),
           }),
-          detail: t('promptCache.alertMeta', {
-            model: ev.modelLabel || ev.modelFamily || t('fmt.unknownModel'),
-            ctx: formatPromptCacheContextSummary(ev.contextPct, ev.contextTokens),
-          }),
-          actionLabel: t('promptCache.copyCompactBtn'),
+          detail: detailText,
+          actionLabel: canSkipAutoCompact
+            ? t('promptCache.skipAutoCompactBtn')
+            : t('promptCache.copyCompactBtn'),
           onAction: () => {
+            if (canSkipAutoCompact) {
+              void skipPromptCacheAutoCompactCycle(ev.cycleKey, ev.cascadeId).then(() => {
+                showUiToast({
+                  message: t('promptCache.skippedAutoCompactToast'),
+                  tone: 'ok',
+                  durationMs: 2200,
+                });
+              });
+              return;
+            }
             void copyPlainTextToClipboard('/compact').then((ok) => {
               if (ok) {
                 showUiToast({
@@ -287,18 +349,28 @@ export const App = defineComponent({
       }
     }
 
+    const buildAppPromptCacheSig = (pc) => {
+      if (!pc || typeof pc !== 'object') return '';
+      const ac = pc.autoCompact || null;
+      return `${pc.cascadeId || ''}|${Number(pc.lastTouchMs || 0)}|${pc.isMainRunning ? 1 : 0}|${pc.hasRunningSubagents ? 1 : 0}|${pc.waitingApproval ? 1 : 0}|${pc.lastStepIsCompaction ? 1 : 0}|${Math.round(Number(pc.contextPct || 0))}|${pc.modelGroupId || ''}|${ac?.active ? 1 : 0}|${ac?.state || ''}|${ac?.skipped ? 1 : 0}|${ac?.supportedEndpoint === false ? 0 : 1}`;
+    };
+
     const unsubStepCount = telemetryStore.subscribe(
       (st) => ({
         stepCount: st.telemetry?.activeConversation?.stepCount ?? 0,
         totalStepsAllAgents: st.telemetry?.activeConversation?.totalStepsAllAgents ?? 0,
         subagentCount: st.telemetry?.activeConversation?.subagentCount ?? 0,
-        promptCache: st.telemetry?.activeConversation?.promptCache ?? null,
+        promptCacheSig: buildAppPromptCacheSig(st.telemetry?.activeConversation?.promptCache),
         promptCacheAlertEnabled: st.telemetry?.settings?.promptCacheAlertEnabled,
         promptCacheOverlayAlert: st.telemetry?.settings?.promptCacheOverlayAlert,
         promptCacheMinContextPct: st.telemetry?.settings?.promptCacheMinContextPct,
         promptCacheWarnBeforeSec: st.telemetry?.settings?.promptCacheWarnBeforeSec,
         promptCacheFamilyTtlSec: st.telemetry?.settings?.promptCacheFamilyTtlSec,
         promptCacheModelTtlSec: st.telemetry?.settings?.promptCacheModelTtlSec,
+        promptCacheAutoCompactRiskAccepted: st.telemetry?.settings?.promptCacheAutoCompactRiskAccepted,
+        promptCacheAutoCompactEnabled: st.telemetry?.settings?.promptCacheAutoCompactEnabled,
+        promptCacheAutoCompactMinContextPct: st.telemetry?.settings?.promptCacheAutoCompactMinContextPct,
+        promptCacheAutoCompactBeforeSec: st.telemetry?.settings?.promptCacheAutoCompactBeforeSec,
         windowMountMode: st.telemetry?.settings?.windowMountMode,
         enableWindowOverlay: st.telemetry?.settings?.enableWindowOverlay,
         contextAgentMode: st.telemetry?.settings?.contextAgentMode,
@@ -307,11 +379,14 @@ export const App = defineComponent({
         contextWindowRiskAccepted: st.telemetry?.settings?.contextWindowRiskAccepted,
         contextWindowMainEnabled: st.telemetry?.settings?.contextWindowMainEnabled,
         modelContextWindows: st.telemetry?.settings?.modelContextWindows,
+        consumptionTabVisible: isConsumptionTabEnabled(st.telemetry?.settings),
         windowBridge: st.telemetry?.windowBridge,
         hostPlatform: st.telemetry?.hostPlatform,
       }),
       () => {
-        syncContextAgentModeFromSettings(telemetryStore.getState().telemetry?.settings);
+        const curSettings = telemetryStore.getState().telemetry?.settings;
+        syncContextAgentModeFromSettings(curSettings);
+        reconcileActiveViewForVisibleTabs(curSettings);
         syncStepsBadge();
         syncGlobalBridgeBanner();
         checkStandalonePromptCacheAlert();

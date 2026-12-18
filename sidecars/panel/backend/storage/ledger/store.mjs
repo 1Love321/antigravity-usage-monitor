@@ -16,6 +16,7 @@ import {
 } from './codec.mjs';
 import { SQLITE_IN_CHUNK_SIZE, computeSqliteWalSig } from '../sqlite/client.mjs';
 import {
+  createTslWriteConnectionManager,
   tslReadAllSlimRows,
   tslReadChangedEntries,
   tslReadHydratedSteps,
@@ -32,9 +33,11 @@ import {
   tslBackfillSearchIndexInDb,
   tslDeleteSearchDocsInDb,
   tslEnsureSearchSchema,
+  tslPrepareSearchSeqBumpStmt,
   tslPrepareSearchUpsertStmt,
   tslRekeySearchDocInDb,
   tslScrubRedactedSearchDocsInDb,
+  tslSyncSearchDocInDb,
   tslUpdateColdSearchMetaInDb,
   tslUpsertSearchDocInDb,
 } from './search.mjs';
@@ -115,12 +118,14 @@ function tslEnsureSchema(db) {
 }
 
 /**
- * Creates a short-connection SQLite trajectory ledger controller for one database file.
+ * Creates a SQLite trajectory ledger controller for one database file.
  *
  * @param {{
  *   sqliteFilePath: string,
  *   legacyJsonPath?: string,
  *   loadJsonFn?: (filePath: string, fallback: any) => any,
+ *   reuseWriteConnection?: boolean,
+ *   writeConnIdleMs?: number,
  * }} options
  */
 export function createTrajectorySqliteLedger({
@@ -128,6 +133,8 @@ export function createTrajectorySqliteLedger({
   legacyJsonPath = '',
   loadJsonFn = null,
   brainDirs = null,
+  reuseWriteConnection = false,
+  writeConnIdleMs = 120_000,
 }) {
   const internString = tslCreateInternPool();
   // Cold sessions keep only the header. Hot sessions also keep a packed Uint32Array per-step digest.
@@ -135,6 +142,22 @@ export function createTrajectorySqliteLedger({
   let localEpoch = 1;
   let localWriteSeq = 0;
   let lastSeenWalSig = '';
+  const writeConnMgr =
+    reuseWriteConnection && sqliteFilePath
+      ? createTslWriteConnectionManager(sqliteFilePath, {
+          idleCloseMs: writeConnIdleMs,
+          onOpen: tslEnsureSchema,
+        })
+      : null;
+
+  const closeWriteConnection = () => writeConnMgr?.close();
+  function withLedgerWriteConnection(fn) {
+    if (writeConnMgr) return writeConnMgr.withWriteConnection(fn);
+    return tslWithSqliteConnection(sqliteFilePath, { readOnly: false }, (db) => {
+      tslEnsureSchema(db);
+      return fn(db);
+    });
+  }
 
   function refreshWalSigAfterOwnWrite() {
     lastSeenWalSig = computeSqliteWalSig(sqliteFilePath).sig;
@@ -267,6 +290,7 @@ export function createTrajectorySqliteLedger({
         throw err;
       }
       persistedByLower.clear();
+      closeWriteConnection();
       const quarantined = tslQuarantineCorruptDbFiles(sqliteFilePath);
       console.error(
         `Quarantined corrupt SQLite trajectory ledger (${quarantined || sqliteFilePath}): ${err.message}`
@@ -356,11 +380,13 @@ export function createTrajectorySqliteLedger({
       }
     }
 
-    tslWithSqliteConnection(sqliteFilePath, { readOnly: false }, (db) => {
-      tslEnsureSchema(db);
+    let committedMutation = false;
+    let hadUnseenPeerChanges = false;
+    withLedgerWriteConnection((db) => {
       db.exec('BEGIN IMMEDIATE');
       try {
         let stagedTruncateMode = null;
+        let anyDbMutation = false;
         const stagedDeletedLowers = new Set();
         const stagedPersistedByLower = new Map();
         const readCurrentPersisted = (lower) => {
@@ -372,18 +398,24 @@ export function createTrajectorySqliteLedger({
           return cur;
         };
 
-        let seq = tslReadMetaInt(db, 'last_write_seq', localWriteSeq);
-        let epoch = tslReadMetaInt(db, 'ledger_epoch', localEpoch);
+        const seqBefore = tslReadMetaInt(db, 'last_write_seq', localWriteSeq);
+        const epochBefore = tslReadMetaInt(db, 'ledger_epoch', localEpoch);
+        const peerDivergedBefore = epochBefore !== localEpoch || seqBefore > localWriteSeq;
+        hadUnseenPeerChanges = !truncateAll && peerDivergedBefore;
+        let seq = seqBefore;
+        let epoch = epochBefore;
         const nowMs = Date.now();
 
         if (bumpEpoch || truncateAll || removals.length > 0) {
           epoch += 1;
+          anyDbMutation = true;
           db.prepare(
             "INSERT OR REPLACE INTO ledger_meta (key, value) VALUES ('ledger_epoch', ?)"
           ).run(String(epoch));
         }
 
         if (truncateAll) {
+          anyDbMutation = true;
           const hasArchivedInDb = Boolean(
             db.prepare('SELECT 1 FROM conversations WHERE is_archived = 1 LIMIT 1').get()
           );
@@ -394,6 +426,9 @@ export function createTrajectorySqliteLedger({
             stagedDeletedLowers.clear();
             stagedPersistedByLower.clear();
           } else {
+            if (peerDivergedBefore) {
+              hadUnseenPeerChanges = true;
+            }
             db.exec(`
               DELETE FROM steps WHERE cascade_id NOT IN (
                 SELECT cascade_id FROM conversations WHERE is_archived = 1
@@ -473,6 +508,7 @@ export function createTrajectorySqliteLedger({
           const truncSteps = db.prepare('DELETE FROM steps WHERE cascade_id = ? AND pos >= ?');
           const rekeyStepsCid = db.prepare('UPDATE steps SET cascade_id = ? WHERE cascade_id = ?');
           const upSearchDoc = tslPrepareSearchUpsertStmt(db);
+          const bumpSearchSeq = tslPrepareSearchSeqBumpStmt(db);
 
           for (const { cascadeId, entry } of upserts) {
             if (!cascadeId || !entry || typeof entry !== 'object') continue;
@@ -480,6 +516,7 @@ export function createTrajectorySqliteLedger({
             const prevDbRow = selExisting.get(lower);
             if (prevDbRow?.cascade_id && prevDbRow.cascade_id !== cascadeId) {
               rekeyStepsCid.run(cascadeId, prevDbRow.cascade_id);
+              anyDbMutation = true;
             }
 
             const prevDigest = readCurrentPersisted(lower);
@@ -505,6 +542,7 @@ export function createTrajectorySqliteLedger({
                   continue;
                 }
                 seq += 1;
+                anyDbMutation = true;
                 upConv.run(cascadeId, lower, archivedInt, preservedStepCount, seq, nowMs, metaJson);
                 tslUpdateColdSearchMetaInDb(db, {
                   cascadeId,
@@ -521,6 +559,7 @@ export function createTrajectorySqliteLedger({
                   archivedInt,
                   stepSigs:
                     preservedStepCount === steps.length ? prevDigest?.stepSigs || null : null,
+                  searchDocSig: null,
                 });
                 continue;
               }
@@ -532,6 +571,7 @@ export function createTrajectorySqliteLedger({
                 upSlimStepKeepDetail.run(cascadeId, pos, JSON.stringify(accountingTuple));
               }
               seq += 1;
+              anyDbMutation = true;
               upConv.run(cascadeId, lower, archivedInt, steps.length, seq, nowMs, metaJson);
               tslUpsertSearchDocInDb(
                 db,
@@ -554,22 +594,30 @@ export function createTrajectorySqliteLedger({
                 metaJson,
                 archivedInt,
                 stepSigs: null,
+                searchDocSig: null,
               });
               continue;
             }
 
+            const dbRowMatchesDigest = Boolean(
+              prevDigest &&
+                prevDigest.committedEpoch === epoch &&
+                prevDbRow &&
+                Number(prevDbRow.write_seq || 0) === prevDigest.committedWriteSeq
+            );
             const prevStepSigs =
-              prevDigest?.cascadeId === cascadeId && prevDigest.stepSigs instanceof Uint32Array
+              prevDbRow &&
+              prevDigest?.cascadeId === cascadeId &&
+              prevDigest.stepSigs instanceof Uint32Array &&
+              (prevDigest.committedWriteSeq === undefined || dbRowMatchesDigest)
                 ? prevDigest.stepSigs
                 : null;
             const prevStepRefs = Array.isArray(prevDigest?.stepRefs) ? prevDigest.stepRefs : null;
             const canSkipIdenticalStepRefs = Boolean(
-              prevStepSigs &&
+              dbRowMatchesDigest &&
+                prevStepSigs &&
                 prevStepRefs &&
-                prevDigest.committedEpoch === epoch &&
-                prevDbRow &&
-                Number(prevDbRow.step_count || 0) === prevDigest.stepCount &&
-                Number(prevDbRow.write_seq || 0) === prevDigest.committedWriteSeq
+                Number(prevDbRow.step_count || 0) === prevDigest.stepCount
             );
             const nextStepSigs = new Uint32Array(steps.length * TSL_SIG_WORDS);
             if (canSkipIdenticalStepRefs) {
@@ -612,18 +660,22 @@ export function createTrajectorySqliteLedger({
             }
 
             let nextCommittedWriteSeq = prevDbRow ? Number(prevDbRow.write_seq || 0) : 0;
+            let nextSearchDocSig = dbRowMatchesDigest ? prevDigest?.searchDocSig || null : null;
             if (
               anyStepWritten ||
+              !prevDbRow ||
               !prevDigest ||
               prevDigest.cascadeId !== cascadeId ||
+              prevDbRow.cascade_id !== cascadeId ||
               prevDigest.metaJson !== metaJson ||
               prevDigest.archivedInt !== archivedInt ||
               prevCount !== steps.length
             ) {
               seq += 1;
+              anyDbMutation = true;
               nextCommittedWriteSeq = seq;
               upConv.run(cascadeId, lower, archivedInt, steps.length, seq, nowMs, metaJson);
-              tslUpsertSearchDocInDb(
+              nextSearchDocSig = tslSyncSearchDocInDb(
                 db,
                 extractConversationSearchDoc({
                   cascadeId,
@@ -636,7 +688,8 @@ export function createTrajectorySqliteLedger({
                   brainDirs,
                   artifactNames: precollectedArtifactsByLower.get(lower),
                 }),
-                upSearchDoc
+                nextSearchDocSig,
+                { upsertStmt: upSearchDoc, bumpSeqStmt: bumpSearchSeq }
               );
             }
 
@@ -650,14 +703,24 @@ export function createTrajectorySqliteLedger({
               stepCount: steps.length,
               committedEpoch: epoch,
               committedWriteSeq: nextCommittedWriteSeq,
+              searchDocSig: nextSearchDocSig,
             });
           }
+        }
+
+        if (!anyDbMutation) {
+          db.exec('ROLLBACK');
+          for (const [lower, digest] of stagedPersistedByLower.entries()) {
+            persistedByLower.set(lower, digest);
+          }
+          return;
         }
 
         db.prepare(
           "INSERT OR REPLACE INTO ledger_meta (key, value) VALUES ('last_write_seq', ?)"
         ).run(String(seq));
         db.exec('COMMIT');
+        committedMutation = true;
         if (stagedTruncateMode === 'all') {
           persistedByLower.clear();
         } else if (stagedTruncateMode === 'unarchived') {
@@ -671,8 +734,10 @@ export function createTrajectorySqliteLedger({
         for (const [lower, digest] of stagedPersistedByLower.entries()) {
           persistedByLower.set(lower, digest);
         }
-        localEpoch = epoch;
-        localWriteSeq = seq;
+        if (!hadUnseenPeerChanges) {
+          localEpoch = epoch;
+          localWriteSeq = seq;
+        }
       } catch (err) {
         try {
           db.exec('ROLLBACK');
@@ -683,7 +748,9 @@ export function createTrajectorySqliteLedger({
       }
     });
 
-    refreshWalSigAfterOwnWrite();
+    if (committedMutation && !hadUnseenPeerChanges) {
+      refreshWalSigAfterOwnWrite();
+    }
     return true;
   }
 
@@ -723,6 +790,7 @@ export function createTrajectorySqliteLedger({
 
     if (fullResetNeeded) {
       persistedByLower.clear();
+      closeWriteConnection();
       const full = hydrateAllSlimFromDb();
       return { changed: true, fullReset: true, cacheObj: full.cacheObj };
     }
@@ -759,6 +827,7 @@ export function createTrajectorySqliteLedger({
     let redactedSteps = 0;
     const changedIds = [];
 
+    closeWriteConnection();
     tslWithSqliteConnection(sqliteFilePath, { readOnly: false }, (db) => {
       tslEnsureSchema(db);
       db.exec('PRAGMA secure_delete = ON;');
@@ -920,6 +989,7 @@ export function createTrajectorySqliteLedger({
     }
 
     const pairs = [];
+    closeWriteConnection();
     tslWithSqliteConnection(sqliteFilePath, { readOnly: false }, (db) => {
       tslEnsureSchema(db);
       db.exec('BEGIN IMMEDIATE');
@@ -1074,14 +1144,21 @@ export function createTrajectorySqliteLedger({
     if (!existsSync(sqliteFilePath)) {
       return { indexed: 0, remaining: 0 };
     }
-    const res = tslWithSqliteConnection(sqliteFilePath, { readOnly: false }, (db) =>
-      tslBackfillSearchIndexInDb(db, {
+    let canRefreshWalSig = false;
+    const res = withLedgerWriteConnection((db) => {
+      const out = tslBackfillSearchIndexInDb(db, {
         maxBatch,
         brainDirs: overrideBrainDirs || brainDirs,
         geminiDir,
-      })
-    );
-    if (res && res.indexed > 0) {
+      });
+      if (out && out.indexed > 0) {
+        const dbEpoch = tslReadMetaInt(db, 'ledger_epoch', localEpoch);
+        const dbSeq = tslReadMetaInt(db, 'last_write_seq', localWriteSeq);
+        canRefreshWalSig = dbEpoch === localEpoch && dbSeq <= localWriteSeq;
+      }
+      return out;
+    });
+    if (canRefreshWalSig) {
       refreshWalSigAfterOwnWrite();
     }
     return res || { indexed: 0, remaining: 0 };
@@ -1106,6 +1183,7 @@ export function createTrajectorySqliteLedger({
     releasePersistedStepSigs,
     backfillSearchIndex,
     searchSessions,
+    close: closeWriteConnection,
     getLocalVersion: () => ({ epoch: localEpoch, writeSeq: localWriteSeq }),
     dehydrateStep: (step) => dehydrateStepForColdMemory(step, internString),
   };

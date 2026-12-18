@@ -259,29 +259,39 @@ export const CanvasSlotMenu = defineComponent({
       const rawOptions = Array.isArray(activeConfig.options) ? activeConfig.options : [];
       const swapTag = t('settings.str.canvasSwapMeta');
 
-      if (mode === 'inspect' && rawOptions.length === 0) {
-        visibleOptions = [];
+      visibleOptions =
+        mode === 'inspect' && rawOptions.length === 0
+          ? []
+          : mode === 'add'
+            ? rawOptions.filter((opt) => !usedSet.has(opt.value) && !opt.disabled)
+            : rawOptions.map((opt) => {
+                const isCurrent = opt.value === currentValue;
+                const isInOtherSlot = !isCurrent && usedSet.has(opt.value);
+                return {
+                  ...opt,
+                  isCurrent,
+                  isSwap: isInOtherSlot,
+                  meta: isInOtherSlot ? swapTag : opt.meta || '',
+                  dimMeta: isInOtherSlot ? true : Boolean(opt.dimMeta),
+                };
+              });
+
+      if (visibleOptions.length === 0) {
+        focusedIndex = -1;
+        patchKeyedList(optionsListEl, [], {
+          keyFn: (opt) => opt.value,
+          sigFn: () => '',
+          createRow: () => ({ el: h('div'), refs: {} }),
+          updateRow: () => {},
+        });
         patchAttr(optionsListEl, 'hidden', true);
         patchAttr(optionsScrollbar.el, 'hidden', true);
+        optionsScrollbar.refresh();
+        bodyScrollbar.refresh();
         return;
       }
       patchAttr(optionsListEl, 'hidden', false);
       patchAttr(optionsScrollbar.el, 'hidden', false);
-
-      visibleOptions =
-        mode === 'add'
-          ? rawOptions.filter((opt) => !usedSet.has(opt.value) && !opt.disabled)
-          : rawOptions.map((opt) => {
-              const isCurrent = opt.value === currentValue;
-              const isInOtherSlot = !isCurrent && usedSet.has(opt.value);
-              return {
-                ...opt,
-                isCurrent,
-                isSwap: isInOtherSlot,
-                meta: isInOtherSlot ? swapTag : opt.meta || '',
-                dimMeta: isInOtherSlot ? true : Boolean(opt.dimMeta),
-              };
-            });
 
       if (focusedIndex >= visibleOptions.length) {
         focusedIndex = visibleOptions.length > 0 ? 0 : -1;

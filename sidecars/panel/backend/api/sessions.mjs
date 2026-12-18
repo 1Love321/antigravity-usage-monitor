@@ -35,7 +35,7 @@ export function executeSessionMigrationCatalogAction(data = undefined, opts = {}
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
   }
-  if (epCtx.isRemote) {
+  if (epCtx.isTrueRemote) {
     return {
       status: 200,
       contentType: 'application/json',
@@ -75,7 +75,7 @@ export function executeSessionMigrationMigrateAction(data = undefined, opts = {}
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
   }
-  if (epCtx.isRemote) {
+  if (epCtx.isTrueRemote) {
     return {
       status: 400,
       contentType: 'application/json',
@@ -87,7 +87,7 @@ export function executeSessionMigrationMigrateAction(data = undefined, opts = {}
   const result = migrateSessions(cleanData, opts?.sessionOptions || {});
   if (result.migratedCount > 0) {
     clearSessionManagerScanCaches();
-    invalidateLocalSessionDisplayCaches();
+    invalidateLocalSessionDisplayCaches(epCtx.id);
   }
   return {
     status: Number(result.status || (result.ok ? 200 : 400)),
@@ -104,7 +104,7 @@ export async function executeSessionsListAction(data = undefined, opts = {}) {
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
   }
-  if (epCtx.isRemote) {
+  if (epCtx.isTrueRemote) {
     return {
       status: 200,
       contentType: 'application/json',
@@ -200,7 +200,7 @@ export async function executeSessionsCleanupPreviewAction(data = undefined, opts
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
   }
-  if (epCtx.isRemote) {
+  if (epCtx.isTrueRemote) {
     return {
       status: 400,
       contentType: 'application/json',
@@ -218,12 +218,16 @@ export async function executeSessionsCleanupPreviewAction(data = undefined, opts
   };
 }
 
-function invalidateLocalSessionDisplayCaches() {
+function invalidateLocalSessionDisplayCaches(extraEndpointId = '') {
   invalidateSessionPages();
   invalidateLocalDisplayProjectionCaches();
   clearScannerRuntimeMemos(LOCAL_ENDPOINT_ID);
   clearTelemetryBuilderMemo(LOCAL_ENDPOINT_ID);
   clearUsageAggregatorMemo(LOCAL_ENDPOINT_ID);
+  if (extraEndpointId && extraEndpointId !== LOCAL_ENDPOINT_ID) {
+    clearTelemetryBuilderMemo(extraEndpointId);
+    clearUsageAggregatorMemo(extraEndpointId);
+  }
 }
 
 export async function executeSessionsDeleteAction(data = undefined, opts = {}) {
@@ -231,7 +235,7 @@ export async function executeSessionsDeleteAction(data = undefined, opts = {}) {
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
   }
-  if (epCtx.isRemote) {
+  if (epCtx.isTrueRemote) {
     return {
       status: 400,
       contentType: 'application/json',
@@ -242,7 +246,7 @@ export async function executeSessionsDeleteAction(data = undefined, opts = {}) {
   const cleanData = stripEndpointField(data);
   const result = await deleteLocalSessionsAsync(cleanData || {}, opts?.sessionOptions || {});
   if (result.deletedCount > 0 || (result.ledgerRedaction?.redactedConversations || 0) > 0) {
-    invalidateLocalSessionDisplayCaches();
+    invalidateLocalSessionDisplayCaches(epCtx.id);
   }
   return {
     status: Number(result.status || (result.ok ? 200 : 400)),
@@ -257,7 +261,7 @@ export function executeSessionsRedactLedgerAction(data = undefined, opts = {}) {
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
   }
-  if (epCtx.isRemote) {
+  if (epCtx.isTrueRemote) {
     return {
       status: 400,
       contentType: 'application/json',
@@ -275,7 +279,7 @@ export function executeSessionsRedactLedgerAction(data = undefined, opts = {}) {
     ...(extraLiveIds ? { extraLiveIds } : {}),
   });
   if ((result.redactedConversations || 0) > 0 || (result.redactedSteps || 0) > 0) {
-    invalidateLocalSessionDisplayCaches();
+    invalidateLocalSessionDisplayCaches(epCtx.id);
   }
   return {
     status: Number(result.status || (result.ok ? 200 : 500)),
@@ -290,7 +294,7 @@ export function executeSessionsRevealAction(data = undefined, opts = {}) {
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
   }
-  if (epCtx.isRemote) {
+  if (epCtx.isTrueRemote) {
     return {
       status: 400,
       contentType: 'application/json',
@@ -334,7 +338,7 @@ export function executeSessionsSearchAction(data = undefined, opts = {}) {
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
   }
-  if (epCtx.isRemote) {
+  if (epCtx.isTrueRemote) {
     return {
       status: 200,
       contentType: 'application/json',

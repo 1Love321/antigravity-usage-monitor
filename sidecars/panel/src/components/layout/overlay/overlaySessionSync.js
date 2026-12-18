@@ -5,7 +5,7 @@
 import { LOCAL_ENDPOINT_ID, WINDOW_BRIDGE_ENDPOINT_KEY, WINDOW_BRIDGE_KEY, isForceTopbarOverlay, isVsCodeExtensionHost, readInjectedWindowBridge, resolveClientEffectiveOverlayMountMode } from '../../../../shared/window-bridge-protocol.mjs';
 import { normalizeVsCodeMountMode as normalizeClientVsCodeMountMode, normalizeWindowMountMode as normalizeClientWindowMountMode } from '../../../../shared/settings-normalization.mjs';
 import { extractHostRouteCascadeId } from '../../../core/hostRoute.js';
-import { applyExternalSettingsPush } from '../../../store/settingsTransactions.js';
+import { applyExternalSettingsPush, areSettingValuesEqual } from '../../../store/settingsTransactions.js';
 import { fetchTelemetry, resetTelemetryForEndpointSwitch, selectConversation } from '../../../store/telemetryActions.js';
 import { getDefaultCtxInspectorAgentId, resolveHostRouteMatch } from '../../../domain/telemetrySelectors.js';
 import { telemetryStore } from '../../../store/telemetryState.js';
@@ -187,6 +187,12 @@ export function createOverlaySessionSync({ isDisposed, ensureCapsuleDocked }) {
       const nextMode = resolveClientEffectiveOverlayMountMode(mergedSettings, bridgeConfig);
       if (bridgeConfig && !isForceTopbarOverlay(bridgeConfig)) {
         bridgeConfig.mountMode = nextMode;
+      }
+      if (
+        nextMode === lastAppliedMountMode &&
+        areSettingValuesEqual(curTel.settings, mergedSettings)
+      ) {
+        return true;
       }
       telemetryStore.setState(
         {
