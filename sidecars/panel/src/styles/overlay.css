@@ -814,12 +814,13 @@
   display: none !important;
 }
 
-/* 四级响应式迟滞折叠（基于可见槽位次序 data-vis-rank 1..5 与分隔线次序 data-sep-for-rank 动态折叠） */
-:host(.wm-capsule-host[data-layout="compact"]) .wm-cap-slot[data-vis-rank="3"],
-:host(.wm-capsule-host[data-layout="compact"]) .wm-cap-slot[data-vis-rank="4"],
+/* 四级响应式迟滞折叠（基于可见槽位次序 data-vis-rank 1..5 与分隔线次序 data-sep-for-rank 动态折叠；
+ * compact 模式支持通过 data-max-slots="3|4" 按真实可用宽度从末尾逐槽隐藏，未指定时默认保留前 2 槽） */
+:host(.wm-capsule-host[data-layout="compact"]:not([data-max-slots="3"]):not([data-max-slots="4"])) .wm-cap-slot[data-vis-rank="3"],
+:host(.wm-capsule-host[data-layout="compact"]:not([data-max-slots="3"]):not([data-max-slots="4"])) .wm-sep[data-sep-for-rank="3"],
+:host(.wm-capsule-host[data-layout="compact"]:not([data-max-slots="4"])) .wm-cap-slot[data-vis-rank="4"],
+:host(.wm-capsule-host[data-layout="compact"]:not([data-max-slots="4"])) .wm-sep[data-sep-for-rank="4"],
 :host(.wm-capsule-host[data-layout="compact"]) .wm-cap-slot[data-vis-rank="5"],
-:host(.wm-capsule-host[data-layout="compact"]) .wm-sep[data-sep-for-rank="3"],
-:host(.wm-capsule-host[data-layout="compact"]) .wm-sep[data-sep-for-rank="4"],
 :host(.wm-capsule-host[data-layout="compact"]) .wm-sep[data-sep-for-rank="5"] {
   display: none !important;
 }

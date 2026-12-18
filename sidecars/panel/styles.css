@@ -15311,11 +15311,11 @@ html[data-standalone="true"] .app-shell {
   display: none !important;
 }
 
-:host(.wm-capsule-host[data-layout="compact"]) .wm-cap-slot[data-vis-rank="3"],
-:host(.wm-capsule-host[data-layout="compact"]) .wm-cap-slot[data-vis-rank="4"],
+:host(.wm-capsule-host[data-layout="compact"]:not([data-max-slots="3"]):not([data-max-slots="4"])) .wm-cap-slot[data-vis-rank="3"],
+:host(.wm-capsule-host[data-layout="compact"]:not([data-max-slots="3"]):not([data-max-slots="4"])) .wm-sep[data-sep-for-rank="3"],
+:host(.wm-capsule-host[data-layout="compact"]:not([data-max-slots="4"])) .wm-cap-slot[data-vis-rank="4"],
+:host(.wm-capsule-host[data-layout="compact"]:not([data-max-slots="4"])) .wm-sep[data-sep-for-rank="4"],
 :host(.wm-capsule-host[data-layout="compact"]) .wm-cap-slot[data-vis-rank="5"],
-:host(.wm-capsule-host[data-layout="compact"]) .wm-sep[data-sep-for-rank="3"],
-:host(.wm-capsule-host[data-layout="compact"]) .wm-sep[data-sep-for-rank="4"],
 :host(.wm-capsule-host[data-layout="compact"]) .wm-sep[data-sep-for-rank="5"] {
   display: none !important;
 }
