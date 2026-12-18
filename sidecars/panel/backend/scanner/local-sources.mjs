@@ -20,6 +20,7 @@ import { computeSqliteWalSig, hasBuiltinNodeSqlite } from '../storage/sqlite/cli
 import { createLocalConversationFileSnapshot } from '../sources/conversation-file-snapshot.mjs';
 import { extractShortPromptTitle } from '../../shared/prompt-clean.mjs';
 import { join } from 'node:path';
+import { parseIsoMs } from '../metrics/measurement.mjs';
 import { readAnnotationTitleForCascade, readLocalSummaryIndex } from '../storage/sqlite/native-summary.mjs';
 import { resolveTranscriptPathInLogsDir } from '../sources/transcript-fallback.mjs';
 
@@ -574,6 +575,65 @@ function indexScanSummaries(summariesObj, sideQuestionParents) {
 }
 
 
+/**
+ * 将独立本机 Hub（如 VS Code 官方扩展拉起的 `agy --hub`）内存中的实时摘要叠加到本地摘要库快照上：
+ * - 当 Hub 内存摘要为空对象 `{}` 时直接原样返回 `localSummariesObj`，保持 `localSummaryIndexes` 零拷贝 WeakMap 命中；
+ * - 存在实时运行态、更高步数或更新修改时间时优先采纳 Hub 实时字段，同时保留本地摘要库中的标题、工作区和父子关系元信息。
+ *
+ * @param {Record<string, object>|null|undefined} localSummariesObj
+ * @param {Record<string, object>|null|undefined} hubSummariesObj
+ * @returns {Record<string, object>}
+ */
+export function mergeLocalAndHubSummaries(localSummariesObj, hubSummariesObj) {
+  const baseObj = localSummariesObj && typeof localSummariesObj === 'object' ? localSummariesObj : {};
+  const hubEntries =
+    hubSummariesObj && typeof hubSummariesObj === 'object' ? Object.entries(hubSummariesObj) : [];
+  if (hubEntries.length === 0) {
+    return baseObj;
+  }
+  const merged = { ...baseObj };
+  const keyByLower = new Map();
+  for (const rawKey of Object.keys(merged)) {
+    const lower = String(rawKey || '').trim().toLowerCase();
+    if (lower) keyByLower.set(lower, rawKey);
+  }
+  for (const [hubRawId, hubSum] of hubEntries) {
+    const lower = String(hubRawId || '').trim().toLowerCase();
+    if (!lower || !hubSum || typeof hubSum !== 'object') continue;
+    const existingKey = keyByLower.get(lower);
+    const localSum = existingKey ? merged[existingKey] : null;
+    if (!localSum || typeof localSum !== 'object') {
+      merged[hubRawId] = hubSum;
+      keyByLower.set(lower, hubRawId);
+      continue;
+    }
+    const hubRunning = hubSum.status === 'CASCADE_RUN_STATUS_RUNNING' && !hubSum.killed;
+    const localRunning = localSum.status === 'CASCADE_RUN_STATUS_RUNNING' && !localSum.killed;
+    const hubSteps = Number(hubSum.stepCount || 0);
+    const localSteps = Number(localSum.stepCount || 0);
+    const hubModMs = parseIsoMs(hubSum.lastModifiedTime || hubSum.createdTime);
+    const localModMs = parseIsoMs(localSum.lastModifiedTime || localSum.createdTime);
+    const preferHub =
+      (hubRunning && !localRunning) ||
+      hubSteps > localSteps ||
+      hubModMs > localModMs;
+    if (!preferHub) continue;
+    merged[existingKey] = {
+      ...localSum,
+      ...hubSum,
+      ...(localSum.annotations && !hubSum.annotations ? { annotations: localSum.annotations } : {}),
+      ...(Array.isArray(localSum.workspaces) &&
+      localSum.workspaces.length > 0 &&
+      (!Array.isArray(hubSum.workspaces) || hubSum.workspaces.length === 0)
+        ? { workspaces: localSum.workspaces }
+        : {}),
+      ...(localSum.source && !hubSum.source ? { source: localSum.source } : {}),
+      ...(localSum.summary && !hubSum.summary ? { summary: localSum.summary } : {}),
+    };
+  }
+  return merged;
+}
+
 export function prepareScannerSourceSnapshot({
   diskScan,
   isRemote,
@@ -588,6 +648,7 @@ export function prepareScannerSourceSnapshot({
   cacheWriteState,
   summariesAvailable,
   endpoint,
+  requestedConvId = '',
 }) {
   const diskConvMap = diskScan.map;
 
@@ -649,6 +710,14 @@ export function prepareScannerSourceSnapshot({
     }
   }
 
+  const cleanReqId = String(requestedConvId || '').trim();
+  const reqLower = cleanReqId.toLowerCase();
+  let probedRequestedCidLower = '';
+  if (isRemote && cleanReqId && UUID_RE.test(cleanReqId) && !canonicalIdByLower.has(reqLower)) {
+    canonicalIdByLower.set(reqLower, cleanReqId);
+    probedRequestedCidLower = reqLower;
+  }
+
   const localSummaryByLower = isRemote ? new Map() : localSummaryIndex ?? readLocalSummaryIndex();
   const sqliteAvailable = isRemote ? false : hasBuiltinNodeSqlite();
   const observedLiveIds = new Set();
@@ -687,7 +756,7 @@ export function prepareScannerSourceSnapshot({
       lastKnownLocalLiveCascadeIds = observedLiveIds;
     }
   }
-  return { diskConvMap, canonicalIdByLower, summariesByLower, mergedSideQuestionParents, localSummaryByLower, sqliteAvailable, observedLiveIds, hasConfirmedLocalAuthority, hiddenArchivedIds, hasAuthoritativeSourceSnapshot };
+  return { diskConvMap, canonicalIdByLower, summariesByLower, mergedSideQuestionParents, localSummaryByLower, sqliteAvailable, observedLiveIds, hasConfirmedLocalAuthority, hiddenArchivedIds, hasAuthoritativeSourceSnapshot, probedRequestedCidLower };
 }
 
 export function clearScannerLiveCascadeIds() {

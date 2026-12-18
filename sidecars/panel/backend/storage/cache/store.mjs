@@ -69,6 +69,9 @@ function tcsAssignNextAccountingRev(entry) {
  *   writeCacheFn?: (filePath: string, cacheObj: Record<string, any>) => boolean,
  *   shouldBypassThrottleFn?: (allowThrottleInTest: boolean) => boolean,
  *   registerExitHook?: boolean,
+ *   brainDirs?: string[] | null,
+ *   reuseWriteConnection?: boolean,
+ *   writeConnIdleMs?: number,
  * }} options
  */
 export function createTrajectoryCacheStore({
@@ -81,6 +84,8 @@ export function createTrajectoryCacheStore({
   shouldBypassThrottleFn = () => false,
   registerExitHook = false,
   brainDirs = null,
+  reuseWriteConnection = false,
+  writeConnIdleMs = 120_000,
 }) {
   let maxHotSessions = Math.max(1, Math.floor(Number(hotSessionLimit) || DEFAULT_HOT_SESSION_LRU_LIMIT));
   const useSqlite =
@@ -100,6 +105,8 @@ export function createTrajectoryCacheStore({
         legacyJsonPath: cacheFilePath,
         loadJsonFn,
         brainDirs,
+        reuseWriteConnection,
+        writeConnIdleMs,
       })
     : null;
 
@@ -484,10 +491,22 @@ export function createTrajectoryCacheStore({
     return true;
   }
 
+  function closeSqliteConnection() {
+    try {
+      sqliteLedger?.close?.();
+    } catch {
+      // Ignore close error
+    }
+  }
+
   if (registerExitHook && typeof process !== 'undefined' && typeof process?.once === 'function') {
     process.once('exit', () => {
-      if (loadedOnce && state.needsSave) {
-        flushTrajectoryCacheNow();
+      try {
+        if (loadedOnce && state.needsSave) {
+          flushTrajectoryCacheNow();
+        }
+      } finally {
+        closeSqliteConnection();
       }
     });
   }
@@ -891,6 +910,7 @@ export function createTrajectoryCacheStore({
     },
     persistTrajectoryCacheIfNeeded,
     flushTrajectoryCacheNow,
+    closeSqliteConnection,
     clearCache,
   };
 }

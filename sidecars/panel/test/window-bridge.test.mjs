@@ -783,10 +783,17 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     weeklyCostBudget: 100,
     developerModeEnabled: false,
     riskyFeaturesEnabled: false,
+    riskyAccountEnabled: false,
+    riskyContextWindowEnabled: false,
+    riskyAutoCompactEnabled: false,
     accountSwitchRiskAccepted: false,
     accountQuotaRefreshMinutes: 60,
     contextWindowRiskAccepted: false,
     modelContextWindows: {},
+    promptCacheAutoCompactRiskAccepted: false,
+    promptCacheAutoCompactEnabled: false,
+    promptCacheAutoCompactMinContextPct: 60,
+    promptCacheAutoCompactBeforeSec: 30,
   };
   const mockSettings = { ...defaultMockSettings };
   let cacheRebuildCalls = 0;
@@ -1757,18 +1764,19 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     const thirdNavBtns = thirdNavBar.querySelectorAll('.structure-thirdnav-btn');
     assert.deepEqual(
       thirdNavBtns.map((btn) => btn.querySelector('.structure-thirdnav-label').textContent),
-      ['挂载胶囊', '鼠标悬浮窗', '实时监控布局', '调用明细字段'],
-      '3rd-level menu renders 4 structure sub-tabs'
+      ['挂载胶囊', '悬浮窗', '实时监控', '用量统计', '调用明细'],
+      '3rd-level menu renders 5 structure sub-tabs'
     );
     assert.equal(thirdNavBtns[0].classList.contains('is-active'), true, 'First 3rd-level tab active by default');
 
     const accordionSections = structurePane.querySelectorAll('.collapsible-section');
-    assert.equal(accordionSections.length, 5, 'Structure tab has 5 static section cards (App mount + CLI + 3 other panes)');
+    assert.equal(accordionSections.length, 6, 'Structure tab has 6 static section cards (App mount + CLI + 4 other panes)');
     assert.equal(accordionSections[0].hasAttribute('hidden'), false, 'App mount card visible by default');
     assert.equal(accordionSections[1].hasAttribute('hidden'), true, 'CLI card hidden until CLI is installed');
     assert.equal(accordionSections[2].hasAttribute('hidden'), true, 'Pane 1 hidden until selected');
     assert.equal(accordionSections[3].hasAttribute('hidden'), true, 'Pane 2 hidden until selected');
     assert.equal(accordionSections[4].hasAttribute('hidden'), true, 'Pane 3 hidden until selected');
+    assert.equal(accordionSections[5].hasAttribute('hidden'), true, 'Pane 4 hidden until selected');
 
     const sec0 = accordionSections[0];
     const cliSec = accordionSections[1];
@@ -1901,19 +1909,19 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       opt.dispatchEvent({ type: 'click', stopPropagation() {} });
     };
 
-    // Light-click preview slot 0 ('tps') -> Gemini 5h; slot 2 ('context') -> Cost
+    // Light-click preview slot 0 ('tps') -> Gemini Quota; slot 2 ('context') -> Cost
     previewCapsuleSlots[0].dispatchEvent({ type: 'click', stopPropagation() {} });
     assert.equal(strCanvasMenuEl.hasAttribute('hidden'), false, 'Clicking preview capsule slot opens CanvasSlotMenu');
-    clickCanvasMenuOption('gemini_5h');
+    clickCanvasMenuOption('gemini_quota');
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(strCanvasMenuEl.hasAttribute('hidden'), true, 'Selecting option closes CanvasSlotMenu');
-    assert.equal(capSlots[0].getAttribute('data-metric'), 'gemini_5h');
+    assert.equal(capSlots[0].getAttribute('data-metric'), 'gemini_quota');
     assert.equal(capSlots[0].querySelector('.wm-slot-prefix')?.textContent, 'G5h');
-    assert.equal(readCapVal(capSlots[0].querySelector('.wm-quota-text')), '44%');
+    assert.equal(readCapVal(capSlots[0].querySelector('.wm-quota-text')), '44% · 周 26%');
     assert.equal(capSlots[0].querySelector('.wm-ring-fill')?.classList.contains('is-quota'), true);
-    assert.equal(previewCapsuleSlots[0].getAttribute('data-metric'), 'gemini_5h', 'Preview slot 0 mirrors gemini_5h');
+    assert.equal(previewCapsuleSlots[0].getAttribute('data-metric'), 'gemini_quota', 'Preview slot 0 mirrors gemini_quota');
     assert.equal(previewCapsuleSlots[0].querySelector('.wm-slot-prefix')?.textContent, 'G5h');
-    assert.equal(readCapVal(previewCapsuleSlots[0].querySelector('.wm-quota-text')), '64%', 'Preview slot 0 renders simulated gemini_5h');
+    assert.equal(readCapVal(previewCapsuleSlots[0].querySelector('.wm-quota-text')), '64% · 周 52%', 'Preview slot 0 renders simulated gemini_quota');
     assert.equal(capSlots[1].getAttribute('data-metric'), 'ttft');
     assert.equal(readCapVal(capSlots[1].children[0]), '0.85s');
 
@@ -1923,22 +1931,22 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(capSlots[2].getAttribute('data-metric'), 'cost');
     assert.equal(capSlots[2].children.length, 1, 'Ring SVG detached cleanly when slot leaves context');
     assert.equal(readCapVal(capSlots[2].children[0]), '$0.040');
-    assert.deepEqual(mockSettings.topbarCapsuleSlots, ['gemini_5h', 'ttft', 'cost']);
+    assert.deepEqual(mockSettings.topbarCapsuleSlots, ['gemini_quota', 'ttft', 'cost']);
 
-    // Light-click slot 1 ('ttft') and choose already-present 'gemini_5h' -> swaps in-place to ['ttft', 'gemini_5h', 'cost']
+    // Light-click slot 1 ('ttft') and choose already-present 'gemini_quota' -> swaps in-place to ['ttft', 'gemini_quota', 'cost']
     previewCapsuleSlots[1].dispatchEvent({ type: 'click', stopPropagation() {} });
     const swapOptEl = Array.from(strCanvasMenuEl.querySelectorAll('.select-option')).find(
-      (el) => el.getAttribute('data-value') === 'gemini_5h'
+      (el) => el.getAttribute('data-value') === 'gemini_quota'
     );
     assert.equal(swapOptEl?.classList.contains('is-swap-option'), true, 'Already-added metric shows swap affordance');
     swapOptEl.dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
-    assert.deepEqual(mockSettings.topbarCapsuleSlots, ['ttft', 'gemini_5h', 'cost']);
+    assert.deepEqual(mockSettings.topbarCapsuleSlots, ['ttft', 'gemini_quota', 'cost']);
     assert.equal(readCapVal(capSlots[0].children[0]), '0.85s');
     assert.equal(capSlots[1].querySelector('.wm-slot-prefix')?.textContent, 'G5h');
-    assert.equal(readCapVal(capSlots[1].querySelector('.wm-quota-text')), '44%');
+    assert.equal(readCapVal(capSlots[1].querySelector('.wm-quota-text')), '44% · 周 26%');
 
-    // Direct drag-to-reorder on the preview capsule bar itself: drag slot 0 ('ttft') right past slot 2 ('cost') -> ['gemini_5h', 'cost', 'ttft']
+    // Direct drag-to-reorder on the preview capsule bar itself: drag slot 0 ('ttft') right past slot 2 ('cost') -> ['gemini_quota', 'cost', 'ttft']
     assert.equal(
       previewCapsuleBar.classList.contains('is-slot-reorderable'),
       true,
@@ -1966,7 +1974,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(previewCapsuleBar.classList.contains('is-dragging-capsule'), true);
     assert.deepEqual(
       mockSettings.topbarCapsuleSlots,
-      ['ttft', 'gemini_5h', 'cost'],
+      ['ttft', 'gemini_quota', 'cost'],
       'Direct capsule drag does not spam settings API before pointerup'
     );
     mockDocument.dispatchEvent({ type: 'pointerup', clientX: 210, clientY: 24 });
@@ -1981,10 +1989,10 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(previewCapsuleBar.classList.contains('is-dragging-capsule'), false);
     assert.deepEqual(
       mockSettings.topbarCapsuleSlots,
-      ['gemini_5h', 'cost', 'ttft'],
+      ['gemini_quota', 'cost', 'ttft'],
       'Direct preview capsule drag persists new order once on pointerup'
     );
-    assert.equal(capSlots[0].getAttribute('data-metric'), 'gemini_5h');
+    assert.equal(capSlots[0].getAttribute('data-metric'), 'gemini_quota');
     assert.equal(capSlots[1].getAttribute('data-metric'), 'cost');
     assert.equal(capSlots[2].getAttribute('data-metric'), 'ttft');
 
@@ -2297,11 +2305,11 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.deepEqual(mockSettings.overviewModules, ['metrics', 'context', 'quotas', 'live_tasks']);
     assert.deepEqual(mockSettings.overviewMetrics, ['tps', 'ttft', 'avg_tps', 'step_cost']);
 
-    // Pane 3 (3rd-level tab 'steps'): Step Table Columns (2..12) + real StepTableWidget preview
-    const sec3 = accordionSections[4];
-    thirdNavBtns[3].dispatchEvent({ type: 'click', stopPropagation() {} });
+    // Pane 4 (3rd-level tab 'steps'): Step Table Columns (2..12) + real StepTableWidget preview
+    const sec3 = accordionSections[5];
+    thirdNavBtns[4].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 15));
-    assert.equal(thirdNavBtns[3].classList.contains('is-active'), true, 'Steps 3rd-level tab active');
+    assert.equal(thirdNavBtns[4].classList.contains('is-active'), true, 'Steps 3rd-level tab active');
     assert.equal(sec2.hasAttribute('hidden'), true);
     assert.equal(sec3.hasAttribute('hidden'), false);
     const previewStepTable = sec3.querySelector('.steps-data-table');
@@ -2484,19 +2492,40 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     const devSection = maintPanel?.querySelector('.settings-developer-section');
     const devModeRow = devSection?.querySelector('.settings-dev-mode-row');
     const riskyFeaturesRow = devSection?.querySelector('.settings-risky-features-row');
+    const riskySubFeaturesBox = devSection?.querySelector('.settings-risky-subfeatures');
+    const riskyContextRow = devSection?.querySelector('.settings-risky-context-row');
+    const riskyAutoCompactRow = devSection?.querySelector('.settings-risky-autocompact-row');
+    const riskyAccountRow = devSection?.querySelector('.settings-risky-account-row');
     const contextPanel = otherPane.querySelector('.settings-context-panel');
-    assert.ok(maintPanel && devSection && devModeRow && riskyFeaturesRow && contextPanel, 'Developer section lives at bottom of Cache & Reset panel');
+    const promptCacheGroup = otherPane.querySelector('.prompt-cache-settings-group');
+    const autoCompactPanel = promptCacheGroup?.querySelector('.settings-prompt-cache-auto-compact-panel');
+    assert.ok(
+      maintPanel &&
+        devSection &&
+        devModeRow &&
+        riskyFeaturesRow &&
+        riskySubFeaturesBox &&
+        riskyContextRow &&
+        riskyAutoCompactRow &&
+        riskyAccountRow &&
+        contextPanel &&
+        autoCompactPanel,
+      'Developer section with 3 high-risk sub-feature toggles and integrated auto-compact section exist'
+    );
     assert.equal(riskyFeaturesRow.hasAttribute('hidden'), true, 'High-Risk toggle hidden while Developer Mode is off');
+    assert.equal(riskySubFeaturesBox.hasAttribute('hidden'), true, 'High-Risk sub-toggles hidden while Developer Mode is off');
     assert.equal(contextPanel.hasAttribute('hidden'), true, 'Model Context Settings hidden by default');
+    assert.equal(autoCompactPanel.hasAttribute('hidden'), true, 'Auto-compact section hidden by default');
     assert.equal(accountRequests.length, 0, 'No account API calls occur while High-Risk gate is closed');
 
-    // Step 1: Turn ON Developer Mode -> reveals High-Risk Features switch, but Account & Context stay hidden
+    // Step 1: Turn ON Developer Mode -> reveals High-Risk Features switch, but all sub-features stay hidden
     const devModeBtns = devModeRow.querySelectorAll('.seg-btn');
     devModeBtns[0].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(mockSettings.developerModeEnabled, true);
     assert.equal(mockSettings.riskyFeaturesEnabled, false);
     assert.equal(riskyFeaturesRow.hasAttribute('hidden'), false, 'High-Risk toggle appears after Developer Mode is enabled');
+    assert.equal(riskySubFeaturesBox.hasAttribute('hidden'), true, 'Sub-feature toggles stay hidden until High-Risk Features is enabled');
     assert.equal(contextPanel.hasAttribute('hidden'), true, 'Model Context Settings stays hidden until High-Risk Features is enabled');
     assert.deepEqual(
       settingsRoot.querySelector('.settings-subnav-bar').querySelectorAll('.seg-btn').map((b) => b.textContent),
@@ -2504,17 +2533,54 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       'Account tab still hidden when only Developer Mode is enabled'
     );
 
-    // Step 2: Turn ON High-Risk Features -> reveals Account tab & Model Context Settings (BOTH still keeping risk warning masks!)
+    // Step 2: Turn ON High-Risk Features -> reveals ONLY the 3 independent sub-feature toggles; nothing pops out prematurely!
     const riskyFeaturesBtns = riskyFeaturesRow.querySelectorAll('.seg-btn');
     riskyFeaturesBtns[0].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 35));
     assert.equal(mockSettings.riskyFeaturesEnabled, true);
-    assert.equal(contextPanel.hasAttribute('hidden'), false, 'Model Context Settings visible once High-Risk Features is enabled');
+    assert.equal(riskySubFeaturesBox.hasAttribute('hidden'), false, '3 sub-feature toggles appear once High-Risk Features is enabled');
+    assert.equal(contextPanel.hasAttribute('hidden'), true, 'Model Context Settings stays hidden until its sub-toggle is turned on');
+    assert.equal(autoCompactPanel.hasAttribute('hidden'), true, 'Auto-compact section stays hidden until its sub-toggle is turned on');
+    assert.deepEqual(
+      settingsRoot.querySelector('.settings-subnav-bar').querySelectorAll('.seg-btn').map((b) => b.textContent),
+      ['常规', '结构', '会话', '其他'],
+      'Account tab stays hidden until its sub-toggle is turned on'
+    );
+
+    // Step 2b: Enable each sub-feature toggle independently (Context, Auto-Compact, Account)
+    const riskyContextBtns = riskyContextRow.querySelectorAll('.seg-btn');
+    const riskyAutoCompactBtns = riskyAutoCompactRow.querySelectorAll('.seg-btn');
+    const riskyAccountBtns = riskyAccountRow.querySelectorAll('.seg-btn');
+
+    riskyContextBtns[0].dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 35));
+    assert.equal(mockSettings.riskyContextWindowEnabled, true);
+    assert.equal(contextPanel.hasAttribute('hidden'), false, 'Model Context Settings visible once context sub-toggle is on');
+    assert.equal(autoCompactPanel.hasAttribute('hidden'), true, 'Auto-compact still hidden when only context sub-toggle is on');
+    assert.deepEqual(
+      settingsRoot.querySelector('.settings-subnav-bar').querySelectorAll('.seg-btn').map((b) => b.textContent),
+      ['常规', '结构', '会话', '其他'],
+      'Account tab still hidden when only context sub-toggle is on'
+    );
+
+    riskyAutoCompactBtns[0].dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 35));
+    assert.equal(mockSettings.riskyAutoCompactEnabled, true);
+    assert.equal(autoCompactPanel.hasAttribute('hidden'), false, 'Auto-compact section inside PromptCacheAlertConfig visible once sub-toggle is on');
+    assert.equal(
+      promptCacheGroup.querySelector('.prompt-cache-config-box').hasAttribute('hidden'),
+      false,
+      'PromptCacheAlertConfig auto-expands to expose integrated auto-compact section'
+    );
+
+    riskyAccountBtns[0].dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 35));
+    assert.equal(mockSettings.riskyAccountEnabled, true);
     const expandedSubNavBtns = settingsRoot.querySelector('.settings-subnav-bar').querySelectorAll('.seg-btn');
     assert.deepEqual(
       expandedSubNavBtns.map((button) => button.textContent),
       ['常规', '结构', '会话', '账号', '其他'],
-      'Account tab appears once Developer Mode and High-Risk Features are both enabled'
+      'Account tab appears once account sub-toggle is enabled'
     );
 
     expandedSubNavBtns[3].dispatchEvent({ type: 'click', stopPropagation() {} });
@@ -2599,8 +2665,13 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(otherPane.hasAttribute('hidden'), false);
     assert.equal(thirdNavBar.hasAttribute('hidden'), true, '3rd-level menu hidden when switching to Other tab');
     const otherSelects = otherPane.querySelectorAll('.custom-select');
-    assert.equal(otherSelects.length, 8);
-    assert.equal(otherPane.querySelector('.prompt-cache-config-box').hasAttribute('hidden'), true);
+    assert.equal(otherSelects.length, 10);
+    assert.equal(autoCompactPanel.hasAttribute('hidden'), false, 'Auto-compact section visible inside PromptCacheAlertConfig');
+    const autoCompactRiskMask = autoCompactPanel.querySelector('.ctx-risk-mask');
+    const autoCompactControlsBody = autoCompactPanel.querySelector('.ctx-controls-body');
+    assert.equal(autoCompactRiskMask.hasAttribute('hidden'), false, 'Auto-compact risk mask visible before consent');
+    assert.equal(autoCompactControlsBody.classList.contains('is-locked'), true, 'Auto-compact controls locked before consent');
+    assert.equal(otherPane.querySelector('.prompt-cache-config-box').hasAttribute('hidden'), false);
     const modelFormatSelectEl = otherSelects[0];
     assert.ok(otherSelects[1].classList.contains('proxy-protocol-select'));
     assert.equal(otherPane.querySelector('.settings-proxy-panel').hasAttribute('hidden'), false);
@@ -2637,7 +2708,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(mockSettings.modelHideEffortSuffix, true);
 
-    const [contextModel, contextWindow] = otherSelects.slice(6);
+    const [contextModel, contextWindow] = contextPanel.querySelectorAll('.custom-select');
     const selectOption = (select, index) => {
       select.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
       if (select.querySelector('.select-trigger').hasAttribute('disabled')) {
@@ -2646,9 +2717,9 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       }
       select.querySelectorAll('.select-option')[index].dispatchEvent({ type: 'click', stopPropagation() {} });
     };
-    const ctxRiskMask = otherPane.querySelector('.ctx-risk-mask');
-    const ctxControlsBody = otherPane.querySelector('.ctx-controls-body');
-    const ctxRiskAcceptBtn = otherPane.querySelector('.ctx-risk-accept-btn');
+    const ctxRiskMask = contextPanel.querySelector('.ctx-risk-mask');
+    const ctxControlsBody = contextPanel.querySelector('.ctx-controls-body');
+    const ctxRiskAcceptBtn = contextPanel.querySelector('.ctx-risk-accept-btn');
     assert.ok(ctxRiskMask && ctxControlsBody && ctxRiskAcceptBtn, 'Context window risk warning mask and accept button exist');
     assert.equal(ctxRiskMask.hasAttribute('hidden'), false, 'Risk mask visible before consent');
     assert.equal(ctxControlsBody.classList.contains('is-locked'), true, 'Context controls locked before consent');
@@ -2685,25 +2756,42 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     selectOption(contextModel, 3);
     assert.equal(contextWindow.querySelector('.select-trigger').hasAttribute('disabled'), true);
 
-    // Turning OFF High-Risk Features immediately hides & re-locks BOTH Account and Context Windows
+    // Turning OFF High-Risk Features immediately hides & re-locks ALL 3 sub-features
     riskyFeaturesBtns[1].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 35));
     assert.equal(mockSettings.riskyFeaturesEnabled, false);
+    assert.equal(mockSettings.riskyAccountEnabled, false);
+    assert.equal(mockSettings.riskyContextWindowEnabled, false);
+    assert.equal(mockSettings.riskyAutoCompactEnabled, false);
     assert.equal(mockSettings.accountSwitchRiskAccepted, false);
     assert.equal(mockSettings.contextWindowRiskAccepted, false);
+    assert.equal(mockSettings.promptCacheAutoCompactRiskAccepted, false);
+    assert.equal(mockSettings.promptCacheAutoCompactEnabled, false);
+    assert.equal(riskySubFeaturesBox.hasAttribute('hidden'), true, 'Sub-feature toggles hide when High-Risk is turned off');
     assert.equal(contextPanel.hasAttribute('hidden'), true, 'Model Context Settings immediately hides when High-Risk is turned off');
+    assert.equal(autoCompactPanel.hasAttribute('hidden'), true, 'Auto-compact panel immediately hides when High-Risk is turned off');
     assert.deepEqual(
       settingsRoot.querySelector('.settings-subnav-bar').querySelectorAll('.seg-btn').map((b) => b.textContent),
       ['常规', '结构', '会话', '其他'],
       'Account tab immediately hides when High-Risk is turned off'
     );
 
-    // Re-enabling High-Risk Features brings both back STILL locked behind their warning masks
+    // Re-enabling High-Risk Features brings back sub-toggles all OFF (nothing pops out until re-enabled)
     riskyFeaturesBtns[0].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 35));
+    assert.equal(riskySubFeaturesBox.hasAttribute('hidden'), false);
+    assert.equal(contextPanel.hasAttribute('hidden'), true);
+    assert.equal(autoCompactPanel.hasAttribute('hidden'), true);
+    // Re-enabling Context & Auto-Compact sub-toggles brings them back STILL locked behind warning masks
+    riskyContextBtns[0].dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 35));
+    riskyAutoCompactBtns[0].dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 35));
     assert.equal(contextPanel.hasAttribute('hidden'), false);
-    assert.equal(ctxRiskMask.hasAttribute('hidden'), false, 'Context risk mask reappears after re-enabling High-Risk');
-    assert.equal(accountRiskMask.hasAttribute('hidden'), false, 'Account risk mask reappears after re-enabling High-Risk');
+    assert.equal(autoCompactPanel.hasAttribute('hidden'), false);
+    assert.equal(ctxRiskMask.hasAttribute('hidden'), false, 'Context risk mask reappears after re-enabling Context sub-toggle');
+    assert.equal(autoCompactRiskMask.hasAttribute('hidden'), false, 'Auto-compact risk mask reappears after re-enabling Auto-compact sub-toggle');
+    assert.equal(accountRiskMask.hasAttribute('hidden'), false, 'Account risk mask remains locked after High-Risk reset');
 
     // Turning OFF Developer Mode cascades High-Risk Features OFF as well
     devModeBtns[1].dispatchEvent({ type: 'click', stopPropagation() {} });
@@ -2712,13 +2800,14 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(mockSettings.riskyFeaturesEnabled, false);
     assert.equal(riskyFeaturesRow.hasAttribute('hidden'), true);
     assert.equal(contextPanel.hasAttribute('hidden'), true);
+    assert.equal(autoCompactPanel.hasAttribute('hidden'), true);
 
     const maintBtns = otherPane
       .querySelectorAll('.btn-secondary')
       .filter((btn) => !btn.classList.contains('ctx-risk-accept-btn'));
     const exportReserveLogBtn = maintBtns.find((b) => /导出预占日志/.test(b.textContent));
     assert.ok(exportReserveLogBtn, 'Experimental quota reservation log export button rendered');
-    const rebuildBtn = maintBtns.find((b) => /重建本地轨迹缓存/.test(b.textContent));
+    const rebuildBtn = maintBtns.find((b) => /重建缓存/.test(b.textContent));
     const resetAllBtn = maintBtns.find((b) => /恢复全部默认设置/.test(b.textContent));
     rebuildBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
@@ -2737,8 +2826,11 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(mockSettings.developerModeEnabled, false, 'Reset restores developerModeEnabled to false');
     assert.equal(mockSettings.riskyFeaturesEnabled, false, 'Reset restores riskyFeaturesEnabled to false');
     assert.equal(mockSettings.contextWindowRiskAccepted, false, 'Reset restores contextWindowRiskAccepted to false');
+    assert.equal(mockSettings.promptCacheAutoCompactRiskAccepted, false, 'Reset restores promptCacheAutoCompactRiskAccepted to false');
+    assert.equal(mockSettings.promptCacheAutoCompactEnabled, false, 'Reset restores promptCacheAutoCompactEnabled to false');
     assert.equal(ctxRiskMask.hasAttribute('hidden'), false, 'Risk mask re-locks after factory reset');
     assert.equal(contextPanel.hasAttribute('hidden'), true, 'Model Context Settings stays hidden after factory reset');
+    assert.equal(autoCompactPanel.hasAttribute('hidden'), true, 'Auto-compact panel stays hidden after factory reset');
 
     // Verify ConsumptionView omits "+ 待定" / "3993 步费用待定" and StepsDetailView protects header title
     pillTabs[1].dispatchEvent({ type: 'click', stopPropagation() {} });
@@ -2889,7 +2981,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     );
     pillTabs[3].dispatchEvent({ type: 'click', stopPropagation() {} });
     subNavBtns[1].dispatchEvent({ type: 'click', stopPropagation() {} });
-    thirdNavBtns[3].dispatchEvent({ type: 'click', stopPropagation() {} });
+    thirdNavBtns[4].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 15));
     sec3SegControls[0].querySelectorAll('.seg-btn')[0].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 25));

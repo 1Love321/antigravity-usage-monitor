@@ -315,6 +315,21 @@ async function callRemoteEndpointLsRpc(endpoint, method, body, timeoutMs) {
   throw new Error(`Remote LS transport unavailable for endpoint ${endpoint.id}`);
 }
 
+function isRpcTimeoutError(err) {
+  if (!err || typeof err !== 'object') return false;
+  const name = String(err.name || '');
+  const code = String(err.code || err.cause?.code || '');
+  const msg = String(err.message || '');
+  return (
+    name === 'TimeoutError' ||
+    name === 'AbortError' ||
+    code === 'ABORT_ERR' ||
+    code === 'UND_ERR_HEADERS_TIMEOUT' ||
+    code === 'UND_ERR_BODY_TIMEOUT' ||
+    /\b(?:timed?\s*out|timeout|aborted due to timeout)\b/i.test(msg)
+  );
+}
+
 /**
  * 调用本地或远端 SSH `LanguageServerService` 的指定 RPC 方法（本地支持按需发现与宿主重启重连）。
  *
@@ -348,7 +363,7 @@ export async function callLsRpc(method, body = {}, timeoutMs = 5000, endpoint = 
       timeoutMs
     );
   } catch (netErr) {
-    if (lsRuntimeEndpoint.addr !== 'test.invalid') {
+    if (lsRuntimeEndpoint.addr !== 'test.invalid' && !isRpcTimeoutError(netErr)) {
       const refreshed = await ensureLsEndpointDiscovered({ force: true });
       if (
         refreshed &&
@@ -783,4 +798,210 @@ export function warmCliFallbackQuotaSummary(options = {}) {
     return null;
   }
   return getCliFallbackQuotaSummary(false, options).catch(() => null);
+}
+
+function isLsRunStatusBusy(rawStatus) {
+  const s = String(rawStatus || '').trim().toUpperCase();
+  return s === 'CASCADE_RUN_STATUS_RUNNING' || s === 'CASCADE_RUN_STATUS_CANCELING' || s === 'RUN_STATE_RUNNING' || s === 'RUN_STATE_CANCELLING';
+}
+
+function isStepWaitingOrRunning(step) {
+  const st = String(step?.status || '').trim().toUpperCase();
+  return st.includes('RUNNING') || st.includes('WAITING') || st.includes('PENDING');
+}
+
+function isCompactUserInputStep(step) {
+  const ui = step?.userInput;
+  if (!ui || typeof ui !== 'object') return false;
+  const items = Array.isArray(ui.items) ? ui.items : [];
+  for (const entry of items) {
+    const sc = entry?.item?.slashCommand?.info || entry?.slashCommand?.info;
+    if (String(sc?.name || '').trim().toLowerCase() === 'compact') return true;
+    if (/^\s*\/compact\b/i.test(String(entry?.text || ''))) return true;
+  }
+  return /^\s*\/compact\b/i.test(String(ui.userResponse || ''));
+}
+
+function findSummaryParentId(summary) {
+  return String(
+    summary?.rootConversationId ||
+      summary?.parentConversationId ||
+      summary?.trajectoryMetadata?.rootConversationId ||
+      summary?.trajectoryMetadata?.parentConversationId ||
+      ''
+  ).trim();
+}
+
+/**
+ * 面向本机直连 Language Server 执行主会话原生 `/compact` 压缩（高风险扩展、不修改 `app.asar`）。
+ *
+ * 在下发 `SendUserCascadeMessage` 前执行实时原子复核：
+ * 1. 严格拒绝远端端点（不放开 `REMOTE_ALLOWED_LS_METHODS`）；
+ * 2. 经 `GetAllCascadeTrajectories` 确认目标为主会话、空闲且无运行中子代理；
+ * 3. 经 `GetCascadeTrajectorySteps(stepOffset)` 确认末步非压缩/非等待审批，并原样提取末轮 `userConfig` 和 `userAgentSpec` 保持 Prompt Cache 前缀一致；
+ * 4. 经 `GetSlashCommands` 确认宿主启用系统 `compact` 命令后再下发，避免退化为普通聊天文本。
+ */
+export async function dispatchLocalPromptCacheCompactViaLsRpc({
+  cascadeId,
+  endpoint = null,
+  callLsRpcFn = callLsRpc,
+  timeoutMs = 8000,
+} = {}) {
+  if (endpoint && endpoint.isRemote) {
+    return { ok: false, status: 'unsupported', reason: 'remote_endpoint_readonly' };
+  }
+  const cleanId = String(cascadeId || '').trim();
+  if (!cleanId) {
+    return { ok: false, status: 'skipped', reason: 'missing_cascade_id' };
+  }
+  const isDefaultRpc = callLsRpcFn === callLsRpc;
+  if (isDefaultRpc) {
+    if (!lsRuntimeEndpoint.baseUrl && lsRuntimeEndpoint.addr !== 'test.invalid') {
+      await ensureLsEndpointDiscovered({ force: false }).catch(() => false);
+    }
+    if (!lsRuntimeEndpoint.baseUrl) {
+      return { ok: false, status: 'unsupported', reason: 'ls_unavailable' };
+    }
+  }
+
+  let allTraj;
+  try {
+    allTraj = await callLsRpcFn('GetAllCascadeTrajectories', {}, 4000, null);
+  } catch (err) {
+    return { ok: false, status: 'failed', reason: `list_failed:${String(err?.message || err).slice(0, 100)}` };
+  }
+  const summaries =
+    allTraj?.trajectorySummaries && typeof allTraj.trajectorySummaries === 'object'
+      ? allTraj.trajectorySummaries
+      : {};
+  const targetLower = cleanId.toLowerCase();
+  let matchedId = '';
+  let targetSummary = null;
+  for (const [id, sum] of Object.entries(summaries)) {
+    if (String(id).toLowerCase() === targetLower) {
+      matchedId = id;
+      targetSummary = sum;
+      break;
+    }
+  }
+  if (!matchedId || !targetSummary) {
+    return { ok: false, status: 'skipped', reason: 'conversation_not_found' };
+  }
+  const ownParent = findSummaryParentId(targetSummary).toLowerCase();
+  if (ownParent && ownParent !== targetLower) {
+    return { ok: false, status: 'skipped', reason: 'not_main_conversation' };
+  }
+  if (isLsRunStatusBusy(targetSummary.status)) {
+    return { ok: false, status: 'skipped', reason: 'main_running' };
+  }
+  for (const [id, sum] of Object.entries(summaries)) {
+    if (String(id).toLowerCase() === targetLower) continue;
+    const pId = findSummaryParentId(sum).toLowerCase();
+    if (pId === targetLower && isLsRunStatusBusy(sum?.status)) {
+      return { ok: false, status: 'skipped', reason: 'subagent_running' };
+    }
+  }
+
+  let cascadeConfig = null;
+  let customAgentSpec = null;
+  const stepCount = Math.max(0, Number(targetSummary.stepCount || 0));
+  const rawLastUiIdx = Number(targetSummary.lastUserInputStepIndex);
+  const stepOffset = Number.isFinite(rawLastUiIdx) && rawLastUiIdx >= 0
+    ? Math.floor(rawLastUiIdx)
+    : Math.max(0, stepCount - 30);
+  if (stepCount > 0) {
+    try {
+      const stepsRes = await callLsRpcFn(
+        'GetCascadeTrajectorySteps',
+        {
+          cascadeId: matchedId,
+          stepOffset,
+          verbosity: 'CLIENT_TRAJECTORY_VERBOSITY_PROD_UI',
+        },
+        5000,
+        null
+      );
+      const steps = Array.isArray(stepsRes?.steps) ? stepsRes.steps : [];
+      let lastLiveStep = null;
+      let lastUserInputStep = null;
+      for (let i = steps.length - 1; i >= 0; i -= 1) {
+        const st = steps[i];
+        if (!st || String(st.status || '').toUpperCase().includes('REVERTED')) continue;
+        if (isStepWaitingOrRunning(st)) {
+          return { ok: false, status: 'skipped', reason: 'step_busy_or_waiting' };
+        }
+        if (!lastLiveStep) lastLiveStep = st;
+        if (!lastUserInputStep && st.type === 'CORTEX_STEP_TYPE_USER_INPUT') {
+          lastUserInputStep = st;
+        }
+      }
+      if (lastLiveStep?.type === 'CORTEX_STEP_TYPE_CHECKPOINT') {
+        return { ok: false, status: 'skipped', reason: 'already_compacted' };
+      }
+      if (lastUserInputStep) {
+        if (isCompactUserInputStep(lastUserInputStep) && lastLiveStep === lastUserInputStep) {
+          return { ok: false, status: 'skipped', reason: 'compact_already_queued' };
+        }
+        cascadeConfig =
+          lastUserInputStep.userInput?.userConfig ||
+          lastUserInputStep.userInput?.lastUserConfig ||
+          null;
+        customAgentSpec = lastUserInputStep.userInput?.userAgentSpec || null;
+      }
+    } catch (err) {
+      return { ok: false, status: 'failed', reason: `steps_failed:${String(err?.message || err).slice(0, 100)}` };
+    }
+  }
+
+  let compactCmd = null;
+  try {
+    const slashRes = await callLsRpcFn('GetSlashCommands', { cascadeId: matchedId }, 4000, null);
+    const commands = Array.isArray(slashRes?.commands) ? slashRes.commands : [];
+    compactCmd = commands.find((cmd) => {
+      const info = cmd?.info || cmd;
+      const name = String(info?.name || '').trim().toLowerCase();
+      const type = info?.type;
+      const isSystem =
+        type === undefined ||
+        type === null ||
+        type === 1 ||
+        String(type).toUpperCase() === 'SLASH_COMMAND_TYPE_SYSTEM';
+      return name === 'compact' && isSystem;
+    }) || null;
+  } catch {
+    return { ok: false, status: 'unsupported', reason: 'slash_commands_unavailable' };
+  }
+  if (!compactCmd) {
+    return { ok: false, status: 'unsupported', reason: 'compact_command_unavailable' };
+  }
+
+  const slashInfo = compactCmd.info && typeof compactCmd.info === 'object'
+    ? compactCmd.info
+    : { name: 'compact', type: 'SLASH_COMMAND_TYPE_SYSTEM' };
+  const sendBody = {
+    cascadeId: matchedId,
+    items: [
+      {
+        item: {
+          slashCommand: {
+            info: slashInfo,
+          },
+        },
+      },
+    ],
+    ...(cascadeConfig ? { cascadeConfig } : {}),
+    ...(customAgentSpec ? { customAgentSpec } : {}),
+  };
+  try {
+    await callLsRpcFn('SendUserCascadeMessage', sendBody, Math.max(2000, Number(timeoutMs) || 8000), null);
+    return {
+      ok: true,
+      status: 'triggered',
+      reason: 'dispatched',
+      cascadeId: matchedId,
+      hasPreservedConfig: Boolean(cascadeConfig),
+    };
+  } catch (err) {
+    return { ok: false, status: 'failed', reason: String(err?.message || err || 'rpc_failed').slice(0, 160) };
+  }
 }

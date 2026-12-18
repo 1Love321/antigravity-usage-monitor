@@ -7,11 +7,13 @@ import {
   QR_CO_MOVE_MIN_RATE_RATIO, QR_CO_MOVE_MIN_USD_RATIO, QR_CO_MOVE_SHARED_MIN_5H_EXCESS_PCT,
   QR_CO_MOVE_SHARED_MIN_WK_EXCESS_PCT, QR_CO_MOVE_SHARED_USD_EQUIV, QR_CO_MOVE_SOLO_MIN_5H_EXCESS_PCT,
   QR_CO_MOVE_SOLO_MIN_EXCESS_RATIO, QR_CO_MOVE_SOLO_MIN_WK_EXCESS_PCT, QR_CO_MOVE_SOLO_USD_EQUIV,
+  QR_DUAL_REFUND_SYNC_MAX_GAP_MS,
   QR_EXTERNAL_ACTIVE_WINDOW_MS, QR_EXTERNAL_BASELINE_MAX_LOCAL_COST_USD, QR_EXTERNAL_BASELINE_USED_PCT,
   QR_EXTERNAL_HIGH_COVERAGE_MAX_UNCAL_SHARE, QR_EXTERNAL_MODEL_UNCERT_MULT, QR_EXTERNAL_PEER_RESIDUAL_MIN_PCT,
   QR_EXTERNAL_RECONCILE_DEADBAND_PCT, QR_EXTERNAL_RESIDUAL_MIN_SAMPLES, QR_EXTERNAL_SOLO_DRIFT_FLOOR_PCT,
   QR_EXTERNAL_SOLO_DRIFT_RATIO, QR_MIN_DISPLAY_RESERVED_PCT, QR_MODEL_RATE_MIN_UI_SAMPLES,
   QR_PENDING_COST_TTL_MS, QR_PENDING_DROP_SIGNIFICANT_PCT, QR_RECAL_MAX_RATE_SHIFT_RATIO,
+  QR_REFUND_EPSILON_PCT, QR_REPLICA_BOUNCE_MEMORY_MS,
   QR_SAFETY_CHARS_PER_TOKEN_EST, QR_SAFETY_EVENT_MATCH_WINDOW_MS, QR_SAFETY_EVENT_MAX_LOOKBACK_MS,
   QR_SAFETY_FLASH_LITE_EST_USD_PER_CALL, QR_SAFETY_MAX_USD_PER_HEAVY_EVENT, QR_SAFETY_SONAR_INPUT_USD_PER_MTOK,
   QR_SHARED_SURPLUS_LEASE_MAX_AGE_MS, QR_SLOPE_MIN_DELTA_COST_USD, QR_SLOPE_UNLOCK_5H_PCT, QR_SLOPE_UNLOCK_MIN_CALLS, QR_SLOPE_UNLOCK_WK_PCT,
@@ -619,6 +621,29 @@ function qrComputeBucketDeltaPreview(st, { officialUsedPct, resetTimeMs, quotaFe
   return { rate, deltaOfficial, expectedDeltaPct, excessPct: deltaOfficial - expectedDeltaPct, effectiveDeltaCost, rawDeltaModelCosts };
 }
 
+function qrIsSingleWindowPostRefundBounce(st, params, preview) {
+  if (!st || !preview || preview.effectiveDeltaCost > 1e-6) return false;
+  const nowMs = Number(params?.nowMs) || 0;
+  const refundAtMs = Number(st.lastRefundAtMs) || 0;
+  const highWaterPct = Number(st.lastRefundHighWaterPct) || 0;
+  const refundPct = Number(st.lastRefundPct) || 0;
+  if (!(refundAtMs > 0) || !(nowMs >= refundAtMs) || nowMs - refundAtMs > QR_REPLICA_BOUNCE_MEMORY_MS) {
+    return false;
+  }
+  if (!(highWaterPct > 0) || !(refundPct > 0)) return false;
+  const safeUsed = qrClamp(Number(params?.officialUsedPct) || 0, 0, 100);
+  return (
+    safeUsed <= highWaterPct + QR_REFUND_EPSILON_PCT &&
+    preview.deltaOfficial <= refundPct + QR_REFUND_EPSILON_PCT
+  );
+}
+
+function qrIsDualWindowPostRefundReplicaBounce(st5h, stWk, params5h, paramsWk, p5, pw) {
+  if (!qrIsSingleWindowPostRefundBounce(st5h, params5h, p5)) return false;
+  if (!qrIsSingleWindowPostRefundBounce(stWk, paramsWk, pw)) return false;
+  return Math.abs((Number(st5h.lastRefundAtMs) || 0) - (Number(stWk.lastRefundAtMs) || 0)) <= QR_DUAL_REFUND_SYNC_MAX_GAP_MS;
+}
+
 export function qrDetectProportionalExternalJump(
   st5h, stWk, params5h, paramsWk,
   { hasRunningLocalSession = false, externalActiveRecently = false, localScanIncomplete = false, dualDecomp = null, syn5h = null, synWk = null } = {}
@@ -627,6 +652,7 @@ export function qrDetectProportionalExternalJump(
   const p5 = qrComputeBucketDeltaPreview(st5h, params5h, '5h', syn5h);
   const pw = qrComputeBucketDeltaPreview(stWk, paramsWk, 'weekly', synWk);
   if (!p5 || !pw) return false;
+  if (qrIsDualWindowPostRefundReplicaBounce(st5h, stWk, params5h, paramsWk, p5, pw)) return false;
   if ((st5h?.pendingRecalibration || stWk?.pendingRecalibration) &&
       p5.effectiveDeltaCost >= 0.04 && pw.effectiveDeltaCost >= 0.04 &&
       p5.deltaOfficial / p5.effectiveDeltaCost <= p5.rate * QR_RECAL_MAX_RATE_SHIFT_RATIO &&

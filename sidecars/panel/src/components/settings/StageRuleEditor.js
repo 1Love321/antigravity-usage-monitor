@@ -284,11 +284,6 @@ export const StageRuleEditor = defineComponent({
     const headTitle = h('span', { className: 'stage-rule-title' }, [
       createSvgIcon('palette', { size: 12 }),
       h('span', { text: props?.title || t('settings.str.stageTitle') }),
-      h('span', {
-        className: 'stage-rule-global-tag',
-        text: t('settings.str.stageGlobalTag'),
-        title: t('settings.str.stageGlobalHint'),
-      }),
     ]);
     const headEl = h('div', { className: 'stage-rule-head' }, [headTitle, countSeg.el]);
 

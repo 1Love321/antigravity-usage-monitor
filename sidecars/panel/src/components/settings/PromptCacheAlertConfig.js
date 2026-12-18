@@ -10,21 +10,29 @@ import { t } from '../../i18n/index.js';
 import { createSvgIcon, patchSvgIcon } from '../../icons/SvgIcon.js';
 import { CustomSelect } from '../ui/CustomSelect.js';
 import { ToggleSwitch } from '../ui/ToggleSwitch.js';
+import { PromptCacheAutoCompactCard } from './PromptCacheAutoCompactCard.js';
 import { SettingRow } from './SettingRow.js';
 import {
+  DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC,
+  DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT,
   DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC,
   DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT,
   PROMPT_CACHE_FAMILIES,
   PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS,
   PROMPT_CACHE_TTL_PRESET_SECONDS,
   PROMPT_CACHE_WARN_BEFORE_PRESETS,
+  isPromptCacheAutoCompactActive,
+  isRiskyAutoCompactEntryOpen,
   normalizePromptCacheAlertEnabled,
+  normalizePromptCacheAutoCompactBeforeSec,
+  normalizePromptCacheAutoCompactMinContextPct,
   normalizePromptCacheDesktopNotify,
   normalizePromptCacheFamilyName,
   normalizePromptCacheFamilyTtlSec,
   normalizePromptCacheMinContextPct,
   normalizePromptCacheModelTtlSec,
   normalizePromptCacheOverlayAlert,
+  normalizePromptCacheOverlayGlow,
   normalizePromptCacheWarnBeforeSec,
 } from '../../../shared/settings-normalization.mjs';
 
@@ -55,16 +63,21 @@ export const PromptCacheAlertConfig = defineComponent({
   setup({ getProps, onCleanup }) {
     let disposed = false;
     let latestSettings = null;
+    let latestPromptCache = null;
+    let latestEndpoint = null;
     let availableModels = [];
     let draftEnabled = false;
+    let draftAutoCompactEntryOpen = false;
     let draftMinContextPct = DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT;
     let draftWarnBeforeSec = 60;
+    let draftOverlayGlow = true;
     let draftOverlayAlert = true;
     let draftDesktopNotify = false;
     let draftFamilyTtlSec = { ...DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC };
     let draftModelTtlSec = {};
     let selectedTargetKey = 'family:Claude';
     let isExpanded = false;
+    let lastExpandedControlsSig = '';
 
     const savePatch = async (patch) => {
       const fn = getProps?.()?.onSavePatch;
@@ -92,7 +105,7 @@ export const PromptCacheAlertConfig = defineComponent({
         hidden: true,
         onClick: (e) => {
           e?.stopPropagation?.();
-          if (!draftEnabled) return;
+          if (!draftEnabled && !draftAutoCompactEntryOpen) return;
           isExpanded = !isExpanded;
           renderControls();
           getProps?.()?.onLayoutChange?.();
@@ -107,7 +120,7 @@ export const PromptCacheAlertConfig = defineComponent({
       onUpdateModelValue: async (val) => {
         const nextEnabled = val === 'on';
         draftEnabled = nextEnabled;
-        if (!nextEnabled) {
+        if (!nextEnabled && !draftAutoCompactEntryOpen) {
           isExpanded = false;
         }
         renderControls();
@@ -165,6 +178,30 @@ export const PromptCacheAlertConfig = defineComponent({
       control: warnBeforeSelect.el,
       inline: true,
     }).el;
+
+    const overlayGlowLabelEl = h('span', {
+      className: 'form-label',
+      text: t('settings.oth.promptCacheOverlayGlowLabel'),
+    });
+    const overlayGlowDescEl = h('span', {
+      className: 'settings-action-desc',
+      text: t('settings.oth.promptCacheOverlayGlowDesc'),
+    });
+    const overlayGlowToggle = ToggleSwitch({
+      modelValue: 'on',
+      ariaLabelKey: 'settings.oth.promptCacheOverlayGlowLabel',
+      preset: 'enable',
+      onUpdateModelValue: async (val) => {
+        const nextVal = val === 'on';
+        draftOverlayGlow = nextVal;
+        renderControls();
+        await savePatch({ promptCacheOverlayGlow: nextVal });
+      },
+    });
+    const overlayGlowRowEl = h('div', { className: 'settings-action-block prompt-cache-subrow' }, [
+      h('div', { className: 'settings-action-info' }, [overlayGlowLabelEl, overlayGlowDescEl]),
+      overlayGlowToggle.el,
+    ]);
 
     const overlayAlertLabelEl = h('span', {
       className: 'form-label',
@@ -276,19 +313,34 @@ export const PromptCacheAlertConfig = defineComponent({
       inline: true,
     }).el;
 
-    const estimateHintEl = h('span', {
-      className: 'settings-hint-text prompt-cache-estimate-hint',
-      text: t('settings.oth.promptCacheEstimateHint'),
+    const alertSectionDividerEl = h('div', {
+      className: 'prompt-cache-section-divider',
+      hidden: true,
+    });
+
+    const autoCompactSection = PromptCacheAutoCompactCard({
+      onSavePatch: async (patch) => {
+        if (!disposed && latestSettings) {
+          latestSettings = { ...latestSettings, ...patch };
+        }
+        await savePatch(patch);
+        if (!disposed && !isExpanded) {
+          renderControls();
+        }
+      },
+      onLayoutChange: () => getProps?.()?.onLayoutChange?.(),
     });
 
     const configBoxEl = h('div', { className: 'prompt-cache-config-box', hidden: true }, [
       minCtxRowEl,
       warnBeforeRowEl,
+      overlayGlowRowEl,
       overlayAlertRowEl,
       desktopNotifyRowEl,
+      alertSectionDividerEl,
       targetRowEl,
       ttlRowEl,
-      estimateHintEl,
+      autoCompactSection.el,
     ]);
 
     const rootEl = h('div', { className: 'prompt-cache-settings-group' }, [
@@ -329,25 +381,47 @@ export const PromptCacheAlertConfig = defineComponent({
     }
 
     function buildCompactSummaryText() {
+      const autoActive = isPromptCacheAutoCompactActive(latestSettings);
+      const autoPct = normalizePromptCacheAutoCompactMinContextPct(
+        latestSettings?.promptCacheAutoCompactMinContextPct ??
+          DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT
+      );
+      const autoBefore = normalizePromptCacheAutoCompactBeforeSec(
+        latestSettings?.promptCacheAutoCompactBeforeSec ??
+          DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC
+      );
+      if (!draftEnabled && draftAutoCompactEntryOpen) {
+        return autoActive
+          ? t('settings.oth.promptCacheAutoCompactOnlySummary', {
+              pct: t('settings.oth.promptCacheMinCtxPct', { pct: autoPct }),
+              before: t('settings.oth.promptCacheTtlSeconds', { count: autoBefore }),
+            })
+          : t('settings.oth.promptCacheAutoCompactReadySummary');
+      }
       const pctText =
         draftMinContextPct <= 0
           ? t('settings.oth.promptCacheMinCtxAny')
           : t('settings.oth.promptCacheMinCtxPct', { pct: draftMinContextPct });
       const warnText = t('settings.oth.promptCacheTtlSeconds', { count: draftWarnBeforeSec });
-      return t('settings.oth.promptCacheCollapsedSummary', {
+      const baseSummary = t('settings.oth.promptCacheCollapsedSummary', {
         pct: pctText,
         warn: warnText,
       });
+      if (!autoActive) return baseSummary;
+      return `${baseSummary} · ${t('settings.oth.promptCacheAutoCompactActiveTag', {
+        before: t('settings.oth.promptCacheTtlSeconds', { count: autoBefore }),
+      })}`;
     }
 
     function renderControls() {
       if (disposed) return;
       enableToggle.setProps({ modelValue: draftEnabled ? 'on' : 'off' });
-      if (!draftEnabled) {
+      const canExpand = draftEnabled || draftAutoCompactEntryOpen;
+      if (!canExpand) {
         isExpanded = false;
       }
-      const showBox = draftEnabled && isExpanded;
-      patchAttr(expandBtn, 'hidden', !draftEnabled);
+      const showBox = canExpand && isExpanded;
+      patchAttr(expandBtn, 'hidden', !canExpand);
       patchAttr(expandBtn, 'aria-expanded', showBox ? 'true' : 'false');
       patchText(
         expandBtnTextEl,
@@ -358,10 +432,15 @@ export const PromptCacheAlertConfig = defineComponent({
       patchSvgIcon(expandChevronEl, showBox ? 'chevron-up' : 'chevron-down');
       patchText(
         toggleDescEl,
-        draftEnabled && !showBox
-          ? buildCompactSummaryText()
-          : t('settings.oth.promptCacheAlertDesc')
+        canExpand && !showBox ? buildCompactSummaryText() : t('settings.oth.promptCacheAlertDesc')
       );
+
+      patchAttr(minCtxRowEl, 'hidden', !draftEnabled);
+      patchAttr(warnBeforeRowEl, 'hidden', !draftEnabled);
+      patchAttr(overlayGlowRowEl, 'hidden', !draftEnabled);
+      patchAttr(overlayAlertRowEl, 'hidden', !draftEnabled);
+      patchAttr(desktopNotifyRowEl, 'hidden', !draftEnabled);
+      patchAttr(alertSectionDividerEl, 'hidden', !draftEnabled);
 
       const wasHidden = configBoxEl.hasAttribute('hidden');
       patchAttr(configBoxEl, 'hidden', !showBox);
@@ -370,9 +449,31 @@ export const PromptCacheAlertConfig = defineComponent({
         warnBeforeSelect.close();
         targetSelect.close();
         ttlSelect.close();
+        autoCompactSection.refs.closeMenus?.();
         if (!wasHidden) getProps?.()?.onLayoutChange?.();
         return;
       }
+
+      const modelsSig = (Array.isArray(availableModels) ? availableModels : [])
+        .map((m) => `${m?.id || ''}:${m?.label || ''}`)
+        .join(',');
+      const expandedSig = [
+        draftEnabled ? 1 : 0,
+        draftMinContextPct,
+        draftWarnBeforeSec,
+        draftOverlayGlow ? 1 : 0,
+        draftOverlayAlert ? 1 : 0,
+        draftDesktopNotify ? 1 : 0,
+        selectedTargetKey,
+        JSON.stringify(draftFamilyTtlSec),
+        JSON.stringify(draftModelTtlSec),
+        modelsSig,
+      ].join('|');
+      if (expandedSig === lastExpandedControlsSig) {
+        if (wasHidden) getProps?.()?.onLayoutChange?.();
+        return;
+      }
+      lastExpandedControlsSig = expandedSig;
 
       const minCtxValues = PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS.includes(draftMinContextPct)
         ? [...PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS]
@@ -401,6 +502,7 @@ export const PromptCacheAlertConfig = defineComponent({
         })),
       });
 
+      overlayGlowToggle.setProps({ modelValue: draftOverlayGlow ? 'on' : 'off' });
       overlayAlertToggle.setProps({ modelValue: draftOverlayAlert ? 'on' : 'off' });
       desktopNotifyToggle.setProps({ modelValue: draftDesktopNotify ? 'on' : 'off' });
 
@@ -482,37 +584,59 @@ export const PromptCacheAlertConfig = defineComponent({
       if (wasHidden) getProps?.()?.onLayoutChange?.();
     }
 
-    function update({ settings, models } = {}) {
+    function update({ settings, models, promptCache, endpoint } = {}) {
       if (Array.isArray(models)) {
         availableModels = models;
       }
+      if (promptCache !== undefined) latestPromptCache = promptCache;
+      if (endpoint !== undefined) latestEndpoint = endpoint;
       if (settings && typeof settings === 'object') {
         latestSettings = settings;
         draftEnabled = normalizePromptCacheAlertEnabled(settings.promptCacheAlertEnabled);
+        draftAutoCompactEntryOpen = isRiskyAutoCompactEntryOpen(settings);
         draftMinContextPct = normalizePromptCacheMinContextPct(
           settings.promptCacheMinContextPct
         );
         draftWarnBeforeSec = normalizePromptCacheWarnBeforeSec(settings.promptCacheWarnBeforeSec);
         draftOverlayAlert = normalizePromptCacheOverlayAlert(settings.promptCacheOverlayAlert);
+        draftOverlayGlow = normalizePromptCacheOverlayGlow(
+          settings.promptCacheOverlayGlow,
+          draftOverlayAlert
+        );
         draftDesktopNotify = normalizePromptCacheDesktopNotify(settings.promptCacheDesktopNotify);
         draftFamilyTtlSec = normalizePromptCacheFamilyTtlSec(settings.promptCacheFamilyTtlSec);
         draftModelTtlSec = normalizePromptCacheModelTtlSec(settings.promptCacheModelTtlSec);
       }
+      autoCompactSection.refs.update({
+        ...(settings ? { settings } : {}),
+        ...(promptCache !== undefined ? { promptCache: latestPromptCache } : {}),
+        ...(endpoint !== undefined ? { endpoint: latestEndpoint } : {}),
+      });
       renderControls();
     }
 
+    function expandForAutoCompact() {
+      if (!draftAutoCompactEntryOpen) return;
+      isExpanded = true;
+      renderControls();
+      getProps?.()?.onLayoutChange?.();
+    }
+
     function refreshLabels() {
+      lastExpandedControlsSig = '';
       patchText(toggleLabelEl, t('settings.oth.promptCacheAlertLabel'));
       patchText(toggleDescEl, t('settings.oth.promptCacheAlertDesc'));
       patchText(minCtxLabelEl, t('settings.oth.promptCacheMinCtxLabel'));
       patchText(warnBeforeLabelEl, t('settings.oth.promptCacheWarnBeforeLabel'));
+      patchText(overlayGlowLabelEl, t('settings.oth.promptCacheOverlayGlowLabel'));
+      patchText(overlayGlowDescEl, t('settings.oth.promptCacheOverlayGlowDesc'));
       patchText(overlayAlertLabelEl, t('settings.oth.promptCacheOverlayAlertLabel'));
       patchText(overlayAlertDescEl, t('settings.oth.promptCacheOverlayAlertDesc'));
       patchText(desktopNotifyLabelEl, t('settings.oth.promptCacheDesktopNotifyLabel'));
       patchText(desktopNotifyDescEl, t('settings.oth.promptCacheDesktopNotifyDesc'));
       patchText(targetLabelEl, t('settings.oth.promptCacheModelTargetLabel'));
       patchText(ttlLabelEl, t('settings.oth.promptCacheTtlLabel'));
-      patchText(estimateHintEl, t('settings.oth.promptCacheEstimateHint'));
+      autoCompactSection.refs.refreshLabels();
       if (latestSettings) renderControls();
     }
 
@@ -521,10 +645,12 @@ export const PromptCacheAlertConfig = defineComponent({
       enableToggle.destroy();
       minCtxSelect.destroy();
       warnBeforeSelect.destroy();
+      overlayGlowToggle.destroy();
       overlayAlertToggle.destroy();
       desktopNotifyToggle.destroy();
       targetSelect.destroy();
       ttlSelect.destroy();
+      autoCompactSection.destroy();
     });
 
     return {
@@ -535,10 +661,13 @@ export const PromptCacheAlertConfig = defineComponent({
         configBoxEl,
         minCtxSelect,
         warnBeforeSelect,
+        overlayGlowToggle,
         overlayAlertToggle,
         desktopNotifyToggle,
         targetSelect,
         ttlSelect,
+        autoCompactSection,
+        expandForAutoCompact,
         update,
         refreshLabels,
       },

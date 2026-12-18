@@ -19,6 +19,7 @@ import {
 } from '../backend/updater/plugin-updater.mjs';
 import {
   applyStagedGitFastForwardUpdate,
+  runUpdaterExecFile,
   inspectPluginInstallHealth,
   isGitUpdateRecoveryInFlight,
   parseGitDiffTreeNameStatusZ,
@@ -969,8 +970,10 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
   git(originRepo, ['add', '.']);
   git(originRepo, ['commit', '-m', 'release v1.5.9']);
 
-  // Clone into pluginRoot at v1.5.9 and add gitignored user files
-  execFileSync('git', ['clone', '-c', 'core.autocrlf=false', originRepo, pluginRoot], { encoding: 'utf8', windowsHide: true });
+  // Exercise a real partial clone with local upload-pack and no external network.
+  git(originRepo, ['config', 'uploadpack.allowFilter', 'true']);
+  git(originRepo, ['config', 'uploadpack.allowAnySHA1InWant', 'true']);
+  execFileSync('git', ['clone', '--no-local', '--filter=blob:none', '-c', 'core.autocrlf=false', originRepo, pluginRoot], { encoding: 'utf8', windowsHide: true });
   const oldHeadSha = git(pluginRoot, ['rev-parse', '--verify', 'HEAD']);
   const gitDir = git(pluginRoot, ['rev-parse', '--absolute-git-dir']);
   mkdirSync(join(pluginRoot, 'sidecars', 'panel', '.data'), { recursive: true });
@@ -998,6 +1001,9 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
     '// alphabetically after styles.css\n',
     'utf8'
   );
+  for (let i = 0; i < 159; i++) {
+    writeFileSync(join(originRepo, 'sidecars', 'panel', 'test', 'blob-' + i), String(i));
+  }
   git(originRepo, ['add', '-A']);
   git(originRepo, ['commit', '-m', 'release v1.6.0']);
 
@@ -1005,6 +1011,11 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
   git(pluginRoot, ['fetch', 'origin', 'main']);
   const targetSha = git(pluginRoot, ['rev-parse', '--verify', 'origin/main^{commit}']);
 
+  const missingBlobs = () => git(pluginRoot, ['rev-list', '--objects', '--missing=print', targetSha + '^{tree}'])
+    .split(/\r?\n/).filter(line => line.startsWith('?'));
+  const missingCount = missingBlobs().length;
+  assert.ok(missingCount > 150);
+  const batches = [];
   // 1. Verify full rollback when a deferred trigger file write fails (simulated EPERM on plugin.json)
   const writeError = new Error('simulated EPERM on plugin.json');
   await assert.rejects(
@@ -1016,6 +1027,14 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
         targetSha,
         gitDir,
         previousVersion: '1.5.9',
+        gitNetOpts: { env: { ...process.env, TEST_GIT_NETWORK: 'forwarded' } },
+        execGit: (cmd, args, opts) => {
+          if (args.includes('fetch')) {
+            assert.equal(opts.env.TEST_GIT_NETWORK, 'forwarded');
+            batches.push(args.slice(args.indexOf('origin') + 1));
+          }
+          return runUpdaterExecFile(cmd, args, opts);
+        },
         onBeforeWriteFile: (relPath) => {
           if (relPath === 'plugin.json') {
             throw writeError;
@@ -1024,6 +1043,9 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
       }),
     (err) => err === writeError
   );
+  assert.equal(missingBlobs().length, 0);
+  assert.equal(batches.length, 2);
+  assert.equal(batches.flat().length, missingCount);
   assert.equal(git(pluginRoot, ['rev-parse', 'HEAD']), oldHeadSha, 'HEAD must roll back to v1.5.9');
   assert.equal(git(pluginRoot, ['status', '--porcelain']), '', 'worktree and index must be clean after rollback');
   assert.equal(existsSync(join(gitDir, 'index.lock')), false);

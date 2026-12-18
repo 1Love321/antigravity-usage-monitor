@@ -43,48 +43,221 @@ function isInsideOverlayHost(node, capsuleNode = null, portalNode = null) {
   return false;
 }
 
+const CONTENT_AWARE_HYSTERESIS_PX = 14;
+const CONTENT_AWARE_SAFETY_PX = 6;
+
+function normalizeCapsuleLayoutStateInput(currentState) {
+  if (currentState && typeof currentState === 'object') {
+    const mode = String(currentState.mode || 'wide');
+    const rawMax = Number(currentState.maxSlots);
+    return {
+      mode:
+        mode === 'compact' || mode === 'minimal' || mode === 'ring-only'
+          ? mode
+          : 'wide',
+      maxSlots: Number.isFinite(rawMax) && rawMax >= 1 ? Math.floor(rawMax) : null,
+    };
+  }
+  const mode = String(currentState || 'wide');
+  return {
+    mode:
+      mode === 'compact' || mode === 'minimal' || mode === 'ring-only'
+        ? mode
+        : 'wide',
+    maxSlots: mode === 'compact' ? 2 : null,
+  };
+}
+
 /**
- * 带迟滞区间（Hysteresis）的四阶段顶栏双胶囊响应式宽度计算，避免临界宽度反复跳动。
- * 当左侧多会话入口关闭（`showMulti === false`）时自动释放约 76px 预算给右侧指标胶囊；
- * 当槽位数超过 3 个（4..5 槽）时自动按槽位增量上浮 `wide` 阈值。
+ * 带迟滞区间（Hysteresis）的四阶段胶囊响应式宽度计算，支持两种输入模式：
+ * 1. **真实/样式感知渐进折叠**（提供 `slotWidths`）：根据多会话按钮、各槽位真实渲染宽度或精简样式估算宽度，
+ *    精确计算 `wide`、逐槽递减 `compact`（`maxSlots = N-1..2`）、`minimal`、`ring-only` 的切换阈值，
+ *    避免精简/圆环样式在底栏仍有大量空余时过早折叠，同时避免一次隐藏多个尾部槽位。
+ * 2. **传统固定预算回退**（未提供 `slotWidths`）：保持既有 3..5 槽固定像素阈值与迟滞兼容契约。
  *
  * @param {number} availWidth
- * @param {'wide'|'compact'|'minimal'|'ring-only'} currentMode
- * @param {{ showMulti?: boolean, hasUpdate?: boolean, slotCount?: number }} [options]
- * @returns {'wide'|'compact'|'minimal'|'ring-only'}
+ * @param {'wide'|'compact'|'minimal'|'ring-only'|{ mode: 'wide'|'compact'|'minimal'|'ring-only', maxSlots?: number | null }} currentState
+ * @param {{
+ *   showMulti?: boolean,
+ *   hasUpdate?: boolean,
+ *   slotCount?: number,
+ *   slotWidths?: number[],
+ *   multiWidth?: number,
+ *   multiMinimalWidth?: number,
+ *   updateWidth?: number,
+ *   updateMinimalWidth?: number,
+ *   capsulePadWidth?: number,
+ *   sepStride?: number,
+ *   hostGap?: number,
+ * }} [options]
+ * @returns {{ mode: 'wide'|'compact'|'minimal'|'ring-only', maxSlots: number | null }}
  */
-export function computeCapsuleLayoutMode(availWidth, currentMode = 'wide', options = undefined) {
-  if (availWidth == null || Number.isNaN(availWidth)) return 'wide';
+export function computeCapsuleLayoutState(availWidth, currentState = 'wide', options = undefined) {
+  if (availWidth == null || Number.isNaN(availWidth)) {
+    return { mode: 'wide', maxSlots: null };
+  }
+  const cur = normalizeCapsuleLayoutStateInput(currentState);
   const showMulti = options?.showMulti !== false;
-  const updateReserve = options?.hasUpdate ? 52 : 0;
+  const hasUpdate = Boolean(options?.hasUpdate);
+
+  const rawSlotWidths = Array.isArray(options?.slotWidths)
+    ? options.slotWidths.map((w) => Number(w)).filter((w) => Number.isFinite(w) && w > 0)
+    : [];
+
+  if (rawSlotWidths.length > 0) {
+    const slotCount = rawSlotWidths.length;
+    const hostGap = Number.isFinite(Number(options?.hostGap)) ? Math.max(0, Number(options.hostGap)) : 4;
+    const capsulePadWidth = Number.isFinite(Number(options?.capsulePadWidth))
+      ? Math.max(0, Number(options.capsulePadWidth))
+      : 16;
+    const sepStride = Number.isFinite(Number(options?.sepStride))
+      ? Math.max(0, Number(options.sepStride))
+      : 13;
+    const multiFull = showMulti
+      ? (Number.isFinite(Number(options?.multiWidth)) && Number(options.multiWidth) > 0
+          ? Number(options.multiWidth)
+          : 72) + hostGap
+      : 0;
+    const multiMin = showMulti
+      ? Math.min(
+          multiFull,
+          (Number.isFinite(Number(options?.multiMinimalWidth)) && Number(options.multiMinimalWidth) > 0
+            ? Number(options.multiMinimalWidth)
+            : 26) + hostGap
+        )
+      : 0;
+    const updateFull = hasUpdate
+      ? (Number.isFinite(Number(options?.updateWidth)) && Number(options.updateWidth) > 0
+          ? Number(options.updateWidth)
+          : 52) + hostGap
+      : 0;
+    const updateMin = hasUpdate
+      ? Math.min(
+          updateFull,
+          (Number.isFinite(Number(options?.updateMinimalWidth)) && Number(options.updateMinimalWidth) > 0
+            ? Number(options.updateMinimalWidth)
+            : 20) + hostGap
+        )
+      : 0;
+
+    const prefixSums = [0];
+    for (let i = 0; i < slotCount; i += 1) {
+      prefixSums.push(prefixSums[i] + rawSlotWidths[i]);
+    }
+    const capsuleNeedForSlots = (k) =>
+      capsulePadWidth + prefixSums[k] + Math.max(0, k - 1) * sepStride;
+    const fullNeedForSlots = (k) =>
+      Math.ceil(multiFull + capsuleNeedForSlots(k) + updateFull + CONTENT_AWARE_SAFETY_PX);
+    const minimalNeed = Math.ceil(
+      multiMin + capsuleNeedForSlots(1) + updateMin + CONTENT_AWARE_SAFETY_PX
+    );
+
+    const tiers = [{ mode: 'ring-only', maxSlots: 1, keep: -Infinity }];
+    const wideKeep = fullNeedForSlots(slotCount);
+    const hasDistinctMinimal = slotCount > 1 || minimalNeed < wideKeep;
+    if (hasDistinctMinimal) {
+      tiers.push({ mode: 'minimal', maxSlots: 1, keep: minimalNeed });
+    }
+    if (slotCount >= 3) {
+      for (let k = 2; k <= slotCount - 1; k += 1) {
+        const prevKeep = tiers[tiers.length - 1].keep;
+        tiers.push({
+          mode: 'compact',
+          maxSlots: k,
+          keep: Math.max(prevKeep, fullNeedForSlots(k)),
+        });
+      }
+    }
+    tiers.push({
+      mode: 'wide',
+      maxSlots: null,
+      keep: Math.max(tiers[tiers.length - 1].keep, wideKeep),
+    });
+
+    let currentIdx = tiers.length - 1;
+    if (cur.mode === 'ring-only') {
+      currentIdx = 0;
+    } else if (cur.mode === 'minimal') {
+      const minIdx = tiers.findIndex((t) => t.mode === 'minimal');
+      currentIdx = minIdx >= 0 ? minIdx : 0;
+    } else if (cur.mode === 'compact') {
+      if (slotCount <= 2) {
+        currentIdx = tiers.length - 1;
+      } else {
+        const clampedMax = Math.max(2, Math.min(slotCount - 1, cur.maxSlots || 2));
+        const cmpIdx = tiers.findIndex((t) => t.mode === 'compact' && t.maxSlots === clampedMax);
+        currentIdx = cmpIdx >= 0 ? cmpIdx : tiers.length - 1;
+      }
+    }
+
+    let highestFitIdx = 0;
+    for (let i = tiers.length - 1; i >= 0; i -= 1) {
+      if (availWidth >= tiers[i].keep) {
+        highestFitIdx = i;
+        break;
+      }
+    }
+    if (highestFitIdx < currentIdx) {
+      const picked = tiers[highestFitIdx];
+      return { mode: picked.mode, maxSlots: picked.maxSlots };
+    }
+
+    let targetIdx = currentIdx;
+    for (let j = tiers.length - 1; j > currentIdx; j -= 1) {
+      if (availWidth >= tiers[j].keep + CONTENT_AWARE_HYSTERESIS_PX) {
+        targetIdx = j;
+        break;
+      }
+    }
+    const picked = tiers[targetIdx];
+    return { mode: picked.mode, maxSlots: picked.maxSlots };
+  }
+
+  const updateReserve = hasUpdate ? 52 : 0;
   const slotCount = Number(options?.slotCount || 3);
   const extraSlotWidth = slotCount > 3 ? (slotCount - 3) * 58 : 0;
   const wideKeep = 256 + extraSlotWidth;
   const wideEnter = 272 + extraSlotWidth;
   const baseEffWidth = showMulti ? availWidth : availWidth + 76;
   const effWidth = baseEffWidth - updateReserve;
-  if (currentMode === 'wide') {
-    if (baseEffWidth < 78) return 'ring-only';
-    if (effWidth < 196) return 'minimal';
-    if (effWidth < wideKeep) return 'compact';
-    return 'wide';
+  let nextMode = 'wide';
+  if (cur.mode === 'wide') {
+    if (baseEffWidth < 78) nextMode = 'ring-only';
+    else if (effWidth < 196) nextMode = 'minimal';
+    else if (effWidth < wideKeep) nextMode = 'compact';
+    else nextMode = 'wide';
+  } else if (cur.mode === 'compact') {
+    if (effWidth >= wideEnter) nextMode = 'wide';
+    else if (baseEffWidth < 78) nextMode = 'ring-only';
+    else if (effWidth < 196) nextMode = 'minimal';
+    else nextMode = 'compact';
+  } else if (cur.mode === 'minimal') {
+    if (effWidth >= wideEnter) nextMode = 'wide';
+    else if (effWidth >= 212) nextMode = 'compact';
+    else if (baseEffWidth < 78) nextMode = 'ring-only';
+    else nextMode = 'minimal';
+  } else {
+    if (effWidth >= wideEnter) nextMode = 'wide';
+    else if (effWidth >= 212) nextMode = 'compact';
+    else if (baseEffWidth >= 92) nextMode = 'minimal';
+    else nextMode = 'ring-only';
   }
-  if (currentMode === 'compact') {
-    if (effWidth >= wideEnter) return 'wide';
-    if (baseEffWidth < 78) return 'ring-only';
-    if (effWidth < 196) return 'minimal';
-    return 'compact';
-  }
-  if (currentMode === 'minimal') {
-    if (effWidth >= wideEnter) return 'wide';
-    if (effWidth >= 212) return 'compact';
-    if (baseEffWidth < 78) return 'ring-only';
-    return 'minimal';
-  }
-  if (effWidth >= wideEnter) return 'wide';
-  if (effWidth >= 212) return 'compact';
-  if (baseEffWidth >= 92) return 'minimal';
-  return 'ring-only';
+  return {
+    mode: nextMode,
+    maxSlots: nextMode === 'compact' ? 2 : nextMode === 'wide' ? null : 1,
+  };
+}
+
+/**
+ * 兼容旧调用方的四阶段响应式宽度模式计算。
+ *
+ * @param {number} availWidth
+ * @param {'wide'|'compact'|'minimal'|'ring-only'} currentMode
+ * @param {{ showMulti?: boolean, hasUpdate?: boolean, slotCount?: number, slotWidths?: number[] }} [options]
+ * @returns {'wide'|'compact'|'minimal'|'ring-only'}
+ */
+export function computeCapsuleLayoutMode(availWidth, currentMode = 'wide', options = undefined) {
+  return computeCapsuleLayoutState(availWidth, currentMode, options).mode;
 }
 
 function queryScopedChild(root, scopedSelector, fallbackSelector) {
@@ -1645,6 +1818,52 @@ function buildSlimCapsuleCss(fullCss) {
       return !m || !CAPSULE_EXCLUDED_CSS_SECTIONS.has(m[1]);
     })
     .join('');
+}
+
+export function readHostComposerSelectedModel(
+  capsuleNode,
+  portalNode,
+  cachedBtn = null,
+  { allowFallbackScan = true } = {}
+) {
+  if (typeof document === 'undefined') return { text: '', btn: null };
+  if (
+    cachedBtn &&
+    cachedBtn.isConnected &&
+    !isInsideOverlayHost(cachedBtn, capsuleNode, portalNode) &&
+    !isNodeHiddenByStyle(cachedBtn)
+  ) {
+    const fastText = cleanComposerButtonText(cachedBtn);
+    if (
+      fastText &&
+      (cachedBtn.getAttribute?.('data-testid') === 'model-selector-trigger' ||
+        COMPOSER_MODEL_LABEL_RE.test(fastText))
+    ) {
+      return { text: fastText, btn: cachedBtn };
+    }
+  }
+  if (typeof document.querySelectorAll === 'function') {
+    try {
+      const triggers = document.querySelectorAll('[data-testid="model-selector-trigger"]');
+      for (const btn of triggers) {
+        if (!btn || isInsideOverlayHost(btn, capsuleNode, portalNode) || isNodeHiddenByStyle(btn)) {
+          continue;
+        }
+        const text = cleanComposerButtonText(btn);
+        if (text) return { text, btn };
+      }
+    } catch {
+      // ignore selector error in minimal mock DOM
+    }
+  }
+  if (!allowFallbackScan) return { text: '', btn: null };
+  const ctx = findHostComposerContext(capsuleNode, portalNode, null);
+  const modelItem = ctx?.bottomRowBtns?.find?.(isComposerModelButtonItem) || null;
+  if (modelItem?.btn) {
+    const text = modelItem.cleanText || cleanComposerButtonText(modelItem.btn);
+    if (text) return { text, btn: modelItem.btn };
+  }
+  return { text: '', btn: null };
 }
 
 export function attachShadowStyles(shadowRoot, fullCss, { slimCapsule = false } = {}) {

@@ -986,20 +986,37 @@ export function buildActiveConversationAssembly({
     stepBudget: assemblyStepBudget,
     result,
   });
+  const endpointPrefixOf = (k) => {
+    const str = String(k || '');
+    const sep = str.indexOf('::');
+    return sep >= 0 ? str.slice(0, sep) : str;
+  };
   let totalAssemblySteps = 0;
-  for (const rec of conversationAssemblyCache.values()) {
+  const endpointEntryCounts = new Map();
+  for (const [k, rec] of conversationAssemblyCache.entries()) {
     totalAssemblySteps += Number(rec?.stepBudget || 0);
+    const ep = endpointPrefixOf(k);
+    endpointEntryCounts.set(ep, (endpointEntryCounts.get(ep) || 0) + 1);
   }
-  while (
-    conversationAssemblyCache.size > MAX_CONVERSATION_ASSEMBLY_CACHE ||
-    (conversationAssemblyCache.size > 1 &&
-      totalAssemblySteps > MAX_CONVERSATION_ASSEMBLY_TOTAL_STEPS)
-  ) {
+  while (conversationAssemblyCache.size > MAX_CONVERSATION_ASSEMBLY_CACHE) {
     const oldestKey = conversationAssemblyCache.keys().next().value;
     if (oldestKey === undefined) break;
     const evicted = conversationAssemblyCache.get(oldestKey);
     conversationAssemblyCache.delete(oldestKey);
     totalAssemblySteps -= Number(evicted?.stepBudget || 0);
+    const ep = endpointPrefixOf(oldestKey);
+    endpointEntryCounts.set(ep, Math.max(0, (endpointEntryCounts.get(ep) || 1) - 1));
+  }
+  if (totalAssemblySteps > MAX_CONVERSATION_ASSEMBLY_TOTAL_STEPS) {
+    for (const key of Array.from(conversationAssemblyCache.keys())) {
+      if (totalAssemblySteps <= MAX_CONVERSATION_ASSEMBLY_TOTAL_STEPS) break;
+      const ep = endpointPrefixOf(key);
+      if ((endpointEntryCounts.get(ep) || 0) <= 1) continue;
+      const evicted = conversationAssemblyCache.get(key);
+      conversationAssemblyCache.delete(key);
+      totalAssemblySteps -= Number(evicted?.stepBudget || 0);
+      endpointEntryCounts.set(ep, Math.max(0, (endpointEntryCounts.get(ep) || 1) - 1));
+    }
   }
 
   return result;

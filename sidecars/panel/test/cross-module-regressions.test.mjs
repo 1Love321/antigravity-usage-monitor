@@ -1168,7 +1168,7 @@ test('P1 audit fixes: shared third-party pool & route single-source, pure frozen
 
   assert.equal(normalizeI18nLanguage('system'), 'auto');
   assert.equal(typeof isEquivalentTelemetry, 'function');
-  assert.equal(BRIDGE_API_ROUTE_DEFS.length, 29);
+  assert.equal(BRIDGE_API_ROUTE_DEFS.length, 30);
   assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/sessions/list' && r.method === 'POST'));
   assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/sessions/search' && r.method === 'GET'));
   assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/fx-sync' && r.method === 'POST'));
@@ -1189,6 +1189,7 @@ test('P1 audit fixes: shared third-party pool & route single-source, pure frozen
   assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/sessions/delete' && r.method === 'POST'));
   assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/sessions/redact-ledger' && r.method === 'POST'));
   assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/sessions/reveal' && r.method === 'POST'));
+  assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/prompt-cache/auto-compact' && r.method === 'POST'));
 
   // 1. Third-party pool parity across backend, CLI statusline, and frontend metricRegistry
   const h = backendHarness();
@@ -2896,7 +2897,17 @@ test('Background task tracking: SQLite not_fully_idle + RUNNING task_details pre
         updSumDb.close();
 
         const t3 = await buildTelemetryPayloadInternal(cid, { range: 'all', forceRefresh: false });
+        const staleDb = new DatabaseSync(${JSON.stringify(sumDbPath)});
+        staleDb.prepare("UPDATE conversation_summaries SET status = 'CASCADE_RUN_STATUS_RUNNING', not_fully_idle = 1, last_modified_time = ? WHERE conversation_id = ?")
+          .run(new Date().toISOString(), cid);
+        staleDb.close();
+        const fresh = await buildTelemetryPayloadInternal(cid, { range: 'all', forceRefresh: true });
+        const now = Date.now();
+        Date.now = () => now + 20 * 60_000;
+        const expired = await buildTelemetryPayloadInternal(cid, { range: 'all', forceRefresh: true });
         console.log(JSON.stringify({
+          fresh: fresh.runningConversations.length,
+          expired: expired.runningConversations.length,
           rc1: t1.runningConversations,
           rc2: t2.runningConversations,
           rc3: t3.runningConversations,
@@ -2943,6 +2954,9 @@ test('Background task tracking: SQLite not_fully_idle + RUNNING task_details pre
 
     // Once task-2 finishes (status -> 3 DONE, not_fully_idle -> 0), session immediately exits runningConversations
     assert.equal(parsed.rc3.length, 0, 'Completed background task clears runningConversations');
+
+    assert.equal(parsed.fresh, 1, 'fresh local RUNNING remains live');
+    assert.equal(parsed.expired, 0, 'stale local RUNNING expires after disk activity stops');
 
     // 4. Verify localized label for background_task
     setI18nLanguage('zh-CN');
