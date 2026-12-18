@@ -617,6 +617,14 @@ function sendOsDesktopNotification(title, body, { platform = process.platform, e
   }
 }
 
+const PROMPT_CACHE_TIMER_EARLY_FIRE_GRACE_MS = 35;
+
+function resolvePromptCacheTimerFireNowMs(triggerAtMs, nowMs = Date.now()) {
+  return nowMs < triggerAtMs && triggerAtMs - nowMs <= PROMPT_CACHE_TIMER_EARLY_FIRE_GRACE_MS
+    ? triggerAtMs
+    : nowMs;
+}
+
 export function syncPromptCacheDesktopAlertTimer(
   promptCache,
   settings,
@@ -699,7 +707,11 @@ export function syncPromptCacheDesktopAlertTimer(
       ) {
         return;
       }
-      const firedEval = evaluatePromptCacheStatus(promptCache, latestSettings, Date.now());
+      const firedEval = evaluatePromptCacheStatus(
+        promptCache,
+        latestSettings,
+        resolvePromptCacheTimerFireNowMs(triggerAtMs)
+      );
       if (firedEval.shouldAlert) {
         dispatchNow(firedEval, latestSettings);
       }
@@ -878,7 +890,11 @@ export function syncPromptCacheAutoCompactTimer(
       promptCacheAutoCompactTimers.delete(timerKey);
       const latestSettings = typeof getLatestSettingsFn === 'function' ? getLatestSettingsFn() : settings;
       if (!isPromptCacheAutoCompactActive(latestSettings)) return;
-      const firedEval = evaluatePromptCacheAutoCompactStatus(promptCache, latestSettings, Date.now());
+      const firedEval = evaluatePromptCacheAutoCompactStatus(
+        promptCache,
+        latestSettings,
+        resolvePromptCacheTimerFireNowMs(evalRes.triggerAtMs)
+      );
       if (firedEval.shouldTriggerNow) void runCompactNow(firedEval);
     }, delayMs);
     timer?.unref?.();
