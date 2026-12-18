@@ -10,6 +10,7 @@ import { DEFAULT_HOT_SESSION_LRU_LIMIT, createTrajectoryCacheStore } from '../ba
 import { createTrajectorySqliteLedger } from '../backend/storage/ledger/store.mjs';
 import { createTslWriteConnectionManager } from '../backend/storage/ledger/read.mjs';
 import { splitStepForStorage } from '../backend/storage/ledger/codec.mjs';
+import { tslComputeSearchDocSig } from '../backend/storage/ledger/search.mjs';
 import {
   openReadOnlySqliteDb,
   toSqliteImmutableFileUri,
@@ -2311,4 +2312,33 @@ test('SQLite ledger skips noop flushDeltaBatch commits, preserves search source_
   writer.closeSqliteConnection();
   reader.syncExternalChangesNow();
   assert.equal(reader.getCachedTrajectory(cid)?.title, 'Updated Searchable Title');
+});
+
+test('tslComputeSearchDocSig returns a compact fixed-size digest without retaining prompt payloads', () => {
+  assert.equal(tslComputeSearchDocSig(null), '');
+  const hugePrompt = 'A'.repeat(16 * 1024);
+  const baseDoc = {
+    cascadeId: '11111111-2222-4333-8444-555555555555',
+    title: 'Memory-bounded search doc',
+    workspacePath: '/workspace/demo',
+    appSource: 'antigravity',
+    promptsText: hugePrompt,
+    promptTurnsJson: JSON.stringify([{ i: 0, t: hugePrompt }]),
+    artifactNames: 'plan.md',
+    stepCount: 42,
+    isArchived: 0,
+    isRedacted: 0,
+  };
+  const sig1 = tslComputeSearchDocSig(baseDoc);
+  const sig2 = tslComputeSearchDocSig({ ...baseDoc });
+  const sigChanged = tslComputeSearchDocSig({ ...baseDoc, title: 'Memory-bounded search doc v2' });
+  const sigBoundary = tslComputeSearchDocSig({
+    ...baseDoc,
+    title: 'Memory-bounded search do',
+    workspacePath: 'c/workspace/demo',
+  });
+  assert.match(sig1, /^[0-9a-f]{64}$/, 'digest is a fixed 64-char sha256 hex string');
+  assert.equal(sig1, sig2);
+  assert.notEqual(sig1, sigChanged);
+  assert.notEqual(sig1, sigBoundary);
 });

@@ -11,6 +11,7 @@
  * double-quoting so punctuation / boolean operators never cause syntax errors.
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BRAIN_DIRS } from '../../core/environment.mjs';
@@ -483,18 +484,16 @@ export function tslPrepareSearchSeqBumpStmt(db) {
 
 export function tslComputeSearchDocSig(doc) {
   if (!doc || typeof doc !== 'object') return '';
-  return JSON.stringify([
-    doc.cascadeId || '',
-    doc.title || '',
-    doc.workspacePath || '',
-    doc.appSource || '',
-    doc.promptsText || '',
-    doc.promptTurnsJson || '',
-    doc.artifactNames || '',
-    Number(doc.stepCount || 0),
-    doc.isArchived ? 1 : 0,
-    doc.isRedacted ? 1 : 0,
-  ]);
+  const hash = createHash('sha256');
+  for (const raw of [
+    doc.cascadeId || '', doc.title || '', doc.workspacePath || '', doc.appSource || '',
+    doc.promptsText || '', doc.promptTurnsJson || '', doc.artifactNames || '',
+    Number(doc.stepCount || 0), doc.isArchived ? 1 : 0, doc.isRedacted ? 1 : 0,
+  ]) {
+    const value = String(raw);
+    hash.update(String(value.length)).update(':').update(value).update('\0');
+  }
+  return hash.digest('hex');
 }
 
 /**
