@@ -10,6 +10,7 @@ import {
   hasArgonWeeklyQuotaPool,
   hasClaudeQuotaPool,
   resolveCapsuleQuotaSlotPct,
+  resolveQuotaSlotPair,
 } from '../../shared/telemetry-display-rules.mjs';
 import {
   SGR_BG_PILL_BLUE,
@@ -49,6 +50,7 @@ import {
 } from './terminal.mjs';
 import { normalizeCliStatusLineSlots, normalizeLanguageSetting, normalizeTopbarCapsuleSlots } from '../settings/schema.mjs';
 import {
+  CAPSULE_QUOTA_WINDOW_SLOT_KEYS,
   isTopbarMultiSessionVisible,
   normalizeMultiSessionCapsuleStyle,
   normalizeTopbarMultiSessionMode,
@@ -235,11 +237,19 @@ function resolveCliQuotaAutoWindow(quotas) {
   return tightest.window;
 }
 
-function cliResolveQuotaSlotPrefix(metricKey, locale, quotas = null) {
+function cliResolveQuotaSlotPrefix(metricKey, locale, quotas = null, quotaPair = null) {
   const copy = getCliCopy(locale);
+  if (CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(metricKey)) {
+    const pair = quotaPair || resolveQuotaSlotPair(quotas, metricKey);
+    if (pair?.d5h) return pair.d5h.prefixLetter ? `${pair.d5h.prefixLetter}5h` : '5h';
+    if (pair?.dWk) return pair.dWk.prefixLetter ? `${pair.dWk.prefixLetter}${copy.wk}` : copy.wk;
+    if (metricKey === 'gemini_quota') return 'G5h';
+    if (metricKey === 'claude_quota') return 'C5h';
+    if (metricKey === 'argon_weekly') return `A${copy.wk}`;
+    return copy.quotaAuto;
+  }
   if (metricKey === 'gemini_5h') return 'G5h';
   if (metricKey === 'gemini_weekly') return `G${copy.wk}`;
-  if (metricKey === 'argon_weekly') return `A${copy.wk}`;
   if (metricKey === 'claude_5h') return 'C5h';
   if (metricKey === 'claude_weekly') return `C${copy.wk}`;
   const autoWin = resolveCliQuotaAutoWindow(quotas);
@@ -438,10 +448,11 @@ function cliRenderSingleSlot(
       slotCtx.sessionTokens != null &&
       Number.isFinite(Number(slotCtx.sessionTokens)) &&
       Number(slotCtx.sessionTokens) >= 0;
+    const tokOpts = { tokenUnitMode: settings?.tokenUnitMode, locale };
     const textVal = valid
       ? isCompactSlot
-        ? cliFormatTokens(Number(slotCtx.sessionTokens))
-        : `${cliFormatTokens(Number(slotCtx.sessionTokens))} tok`
+        ? cliFormatTokens(Number(slotCtx.sessionTokens), tokOpts)
+        : `${cliFormatTokens(Number(slotCtx.sessionTokens), tokOpts)} tok`
       : isCompactSlot
         ? '--'
         : '-- tok';
@@ -449,8 +460,21 @@ function cliRenderSingleSlot(
     return `${valid ? SGR_FG_NORMAL : SGR_FG_MUTED}${textVal}${SGR_RESET}`;
   }
 
-  const quotaPct = hasTelemetry ? cliResolveQuotaPct(slotCtx.quotas, metricKey) : null;
-  const prefix = cliResolveQuotaSlotPrefix(metricKey, locale, hasTelemetry ? slotCtx.quotas : null);
+  const quotaPair =
+    hasTelemetry && CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(metricKey)
+      ? resolveQuotaSlotPair(slotCtx.quotas, metricKey, slotCfg.quotaWindow)
+      : null;
+  const quotaPct = quotaPair
+    ? quotaPair.tightestPct
+    : hasTelemetry
+      ? cliResolveQuotaPct(slotCtx.quotas, metricKey)
+      : null;
+  const prefix = cliResolveQuotaSlotPrefix(
+    metricKey,
+    locale,
+    hasTelemetry ? slotCtx.quotas : null,
+    quotaPair
+  );
   const stage =
     quotaPct != null
       ? evaluateMetricStage('quota', quotaPct, settings, { isRemainingPct: true })
@@ -462,14 +486,25 @@ function cliRenderSingleSlot(
   if (quotaPct == null) {
     const emptyText = isCompactSlot
       ? '--'
-      : metricKey === 'quota_auto'
+      : metricKey === 'quota_auto' || metricKey === 'quota_current'
         ? copy.quotaEmpty
         : `${prefix} --%`;
     return useColor ? `${SGR_FG_MUTED}${emptyText}${SGR_RESET}` : emptyText;
   }
 
+  let valFullText = `${quotaPct}%`;
+  let valCompactText = `${quotaPct}`;
+  if (quotaPair?.d5h && quotaPair?.dWk) {
+    const wkLabel =
+      quotaPair.dWk.prefixLetter && quotaPair.dWk.prefixLetter !== quotaPair.d5h.prefixLetter
+        ? `${quotaPair.dWk.prefixLetter}${copy.wk}`
+        : copy.wk;
+    valFullText = `${quotaPair.d5h.roundedPct}% · ${wkLabel} ${quotaPair.dWk.roundedPct}%`;
+    valCompactText = `${quotaPair.d5h.roundedPct}/${quotaPair.dWk.roundedPct}`;
+  }
+
   if (!useColor) {
-    return isCompactSlot ? `${quotaPct}` : `${prefix} ${quotaPct}%`;
+    return isCompactSlot ? valCompactText : `${prefix} ${valFullText}`;
   }
 
   if (isCompactSlot && (resolvedStyle === 'pill' || resolvedStyle === 'bar')) {
@@ -477,25 +512,34 @@ function cliRenderSingleSlot(
   }
 
   if (resolvedStyle === 'pill') {
+    if (quotaPair?.d5h && quotaPair?.dWk) {
+      return `${SGR_FG_MUTED}${prefix} ${pctSgr}${valFullText}${SGR_RESET}`;
+    }
     const { fillBg, fillLabelFg } = stageToCliPillStyle(stage, SGR_BG_PILL_GREEN, SGR_FG_PILL_LABEL_GREEN);
     return cliBuildPillGauge(prefix, quotaPct, { fillBg, fillLabelFg });
   }
 
   if (resolvedStyle === 'bar') {
+    if (quotaPair?.d5h && quotaPair?.dWk) {
+      return `${SGR_FG_MUTED}${prefix} ${pctSgr}${valFullText}${SGR_RESET}`;
+    }
     return cliBuildBarGauge(prefix, quotaPct, { fillFg: fgSgr, valFg: pctSgr });
   }
 
   if (isCompactSlot) {
-    return `${pctSgr}${quotaPct}${SGR_RESET}`;
+    return `${pctSgr}${valCompactText}${SGR_RESET}`;
   }
-  return `${SGR_FG_MUTED}${prefix} ${pctSgr}${quotaPct}%${SGR_RESET}`;
+  return `${SGR_FG_MUTED}${prefix} ${pctSgr}${valFullText}${SGR_RESET}`;
 }
 
 const CLI_STATUS_SLOT_KEEP_PRIORITY = Object.freeze({
   context: 100,
   tps: 90,
   quota_auto: 80,
-  gemini_5h: 78,
+  quota_current: 79,
+  gemini_quota: 78,
+  claude_quota: 77,
+  gemini_5h: 77,
   claude_5h: 76,
   stream_tps: 74,
   ttft: 70,
@@ -608,12 +652,14 @@ export function formatCliStatusLineCapsule(slotCtx = {}, options = {}) {
   }
   if (
     slotCtx.hasTelemetry !== false &&
-    (activeSlots.includes('claude_5h') || activeSlots.includes('claude_weekly')) &&
+    (activeSlots.includes('claude_quota') ||
+      activeSlots.includes('claude_5h') ||
+      activeSlots.includes('claude_weekly')) &&
     hasAnyAvailableQuotaPool(slotCtx.quotas) &&
     !hasClaudeQuotaPool(slotCtx.quotas)
   ) {
     const withoutClaude = activeSlots.filter(
-      (key) => key !== 'claude_5h' && key !== 'claude_weekly'
+      (key) => key !== 'claude_quota' && key !== 'claude_5h' && key !== 'claude_weekly'
     );
     if (withoutClaude.length > 0) {
       activeSlots = withoutClaude;

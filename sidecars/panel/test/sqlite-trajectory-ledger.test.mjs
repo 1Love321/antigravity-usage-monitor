@@ -8,7 +8,14 @@ import { isDeepStrictEqual, promisify } from 'node:util';
 import { MODEL_IDENTITY_VERSION } from '../backend/metrics/measurement.mjs';
 import { DEFAULT_HOT_SESSION_LRU_LIMIT, createTrajectoryCacheStore } from '../backend/storage/cache/store.mjs';
 import { createTrajectorySqliteLedger } from '../backend/storage/ledger/store.mjs';
+import { createTslWriteConnectionManager } from '../backend/storage/ledger/read.mjs';
 import { splitStepForStorage } from '../backend/storage/ledger/codec.mjs';
+import { tslComputeSearchDocSig } from '../backend/storage/ledger/search.mjs';
+import {
+  openReadOnlySqliteDb,
+  toSqliteImmutableFileUri,
+  withReadOnlySqliteDb,
+} from '../backend/storage/sqlite/client.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -1164,7 +1171,7 @@ test('SettingsOtherTab renders live progressive cacheRebuild status, supports lo
   };
 
   assert.equal(rebuildBtn.hasAttribute('disabled'), false);
-  assert.match(rebuildBtn.textContent, /重建本地轨迹缓存/);
+  assert.match(rebuildBtn.textContent, /重建缓存/);
 
   // Click Rebuild -> foreground poll returns active progressive rebuild (17/48) after 220ms force-sync feedback minimum
   rebuildBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
@@ -1203,7 +1210,7 @@ test('SettingsOtherTab renders live progressive cacheRebuild status, supports lo
     updatedAtMs: 3000,
   });
   assert.equal(rebuildBtn.hasAttribute('disabled'), false, 'button re-enabled automatically once background rebuild finishes');
-  assert.match(rebuildBtn.textContent, /重建本地轨迹缓存/);
+  assert.match(rebuildBtn.textContent, /重建缓存/);
   assert.equal(getMaintStatusText(), '本地轨迹缓存已重建');
 });
 
@@ -1845,4 +1852,493 @@ test('loadExternalDeepStatsCache prunes ledger-covered entries, persists zero-un
   assert.equal(p2.skippedSize, 0);
   assert.equal(p2.memoBeforeClear, true);
   assert.equal(p2.memoAfterClear, false, 'clearRuntimeCaches deletes persisted coverage skip memo');
+});
+
+test('toSqliteImmutableFileUri encodes POSIX and Windows drive paths safely while rejecting UNC and unsupported paths', () => {
+  assert.equal(
+    toSqliteImmutableFileUri('/Users/alice/my #db%:v1/测试.db'),
+    'file:///Users/alice/my%20%23db%25%3Av1/%E6%B5%8B%E8%AF%95.db?immutable=1'
+  );
+  assert.equal(
+    toSqliteImmutableFileUri('///tmp/multi-slash.db'),
+    'file:///tmp/multi-slash.db?immutable=1'
+  );
+  assert.equal(
+    toSqliteImmutableFileUri('C:\\Users\\Alice #1\\data\\test%.db'),
+    'file:///C:/Users/Alice%20%231/data/test%25.db?immutable=1'
+  );
+  assert.equal(
+    toSqliteImmutableFileUri('D://work/sub/ledger.sqlite'),
+    'file:///D:/work/sub/ledger.sqlite?immutable=1'
+  );
+
+  // Reject memory/URI/relative/root/NUL/UNC/device-prefix/lone-surrogate inputs cleanly
+  for (const invalid of [
+    '',
+    ':memory:',
+    'file:///tmp/already.db',
+    'relative/path.db',
+    '/',
+    'C:\\',
+    '\\\\fileserver\\share\\my db\\a#1.db',
+    '\\\\localhost\\c$\\Users\\a.db',
+    '//fileserver/share/a.db',
+    '\\\\?\\C:\\Users\\long\\foo.db',
+    '\\\\.\\pipe\\sqlite',
+    '\\\\bad?host\\share\\a.db',
+    '\\\\hostonly',
+    '/tmp/bad\0name.db',
+    '/tmp/lone-\uD800-surrogate.db',
+  ]) {
+    assert.equal(toSqliteImmutableFileUri(invalid), '', `expected empty URI for ${JSON.stringify(invalid)}`);
+  }
+});
+
+test('withReadOnlySqliteDb uses immutable URI for clean WAL DBs, skips immutable when -shm/-wal is active, and avoids spurious fallback on deterministic errors', (t) => {
+  const sqliteMod =
+    typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null;
+  if (!sqliteMod?.DatabaseSync) {
+    t.skip('node:sqlite DatabaseSync unavailable');
+    return;
+  }
+  const { DatabaseSync } = sqliteMod;
+  const tmp = mkdtempSync(join(tmpdir(), 'agy-ro-immutable-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+
+  const dbPath = join(tmp, 'clean #wal%.db');
+  {
+    const w = new DatabaseSync(dbPath);
+    w.exec("PRAGMA journal_mode=WAL; CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT); INSERT INTO kv VALUES('a', 'base');");
+    w.close();
+  }
+  assert.equal(existsSync(`${dbPath}-wal`), false, 'clean closed WAL DB starts with no -wal');
+  assert.equal(existsSync(`${dbPath}-shm`), false, 'clean closed WAL DB starts with no -shm');
+
+  // 1. Reading clean WAL DB MUST NOT materialize -wal or -shm on disk
+  const baseVal = withReadOnlySqliteDb(dbPath, (db) => {
+    assert.equal(existsSync(`${dbPath}-wal`), false, 'immutable read creates no -wal while open');
+    assert.equal(existsSync(`${dbPath}-shm`), false, 'immutable read creates no -shm while open');
+    return db.prepare("SELECT v FROM kv WHERE k = 'a'").get()?.v;
+  });
+  assert.equal(baseVal, 'base');
+  assert.equal(existsSync(`${dbPath}-wal`), false, 'no -wal left after immutable read');
+  assert.equal(existsSync(`${dbPath}-shm`), false, 'no -shm left after immutable read');
+
+  // 2. Non-SQLite JS error thrown inside queryFn MUST NOT cause duplicate callback invocation
+  let jsErrCalls = 0;
+  assert.throws(
+    () =>
+      withReadOnlySqliteDb(dbPath, () => {
+        jsErrCalls += 1;
+        throw new TypeError('callback logic bug');
+      }),
+    /callback logic bug/
+  );
+  assert.equal(jsErrCalls, 1, 'non-SQLite callback errors are thrown immediately without retry');
+
+  // 3. Deterministic SQLITE_ERROR (e.g. missing optional table like conversations_fts) on a clean
+  //    static DB MUST NOT fall back to normal RO or orphan -wal/-shm on disk
+  let missingTableCalls = 0;
+  assert.throws(
+    () =>
+      withReadOnlySqliteDb(dbPath, (db) => {
+        missingTableCalls += 1;
+        return db.prepare('SELECT * FROM nonexistent_fts_table').all();
+      }),
+    /no such table/i
+  );
+  assert.equal(missingTableCalls, 1, 'deterministic missing-table error runs once without fallback');
+  assert.equal(existsSync(`${dbPath}-wal`), false, 'missing-table query creates no -wal');
+  assert.equal(existsSync(`${dbPath}-shm`), false, 'missing-table query creates no -shm');
+
+  // 4. Genuine SQLite race error (SQLITE_CORRUPT / SQLITE_IOERR / etc.) under immutable mode
+  //    falls back to normal RO even when maxAttempts === 1
+  let sqlFallbackCalls = 0;
+  const fallbackVal = withReadOnlySqliteDb(
+    dbPath,
+    (db) => {
+      sqlFallbackCalls += 1;
+      if (sqlFallbackCalls === 1) {
+        const err = new Error('database disk image is malformed');
+        err.code = 'ERR_SQLITE_ERROR';
+        err.errcode = 11;
+        throw err;
+      }
+      return db.prepare("SELECT v FROM kv WHERE k = 'a'").get()?.v;
+    },
+    { maxAttempts: 1 }
+  );
+  assert.equal(fallbackVal, 'base');
+  assert.equal(sqlFallbackCalls, 2, 'SQLite race error during immutable read retries once via normal RO');
+
+  // 5. When a live writer holds the WAL DB open (even after TRUNCATE checkpoint leaves 0B -wal + -shm),
+  //    openReadOnlySqliteDb MUST NOT use immutable=1 and MUST see subsequent live WAL frames
+  const liveWriter = new DatabaseSync(dbPath);
+  try {
+    liveWriter.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    assert.equal(existsSync(`${dbPath}-shm`), true, 'active WAL writer keeps -shm present');
+    const openedWhileActive = openReadOnlySqliteDb(DatabaseSync, dbPath);
+    try {
+      assert.equal(
+        openedWhileActive.usedImmutable,
+        false,
+        'active -shm forces lock-safe normal RO instead of immutable=1'
+      );
+    } finally {
+      openedWhileActive.db.close();
+    }
+
+    liveWriter.exec("INSERT INTO kv VALUES('b', 'from_live_wal');");
+    assert.equal(existsSync(`${dbPath}-wal`), true, 'live writer created non-empty -wal');
+    const liveCount = withReadOnlySqliteDb(dbPath, (db) => db.prepare('SELECT COUNT(*) AS c FROM kv').get()?.c);
+    assert.equal(liveCount, 2, 'live non-empty WAL frames remain 100% visible');
+  } finally {
+    liveWriter.close();
+  }
+});
+
+test('createTslWriteConnectionManager reuses connection, validates options, closes on idle timeout, and reopens after external file replacement', async (t) => {
+  const sqliteMod =
+    typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null;
+  if (!sqliteMod?.DatabaseSync) {
+    t.skip('node:sqlite DatabaseSync unavailable');
+    return;
+  }
+  const { DatabaseSync } = sqliteMod;
+  const tmp = mkdtempSync(join(tmpdir(), 'agy-wconn-mgr-'));
+
+  const dbPath = join(tmp, 'mgr.sqlite');
+  let openCount = 0;
+  const mgr = createTslWriteConnectionManager(dbPath, {
+    idleCloseMs: 60,
+    walAutocheckpointPages: 500,
+    onOpen: (db) => {
+      openCount += 1;
+      db.exec('CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);');
+    },
+  });
+  const nullOptMgr = createTslWriteConnectionManager(join(tmp, 'null-opts.sqlite'), {
+    idleCloseMs: null,
+    walAutocheckpointPages: null,
+  });
+  // Single cleanup hook closing handles BEFORE rmSync (node:test runs t.after hooks FIFO; critical on Windows)
+  t.after(() => {
+    mgr.close();
+    nullOptMgr.close();
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  const defaultCheckpointPages = nullOptMgr.withWriteConnection(
+    (db) => db.prepare('PRAGMA wal_autocheckpoint;').get()?.wal_autocheckpoint
+  );
+  assert.equal(
+    defaultCheckpointPages,
+    2000,
+    'null walAutocheckpointPages falls back to 2000 default instead of coercing to 0/100'
+  );
+  nullOptMgr.close();
+
+  mgr.withWriteConnection((db) => {
+    db.prepare("INSERT OR REPLACE INTO kv VALUES('a', '1')").run();
+  });
+  assert.equal(mgr.isOpen(), true);
+  assert.equal(openCount, 1);
+
+  // Subsequent write within idle window reuses the same connection without re-running onOpen
+  mgr.withWriteConnection((db) => {
+    db.prepare("INSERT OR REPLACE INTO kv VALUES('b', '2')").run();
+  });
+  assert.equal(openCount, 1, 'persistent write connection is reused across flushes');
+
+  // Wait past idleCloseMs (with generous polling margin for busy CI runners) and verify automatic close
+  const idleDeadline = Date.now() + 2000;
+  while (mgr.isOpen() && Date.now() < idleDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.equal(mgr.isOpen(), false, 'idle timeout closes persistent write connection');
+  assert.equal(existsSync(`${dbPath}-wal`), false, 'idle close checkpoints and cleans up -wal');
+
+  // Reopen, then simulate external replacement (POSIX unlink + recreate) and verify stale handle is replaced
+  mgr.withWriteConnection((db) => {
+    db.prepare("INSERT OR REPLACE INTO kv VALUES('c', '3')").run();
+  });
+  assert.equal(openCount, 2);
+
+  if (process.platform !== 'win32') {
+    rmSync(dbPath, { force: true });
+    rmSync(`${dbPath}-wal`, { force: true });
+    rmSync(`${dbPath}-shm`, { force: true });
+    const fresh = new DatabaseSync(dbPath);
+    fresh.exec("PRAGMA journal_mode=WAL; CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT); INSERT INTO kv VALUES('fresh', 'yes');");
+    fresh.close();
+
+    const rows = mgr.withWriteConnection((db) => db.prepare('SELECT k, v FROM kv ORDER BY k').all());
+    assert.equal(openCount, 3, 'replaced db inode triggers clean reopen');
+    assert.deepEqual(
+      rows.map((r) => [r.k, r.v]),
+      [['fresh', 'yes']]
+    );
+  }
+  mgr.close();
+  assert.equal(mgr.isOpen(), false, 'explicit close releases write connection cleanly');
+});
+
+test('SQLite ledger skips noop flushDeltaBatch commits, preserves search source_write_seq & peer sync watermarks, and reuses persistent write connection cleanly', (t) => {
+  const sqliteMod =
+    typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null;
+  if (!sqliteMod?.DatabaseSync) {
+    t.skip('node:sqlite DatabaseSync unavailable');
+    return;
+  }
+  const { DatabaseSync } = sqliteMod;
+  const tmp = mkdtempSync(join(tmpdir(), 'agy-ledger-reuse-'));
+
+  const sqliteFile = join(tmp, 'trajectory_store.sqlite');
+  const writer = createTrajectoryCacheStore({
+    sqliteFilePath: sqliteFile,
+    enableSqlite: true,
+    reuseWriteConnection: true,
+    writeConnIdleMs: 60_000,
+  });
+  const reader = createTrajectoryCacheStore({
+    sqliteFilePath: sqliteFile,
+    enableSqlite: true,
+  });
+  // Close persistent handles BEFORE deleting tmp (node:test runs t.after FIFO; prevents Windows EBUSY)
+  t.after(() => {
+    writer.closeSqliteConnection();
+    reader.closeSqliteConnection();
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  const cid = 'aaaaaaaa-1111-4111-8111-111111111111';
+  const cidPeer = 'bbbbbbbb-2222-4222-8222-222222222222';
+  const cidPeer2 = 'cccccccc-3333-4333-8333-333333333333';
+  const s1 = makeRichStep(1, { inputTokens: 500 });
+  writer.setCachedTrajectory(cid, {
+    title: 'Reuse Write Conn Session',
+    signature: 'sig-1',
+    steps: [s1],
+  });
+  assert.equal(writer.flushTrajectoryCacheNow(), true);
+
+  // Cross-process reader sees committed WAL row immediately even while persistent write conn stays open
+  assert.equal(reader.getCachedTrajectory(cid)?.steps?.length, 1);
+
+  const readSearchMeta = (targetCid = cid) => {
+    const db = new DatabaseSync(sqliteFile, { readOnly: true });
+    try {
+      const writeSeq = Number(
+        db.prepare("SELECT value FROM ledger_meta WHERE key = 'last_write_seq'").get()?.value || 0
+      );
+      const docRow = db
+        .prepare('SELECT source_write_seq, updated_at_ms, title FROM session_search_docs WHERE lower_id = ?')
+        .get(targetCid);
+      return {
+        writeSeq,
+        searchSeq: Number(docRow?.source_write_seq || 0),
+        updatedAtMs: Number(docRow?.updated_at_ms || 0),
+        title: docRow?.title ?? null,
+      };
+    } finally {
+      db.close();
+    }
+  };
+  const afterFirst = readSearchMeta();
+  assert.equal(afterFirst.writeSeq, 1);
+  assert.equal(afterFirst.searchSeq, 1);
+
+  // Re-setting identical data and flushing must be a pure noop (zero write_seq bump)
+  writer.setCachedTrajectory(cid, {
+    title: 'Reuse Write Conn Session',
+    signature: 'sig-1',
+    steps: [s1],
+  });
+  assert.equal(writer.flushTrajectoryCacheNow(), true);
+  assert.equal(readSearchMeta().writeSeq, 1, 'noop flushDeltaBatch performs zero SQLite commit');
+
+  // Anchor search doc updated_at_ms so we can deterministically verify metadata-only flush
+  // bumps source_write_seq WITHOUT rewriting updated_at_ms / secondary indexes or triggering backfill
+  {
+    const db = new DatabaseSync(sqliteFile);
+    try {
+      db.prepare('UPDATE session_search_docs SET updated_at_ms = 123456 WHERE lower_id = ?').run(cid);
+    } finally {
+      db.close();
+    }
+  }
+
+  writer.setCachedTrajectory(cid, {
+    title: 'Reuse Write Conn Session',
+    signature: 'sig-1-meta-only',
+    steps: [s1],
+  });
+  assert.equal(writer.flushTrajectoryCacheNow(), true);
+  const afterMetaOnly = readSearchMeta();
+  assert.equal(afterMetaOnly.writeSeq, 2);
+  assert.equal(
+    afterMetaOnly.searchSeq,
+    2,
+    'unchanged search doc fields keep source_write_seq aligned with conversations.write_seq'
+  );
+  assert.equal(
+    afterMetaOnly.updatedAtMs,
+    123456,
+    'lightweight source_write_seq bump leaves updated_at_ms and secondary indexes untouched'
+  );
+  assert.deepEqual(
+    writer.backfillSearchIndex({ maxBatch: 10, brainDirs: [] }),
+    { indexed: 0, remaining: 0 },
+    'aligned source_write_seq avoids redundant search index backfill'
+  );
+  const searchAfterMetaOnly = writer.searchSessions({ query: 'Reuse Write Conn', brainDirs: [] });
+  assert.equal(searchAfterMetaOnly.results.length, 1);
+  assert.equal(searchAfterMetaOnly.backfill.indexed, 0);
+
+  // If the search doc row was externally removed, lightweight bump falls back to full upsert self-healing
+  {
+    const db = new DatabaseSync(sqliteFile);
+    try {
+      db.prepare('DELETE FROM session_search_docs WHERE lower_id = ?').run(cid);
+    } finally {
+      db.close();
+    }
+  }
+  writer.setCachedTrajectory(cid, {
+    title: 'Reuse Write Conn Session',
+    signature: 'sig-1-meta-self-heal',
+    steps: [s1],
+  });
+  assert.equal(writer.flushTrajectoryCacheNow(), true);
+  const afterSelfHeal = readSearchMeta();
+  assert.equal(afterSelfHeal.writeSeq, 3);
+  assert.equal(afterSelfHeal.searchSeq, 3, 'missing search doc row self-heals via full upsert');
+  assert.equal(afterSelfHeal.title, 'Reuse Write Conn Session');
+
+  // Changing title DOES perform a full session_search_docs upsert immediately
+  writer.setCachedTrajectory(cid, {
+    title: 'Updated Searchable Title',
+    signature: 'sig-2',
+    steps: [s1],
+  });
+  assert.equal(writer.flushTrajectoryCacheNow(), true);
+  const afterTitleChange = readSearchMeta();
+  assert.equal(afterTitleChange.writeSeq, 4);
+  assert.equal(afterTitleChange.searchSeq, 4, 'title change updates session_search_docs immediately');
+  assert.equal(afterTitleChange.title, 'Updated Searchable Title');
+  const searchUpdated = writer.searchSessions({ query: 'Updated Searchable', brainDirs: [] });
+  assert.equal(searchUpdated.results.length, 1);
+
+  // External deletion safety: if a peer removes cid while writer still caches prevStepSigs,
+  // re-flushing the same entry MUST restore conversations + steps + search doc (never noop-drop)
+  reader.removeCachedTrajectory(cid);
+  assert.equal(reader.flushTrajectoryCacheNow(), true);
+  writer.setCachedTrajectory(cid, {
+    title: 'Updated Searchable Title',
+    signature: 'sig-2',
+    steps: [s1],
+  });
+  assert.equal(writer.flushTrajectoryCacheNow(), true);
+  {
+    const db = new DatabaseSync(sqliteFile, { readOnly: true });
+    try {
+      const convRow = db.prepare('SELECT step_count FROM conversations WHERE lower_id = ?').get(cid);
+      const stepCnt = db.prepare('SELECT COUNT(*) AS cnt FROM steps WHERE cascade_id = ?').get(cid)?.cnt;
+      assert.equal(convRow?.step_count, 1, 'externally deleted conversation is restored on flush');
+      assert.equal(stepCnt, 1, 'externally deleted steps are rewritten instead of skipped by stale prevStepSigs');
+    } finally {
+      db.close();
+    }
+  }
+  // Sync writer after the peer epoch bump so both handles start aligned for subsequent cross-process checks
+  writer.syncExternalChangesNow({ force: true });
+  reader.syncExternalChangesNow({ force: true });
+
+  // Cross-process safety: if a peer writes cidPeer, a subsequent noop flush on writer MUST NOT
+  // advance writer's localWriteSeq watermark and swallow cidPeer from syncExternalChangesNow
+  reader.setCachedTrajectory(cidPeer, {
+    title: 'Peer Written Session',
+    signature: 'peer-sig-1',
+    steps: [makeRichStep(1, { inputTokens: 320 })],
+  });
+  assert.equal(reader.flushTrajectoryCacheNow(), true);
+
+  writer.setCachedTrajectory(cid, {
+    title: 'Updated Searchable Title',
+    signature: 'sig-2',
+    steps: [s1],
+  });
+  assert.equal(writer.flushTrajectoryCacheNow(), true);
+  assert.equal(
+    writer.syncExternalChangesNow({ force: false }),
+    true,
+    'noop flush preserves peer sync watermark and WAL sig so external changes remain visible'
+  );
+  assert.equal(writer.getCachedTrajectory(cidPeer)?.title, 'Peer Written Session');
+
+  // backfillSearchIndex MUST NOT refresh lastSeenWalSig when unseen peer writes exist
+  reader.setCachedTrajectory(cidPeer2, {
+    title: 'Peer Written During Backfill',
+    signature: 'peer-sig-2',
+    steps: [makeRichStep(1, { inputTokens: 210 })],
+  });
+  assert.equal(reader.flushTrajectoryCacheNow(), true);
+  {
+    const db = new DatabaseSync(sqliteFile);
+    try {
+      db.prepare('DELETE FROM session_search_docs WHERE lower_id = ?').run(cid);
+    } finally {
+      db.close();
+    }
+  }
+  const bfRes = writer.backfillSearchIndex({ maxBatch: 10, brainDirs: [] });
+  assert.equal(bfRes.indexed, 1);
+  assert.equal(
+    writer.syncExternalChangesNow({ force: false }),
+    true,
+    'backfillSearchIndex preserves WAL sync detection for unseen peer writes'
+  );
+  assert.equal(writer.getCachedTrajectory(cidPeer2)?.title, 'Peer Written During Backfill');
+
+  // Verify FTS5 integrity and clean explicit close
+  {
+    const db = new DatabaseSync(sqliteFile);
+    try {
+      db.exec("INSERT INTO session_search_fts(session_search_fts) VALUES('integrity-check');");
+    } finally {
+      db.close();
+    }
+  }
+  writer.closeSqliteConnection();
+  reader.syncExternalChangesNow();
+  assert.equal(reader.getCachedTrajectory(cid)?.title, 'Updated Searchable Title');
+});
+
+test('tslComputeSearchDocSig returns a compact fixed-size digest without retaining prompt payloads', () => {
+  assert.equal(tslComputeSearchDocSig(null), '');
+  const hugePrompt = 'A'.repeat(16 * 1024);
+  const baseDoc = {
+    cascadeId: '11111111-2222-4333-8444-555555555555',
+    title: 'Memory-bounded search doc',
+    workspacePath: '/workspace/demo',
+    appSource: 'antigravity',
+    promptsText: hugePrompt,
+    promptTurnsJson: JSON.stringify([{ i: 0, t: hugePrompt }]),
+    artifactNames: 'plan.md',
+    stepCount: 42,
+    isArchived: 0,
+    isRedacted: 0,
+  };
+  const sig1 = tslComputeSearchDocSig(baseDoc);
+  const sig2 = tslComputeSearchDocSig({ ...baseDoc });
+  const sigChanged = tslComputeSearchDocSig({ ...baseDoc, title: 'Memory-bounded search doc v2' });
+  const sigBoundary = tslComputeSearchDocSig({
+    ...baseDoc,
+    title: 'Memory-bounded search do',
+    workspacePath: 'c/workspace/demo',
+  });
+  assert.match(sig1, /^[0-9a-f]{64}$/, 'digest is a fixed 64-char sha256 hex string');
+  assert.equal(sig1, sig2);
+  assert.notEqual(sig1, sigChanged);
+  assert.notEqual(sig1, sigBoundary);
 });

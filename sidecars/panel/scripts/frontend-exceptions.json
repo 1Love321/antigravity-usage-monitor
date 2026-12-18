@@ -178,7 +178,7 @@
   {
     "rule": "IMPORTANT",
     "file": "src/styles/overlay.css",
-    "symbol": ":host(.wm-capsule-host[data-layout=\"compact\"]) .wm-cap-slot[data-vis-rank=\"3\"], :host(.wm-capsule-host[data-layout=\"compact\"]) .wm-cap-slot[data-vis-rank=\"4\"], :host(.wm-capsule-host[data-layout=\"compact\"]) .wm-cap-slot[data-vis-rank=\"5\"], :host(.wm-capsule-host[data-layout=\"compact\"]) .wm-sep[data-sep-for-rank=\"3\"], :host(.wm-capsule-host[data-layout=\"compact\"]) .wm-sep[data-sep-for-rank=\"4\"], :host(.wm-capsule-host[data-layout=\"compact\"]) .wm-sep[data-sep-for-rank=\"5\"] | display",
+    "symbol": ":host(.wm-capsule-host[data-layout=\"compact\"]:not([data-max-slots=\"3\"]):not([data-max-slots=\"4\"])) .wm-cap-slot[data-vis-rank=\"3\"], :host(.wm-capsule-host[data-layout=\"compact\"]:not([data-max-slots=\"3\"]):not([data-max-slots=\"4\"])) .wm-sep[data-sep-for-rank=\"3\"], :host(.wm-capsule-host[data-layout=\"compact\"]:not([data-max-slots=\"4\"])) .wm-cap-slot[data-vis-rank=\"4\"], :host(.wm-capsule-host[data-layout=\"compact\"]:not([data-max-slots=\"4\"])) .wm-sep[data-sep-for-rank=\"4\"], :host(.wm-capsule-host[data-layout=\"compact\"]) .wm-cap-slot[data-vis-rank=\"5\"], :host(.wm-capsule-host[data-layout=\"compact\"]) .wm-sep[data-sep-for-rank=\"5\"] | display",
     "reason": "顶栏宽度分级隐藏低优先级指标和标签，覆盖组件显示规则。",
     "boundary": "仅现有 ring-only/minimal/compact 状态的列出节点。",
     "exit": "胶囊组件直接按布局分级挂载对应节点后移除。"

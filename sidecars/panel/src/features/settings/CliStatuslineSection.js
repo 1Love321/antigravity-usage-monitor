@@ -19,9 +19,13 @@ import {
   patchText,
 } from '../../core/domPatch.js';
 import { t } from '../../i18n/index.js';
-import { getCapsuleMetricOptions } from '../../registries/metricRegistry.js';
+import {
+  getCapsuleMetricOptions,
+  resolveQuotaSlotWindowCapabilities,
+} from '../../registries/metricRegistry.js';
 import {
   CAPSULE_PCT_SLOT_KEYS,
+  CAPSULE_QUOTA_WINDOW_SLOT_KEYS,
   isTopbarMultiSessionVisible as isClientTopbarMultiSessionVisible,
   normalizeCliSlotConfigs,
   normalizeCliStatusLineSlots as normalizeClientCliStatusLineSlots,
@@ -180,6 +184,32 @@ export function CliStatuslineSection({
           graphicSeg.el,
         ])
       );
+    }
+
+    if (CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)) {
+      const windowCaps = resolveQuotaSlotWindowCapabilities(slotKey, latestQuotas);
+      if (windowCaps.hasMultipleWindows) {
+        const quotaWindowSeg = SegmentedControl({
+          ariaLabel: t('settings.str.slotQuotaWindowLabel'),
+          modelValue: slotCfg.quotaWindow || 'both',
+          options: [
+            { value: 'both', label: t('settings.str.quotaWindowBoth') },
+            { value: '5h', label: t('settings.str.quotaWindow5h') },
+            { value: 'weekly', label: t('settings.str.quotaWindowWeekly') },
+          ],
+          onUpdateModelValue: (val) => commitCliSlotConfig(slotKey, { quotaWindow: val }),
+        });
+        disposers.push(() => quotaWindowSeg.destroy());
+        styleRows.push(
+          h('div', { className: 'canvas-menu-section-row' }, [
+            h('span', {
+              className: 'canvas-menu-section-label',
+              text: t('settings.str.slotQuotaWindowLabel'),
+            }),
+            quotaWindowSeg.el,
+          ])
+        );
+      }
     }
 
     afterContent.push(h('div', { className: 'canvas-menu-section' }, styleRows));

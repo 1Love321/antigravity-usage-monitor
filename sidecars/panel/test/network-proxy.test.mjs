@@ -986,14 +986,12 @@ test('SettingsOtherTab & NetworkProxyCard expose Plugin Proxy only (single plugi
     );
     assert.equal(proxyCard.el.hasAttribute('hidden'), false);
     assert.equal(tab.refs.baselinePanel.hasAttribute('hidden'), true);
-    assert.equal(proxyCard.refs.pluginPillEl.parentNode, proxyCard.refs.actionsRowEl);
     assert.equal(proxyCard.refs.actionsRowEl.children[0], proxyCard.refs.testBtn);
     assert.equal(proxyCard.refs.actionsRowEl.children[1], proxyCard.refs.saveBtn);
-    assert.equal(proxyCard.refs.actionsRowEl.children[2], proxyCard.refs.pluginPillEl);
-    assert.equal(proxyCard.refs.actionsRowEl.hasAttribute('hidden'), false);
+    assert.equal(proxyCard.refs.actionsRowEl.children.length, 2);
+    assert.equal(proxyCard.refs.actionsRowEl.hasAttribute('hidden'), true);
     assert.equal(proxyCard.refs.testBtn.hasAttribute('hidden'), true);
     assert.equal(proxyCard.refs.saveBtn.hasAttribute('hidden'), true);
-    assert.ok(proxyCard.refs.pluginPillEl.textContent.includes('插件未代理'));
 
     // System proxy detected vs missing
     tab.refs.renderSettings(
@@ -1012,10 +1010,9 @@ test('SettingsOtherTab & NetworkProxyCard expose Plugin Proxy only (single plugi
         pluginSource: 'system',
       }
     );
+    assert.equal(proxyCard.refs.actionsRowEl.hasAttribute('hidden'), false);
     assert.equal(proxyCard.refs.testBtn.hasAttribute('hidden'), false);
     assert.equal(proxyCard.refs.saveBtn.hasAttribute('hidden'), true);
-    assert.equal(proxyCard.refs.pluginPillEl.classList.contains('is-active'), true);
-    assert.ok(proxyCard.refs.pluginPillEl.textContent.includes('插件已代理：http://127.0.0.1:10808'));
 
     tab.refs.renderSettings(
       { developerModeEnabled: false, networkProxyMode: 'system' },
@@ -1032,8 +1029,7 @@ test('SettingsOtherTab & NetworkProxyCard expose Plugin Proxy only (single plugi
         pluginSource: 'direct',
       }
     );
-    assert.equal(proxyCard.refs.pluginPillEl.classList.contains('is-warn'), true);
-    assert.ok(proxyCard.refs.pluginPillEl.textContent.includes('无系统代理'));
+    assert.equal(proxyCard.refs.actionsRowEl.hasAttribute('hidden'), false);
 
     // Reset back to off before testing manual draft preservation across polls
     tab.refs.renderSettings(

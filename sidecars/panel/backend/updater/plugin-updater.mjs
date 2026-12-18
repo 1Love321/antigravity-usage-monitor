@@ -622,9 +622,13 @@ function formatUpdaterPathPreview(paths, maxItems = 4) {
   return `${clean.slice(0, maxItems).join(', ')} 等 ${clean.length} 项`;
 }
 
-async function readRemoteManifestVersion(refName) {
+async function readRemoteManifestVersion(refName, gitNetOpts = {}) {
   try {
-    const showRes = await runUpdaterExecFile('git', ['-C', PLUGIN_ROOT, 'show', `${refName}:plugin.json`]);
+    const showRes = await runUpdaterExecFile(
+      'git',
+      ['-C', PLUGIN_ROOT, 'show', `${refName}:plugin.json`],
+      gitNetOpts
+    );
     const parsedManifest = JSON.parse(showRes.stdout || '{}');
     const rawVer = typeof parsedManifest?.version === 'string' ? parsedManifest.version.trim() : '';
     return isValidSemver(rawVer) ? rawVer.replace(/^v/i, '') : '';
@@ -655,6 +659,7 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
   pluginUpdateState.inFlight = (async () => {
     pluginUpdateState.isUpdating = true;
     pluginUpdateState.lastError = null;
+    pluginUpdateState.lastErrorAtMs = 0;
     const previousVersion = readInstalledPluginVersion();
     const hasGit = existsSync(join(PLUGIN_ROOT, '.git'));
     const normalizedRoot = PLUGIN_ROOT.replace(/\\/g, '/').toLowerCase();
@@ -704,6 +709,7 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
           if (inProgressMarker) {
             const msg = `检测到未完成的 Git 操作 (${inProgressMarker})，请先完成或中止该操作后重试`;
             pluginUpdateState.lastError = isAuto ? null : msg;
+            pluginUpdateState.lastErrorAtMs = isAuto ? 0 : Date.now();
             pluginUpdateState.lastResult = {
               ok: false, skipped: true, mode: 'git', reason: 'merge_or_rebase_in_progress',
               previousVersion, currentVersion: previousVersion, message: msg, updatedAtMs: Date.now(),
@@ -719,6 +725,7 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
           const detail = formatUpdaterPathPreview(wtState.conflictPaths);
           const msg = `检测到未解决的 Git 冲突，已跳过更新${detail ? `（${detail}）` : ''}`;
           pluginUpdateState.lastError = isAuto ? null : msg;
+          pluginUpdateState.lastErrorAtMs = isAuto ? 0 : Date.now();
           pluginUpdateState.lastResult = {
             ok: false, skipped: true, mode: 'git', reason: 'merge_conflict',
             previousVersion, currentVersion: previousVersion, message: msg, updatedAtMs: Date.now(),
@@ -730,6 +737,7 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
           const baseMsg = isInstalledPluginDir ? '本地文件有改动，已跳过覆盖更新' : '开发目录有未提交修改，已跳过更新';
           const msg = detail ? `${baseMsg}（${detail}）` : baseMsg;
           pluginUpdateState.lastError = isAuto ? null : msg;
+          pluginUpdateState.lastErrorAtMs = isAuto ? 0 : Date.now();
           pluginUpdateState.lastResult = {
             ok: false, skipped: true, mode: 'git', reason: 'dirty_worktree',
             previousVersion, currentVersion: previousVersion, message: msg, updatedAtMs: Date.now(),
@@ -745,6 +753,7 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
         if (!isAllowedBranch) {
           const msg = `当前分支为 ${currentBranch}，已跳过更新`;
           pluginUpdateState.lastError = isAuto ? null : msg;
+          pluginUpdateState.lastErrorAtMs = isAuto ? 0 : Date.now();
           pluginUpdateState.lastResult = {
             ok: false, skipped: true, mode: 'git', reason: 'not_on_main_branch',
             branch: currentBranch, previousVersion, currentVersion: previousVersion,
@@ -768,41 +777,23 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
           // 忽略非标准 remote 配置异常，不阻断常规拉取
         }
 
-        // 4. 显式 refspec 拉取（兼容 --single-branch 克隆与 release/* 分支升级至 main）
+        // 4. 显式 refspec 拉取当前允许分支（兼容 --single-branch 克隆，且绝不把 release/* 跨分支快进到 main）
         const gitNetOpts = await resolveGitNetworkExecOpts(activeOriginUrl);
-        let mainFetchErr = null;
-        try {
-          await runUpdaterExecFile(
-            'git',
-            ['-C', PLUGIN_ROOT, 'fetch', 'origin', '+refs/heads/main:refs/remotes/origin/main', '--tags'],
-            { ...gitNetOpts, timeout: 60000 }
-          );
-        } catch (err) {
-          if (targetBranch === 'main') throw err;
-          mainFetchErr = err;
-        }
-        if (targetBranch !== 'main') {
-          try {
-            await runUpdaterExecFile(
-              'git',
-              ['-C', PLUGIN_ROOT, 'fetch', 'origin', `+refs/heads/${targetBranch}:refs/remotes/origin/${targetBranch}`, '--tags'],
-              { ...gitNetOpts, timeout: 60000 }
-            );
-          } catch (branchErr) {
-            if (mainFetchErr) throw branchErr;
-          }
-        }
+        await runUpdaterExecFile(
+          'git',
+          [
+            '-C',
+            PLUGIN_ROOT,
+            'fetch',
+            'origin',
+            `+refs/heads/${targetBranch}:refs/remotes/origin/${targetBranch}`,
+            '--tags',
+          ],
+          { ...gitNetOpts, timeout: 60000 }
+        );
 
-        let remoteRef = 'origin/main';
-        let remoteVersion = await readRemoteManifestVersion('origin/main');
-        if (targetBranch !== 'main') {
-          const branchRemoteRef = `origin/${targetBranch}`;
-          const branchVersion = await readRemoteManifestVersion(branchRemoteRef);
-          if (branchVersion && (!remoteVersion || compareSemver(branchVersion, remoteVersion) >= 0)) {
-            remoteRef = branchRemoteRef;
-            remoteVersion = branchVersion;
-          }
-        }
+        const remoteRef = `origin/${targetBranch}`;
+        const remoteVersion = await readRemoteManifestVersion(remoteRef, gitNetOpts);
 
         // 5. 强制版本门禁：远端版本无法确认或不高于当前版本时，严禁执行降级/覆盖
         if (!remoteVersion || compareSemver(remoteVersion, previousVersion) <= 0) {
@@ -821,6 +812,7 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
         } catch {
           const msg = '本地分支存在未推送提交，已跳过更新';
           pluginUpdateState.lastError = isAuto ? null : msg;
+          pluginUpdateState.lastErrorAtMs = isAuto ? 0 : Date.now();
           pluginUpdateState.lastResult = {
             ok: false, skipped: true, mode: 'git', reason: 'diverged_worktree',
             previousVersion, currentVersion: previousVersion, message: msg, updatedAtMs: Date.now(),
@@ -841,8 +833,13 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
           throw new Error('未能解析 Git 提交或仓库元信息，已中止更新');
         }
         await applyStagedGitFastForwardUpdate({
-          pluginRoot: PLUGIN_ROOT, targetBranch, oldHeadSha, targetSha, gitDir, previousVersion,
-          gitEnv: gitNetOpts?.env || null,
+          pluginRoot: PLUGIN_ROOT,
+          targetBranch,
+          oldHeadSha,
+          targetSha,
+          gitDir,
+          previousVersion,
+          gitNetOpts,
         });
         rebuildActiveCatalog();
         const currentVersion = readInstalledPluginVersion();
@@ -982,6 +979,7 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
       }
       const errMsg = err?.message || '插件更新失败';
       pluginUpdateState.lastError = errMsg;
+      pluginUpdateState.lastErrorAtMs = Date.now();
       const result = {
         ok: false,
         mode: hasGit ? 'git' : 'zip',

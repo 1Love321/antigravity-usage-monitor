@@ -13,7 +13,7 @@ import {
   patchStyleVar,
   patchText,
 } from '../../core/domPatch.js';
-import { formatDateSpanBadge, formatShortMonthName, formatTokensPrecise, formatTrendSlotFullLabel, formatUsd } from '../../core/formatters.js';
+import { formatDateSpanBadge, formatShortMonthName, formatTokensPrecise, formatTrendSlotFullLabel, formatUsd, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { SVG_NS } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
 import { createConsumptionBreakdownContent } from '../widgets/ConsumptionTooltipContent.js';
@@ -526,7 +526,7 @@ function buildHeatmapBarView(slots, firstDow, totalWeeks, mode, buildSegmentsFn)
  *   destroy: () => void
  * }}
  */
-export function createTrendAreaChart({ onSelectSlot = null } = {}) {
+export function createTrendAreaChart({ onSelectSlot = null, previewEditable = false } = {}) {
   const DEFAULT_VIEW_W = 460;
   const VIEW_H = 184;
   const TOP_Y = 26;
@@ -636,7 +636,9 @@ export function createTrendAreaChart({ onSelectSlot = null } = {}) {
   const xAxisEl = h('div', { className: 'trend-x-axis' });
   const plotStage = h(
     'div',
-    { className: `trend-plot-stage${typeof onSelectSlot === 'function' ? ' is-clickable' : ''}` },
+    {
+      className: `trend-plot-stage${!previewEditable && typeof onSelectSlot === 'function' ? ' is-clickable' : ''}`,
+    },
     [peakPill, svg]
   );
 
@@ -1193,15 +1195,17 @@ export function createTrendAreaChart({ onSelectSlot = null } = {}) {
     }
   }
 
-  plotStage.addEventListener('mousemove', handlePointerMove);
-  plotStage.addEventListener('click', handleLineClick);
-  plotStage.addEventListener('mouseleave', clearHover);
+  if (!previewEditable) {
+    plotStage.addEventListener('mousemove', handlePointerMove);
+    plotStage.addEventListener('click', handleLineClick);
+    plotStage.addEventListener('mouseleave', clearHover);
 
-  hmGridEl.addEventListener('mouseover', handleHeatmapPointer);
-  hmGridEl.addEventListener('mousemove', handleHeatmapPointer);
-  hmGridEl.addEventListener('click', handleHeatmapClick);
-  hmGridEl.addEventListener('mouseleave', clearHover);
-  hmScrollEl.addEventListener('wheel', handleHeatmapWheel);
+    hmGridEl.addEventListener('mouseover', handleHeatmapPointer);
+    hmGridEl.addEventListener('mousemove', handleHeatmapPointer);
+    hmGridEl.addEventListener('click', handleHeatmapClick);
+    hmGridEl.addEventListener('mouseleave', clearHover);
+    hmScrollEl.addEventListener('wheel', handleHeatmapWheel);
+  }
 
   let resizeObs = null;
   let onWinResize = null;
@@ -1274,7 +1278,8 @@ export function createTrendAreaChart({ onSelectSlot = null } = {}) {
       slots[0]?.granularity === 'hour' ||
       slots[0]?.granularity === 'minute' ||
       String(slots[0]?.label || '').includes(':');
-    const useHeatmap = !isHourly && slots.length > HEATMAP_DAYS_THRESHOLD;
+    const forceLine = opts?.forceLine === true;
+    const useHeatmap = !forceLine && !isHourly && slots.length > HEATMAP_DAYS_THRESHOLD;
     const modeChanged = useHeatmap !== currentIsHeatmap;
     currentIsHeatmap = useHeatmap;
 
@@ -1319,7 +1324,7 @@ export function createTrendAreaChart({ onSelectSlot = null } = {}) {
     patchText(hmMoreEl, t('chart.trend.hmMore'));
 
     const sig =
-      `${locale}|${useHeatmap ? `hm:${currentHmMode}` : `line:${viewW}`}|` +
+      `${locale}|${getEffectiveTokenUnitSig(locale)}|${useHeatmap ? `hm:${currentHmMode}` : `line:${viewW}`}|` +
       slots
         .map((s) => {
           const mSig = Array.isArray(s?.modelSegments)

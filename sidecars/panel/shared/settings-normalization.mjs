@@ -94,6 +94,9 @@ export const THEME_ACCENT_KEYS = Object.freeze([
 
 export const FONT_SCALE_KEYS = Object.freeze(['sm', 'md', 'lg', 'xl']);
 
+export const TOKEN_UNIT_MODES = Object.freeze(['compact', 'cjk', 'auto']);
+export const DEFAULT_TOKEN_UNIT_MODE = 'compact';
+
 export const TOPBAR_SLOT_KEYS = Object.freeze([
   'context',
   'tps',
@@ -106,9 +109,12 @@ export const TOPBAR_SLOT_KEYS = Object.freeze([
   'cache_ttl',
   'session_tokens',
   'quota_auto',
+  'quota_current',
+  'gemini_quota',
+  'claude_quota',
+  'argon_weekly',
   'gemini_5h',
   'gemini_weekly',
-  'argon_weekly',
   'claude_5h',
   'claude_weekly',
 ]);
@@ -320,6 +326,26 @@ export function normalizeThemeAccent(accent) {
 export function normalizeFontScale(scale) {
   const clean = String(scale ?? '').trim().toLowerCase();
   return FONT_SCALE_KEYS.includes(clean) ? /** @type {any} */ (clean) : 'md';
+}
+
+/**
+ * 归一化 Token 用量单位模式（默认 `'compact'` 国际简写 k/M/B；支持 `'cjk'` 万/亿 与 `'auto'` 跟随界面语言）。
+ *
+ * @param {unknown} mode
+ * @returns {'compact'|'cjk'|'auto'}
+ */
+export function normalizeTokenUnitMode(mode) {
+  const clean = String(mode ?? '').trim().toLowerCase();
+  if (clean === 'cjk' || clean === 'zh' || clean === 'cn' || clean === 'wanyi' || clean === 'wan_yi') {
+    return 'cjk';
+  }
+  if (clean === 'auto' || clean === 'system' || clean === 'locale') {
+    return 'auto';
+  }
+  if (clean === 'compact' || clean === 'en' || clean === 'intl' || clean === 'kmb' || clean === 'short') {
+    return 'compact';
+  }
+  return DEFAULT_TOKEN_UNIT_MODE;
 }
 
 export const MODEL_DISPLAY_MODES = Object.freeze([
@@ -1736,6 +1762,25 @@ export function normalizeRiskyFeaturesEnabled(val, developerModeEnabled = false)
 }
 
 /**
+ * 归一化高风险功能下的单项模块入口开关（账号凭证 / 模型上下文 / 自动压缩）。
+ * 兼容旧版配置：当该入口键未显式落盘时，若旧版对应风险确认键已为 `true` 则自动视为开启。
+ *
+ * @param {unknown} val
+ * @param {unknown} [riskyFeaturesEnabled=false]
+ * @param {unknown} [legacyRiskAccepted=false]
+ * @returns {boolean}
+ */
+export function normalizeRiskySubFeatureEnabled(
+  val,
+  riskyFeaturesEnabled = false,
+  legacyRiskAccepted = false
+) {
+  if (riskyFeaturesEnabled !== true) return false;
+  if (val === undefined) return legacyRiskAccepted === true;
+  return val === true;
+}
+
+/**
  * 判断「开发者模式 -> 高风险功能」双层显示闸门是否已开启。
  *
  * @param {Record<string, unknown> | null | undefined} settings
@@ -1750,26 +1795,70 @@ export function isRiskyFeaturesGateOpen(settings) {
 }
 
 /**
- * 判断非官方模型上下文覆写能力是否已同时通过双层闸门与风险确认。
+ * 判断高风险「多账号和凭证」入口是否已开启（兼容未含入口键的旧配置）。
+ *
+ * @param {Record<string, unknown> | null | undefined} settings
+ * @returns {boolean}
+ */
+export function isRiskyAccountEntryOpen(settings) {
+  return Boolean(
+    isRiskyFeaturesGateOpen(settings) &&
+      (settings.riskyAccountEnabled === true ||
+        (settings.riskyAccountEnabled === undefined && settings.accountSwitchRiskAccepted === true))
+  );
+}
+
+/**
+ * 判断高风险「模型上下文窗口覆写」入口是否已开启（兼容未含入口键的旧配置）。
+ *
+ * @param {Record<string, unknown> | null | undefined} settings
+ * @returns {boolean}
+ */
+export function isRiskyContextWindowEntryOpen(settings) {
+  return Boolean(
+    isRiskyFeaturesGateOpen(settings) &&
+      (settings.riskyContextWindowEnabled === true ||
+        (settings.riskyContextWindowEnabled === undefined &&
+          settings.contextWindowRiskAccepted === true))
+  );
+}
+
+/**
+ * 判断高风险「主会话缓存临期自动 `/compact`」入口是否已开启（兼容未含入口键的旧配置）。
+ *
+ * @param {Record<string, unknown> | null | undefined} settings
+ * @returns {boolean}
+ */
+export function isRiskyAutoCompactEntryOpen(settings) {
+  return Boolean(
+    isRiskyFeaturesGateOpen(settings) &&
+      (settings.riskyAutoCompactEnabled === true ||
+        (settings.riskyAutoCompactEnabled === undefined &&
+          settings.promptCacheAutoCompactRiskAccepted === true))
+  );
+}
+
+/**
+ * 判断非官方模型上下文覆写能力是否已同时通过三层闸门和风险确认。
  *
  * @param {Record<string, unknown> | null | undefined} settings
  * @returns {boolean}
  */
 export function isContextWindowFeatureActive(settings) {
   return Boolean(
-    isRiskyFeaturesGateOpen(settings) && settings.contextWindowRiskAccepted === true
+    isRiskyContextWindowEntryOpen(settings) && settings.contextWindowRiskAccepted === true
   );
 }
 
 /**
- * 判断非官方多账号凭证切换能力是否已同时通过双层闸门与风险确认。
+ * 判断非官方多账号凭证切换能力是否已同时通过三层闸门和风险确认。
  *
  * @param {Record<string, unknown> | null | undefined} settings
  * @returns {boolean}
  */
 export function isAccountSwitchFeatureActive(settings) {
   return Boolean(
-    isRiskyFeaturesGateOpen(settings) && settings.accountSwitchRiskAccepted === true
+    isRiskyAccountEntryOpen(settings) && settings.accountSwitchRiskAccepted === true
   );
 }
 
@@ -1916,12 +2005,23 @@ export const CAPSULE_PCT_SLOT_KEYS = Object.freeze([
   'context',
   'cache_hit',
   'quota_auto',
+  'quota_current',
+  'gemini_quota',
+  'claude_quota',
+  'argon_weekly',
   'gemini_5h',
   'gemini_weekly',
-  'argon_weekly',
   'claude_5h',
   'claude_weekly',
 ]);
+export const CAPSULE_QUOTA_WINDOW_SLOT_KEYS = Object.freeze([
+  'quota_current',
+  'gemini_quota',
+  'claude_quota',
+  'argon_weekly',
+]);
+export const CAPSULE_QUOTA_WINDOW_MODES = Object.freeze(['both', '5h', 'weekly']);
+export const DEFAULT_CAPSULE_QUOTA_WINDOW = 'both';
 export const CAPSULE_GRAPHIC_MODES = Object.freeze(['ring', 'bar', 'text']);
 export const CAPSULE_CONTEXT_HOVER_LEGEND_MODES = Object.freeze([
   'detailed_list',
@@ -2117,12 +2217,15 @@ export function resolveMetricStageRule(family, settings = null) {
 export function resolveMetricStageFamilyForKey(key) {
   const k = String(key || '').trim();
   if (k === 'tps' || k === 'stream_tps' || k === 'avg_tps') return 'speed';
-  if (k === 'ttft') return 'ttft';
+  if (k === 'ttft' || k === 'avg_ttft') return 'ttft';
   if (k === 'cost' || k === 'step_cost' || k === 'session_cost') return 'cost';
-  if (k === 'cache_hit' || k === 'cache') return 'cache';
+  if (k === 'cache_hit' || k === 'cache' || k === 'cache_hit_rate') return 'cache';
   if (k === 'context' || k === 'context_usage') return 'context';
   if (
     k === 'quota_auto' ||
+    k === 'quota_current' ||
+    k === 'gemini_quota' ||
+    k === 'claude_quota' ||
     k === 'quota_tightest' ||
     k === 'gemini_5h' ||
     k === 'gemini_weekly' ||
@@ -2188,10 +2291,22 @@ export function normalizeCapsuleContextHoverLegendMode(raw) {
   return DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE;
 }
 
+export function normalizeCapsuleQuotaWindow(raw) {
+  const val = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  if (val === '5h' || val === 'five_hour' || val === '5hour') return '5h';
+  if (val === 'weekly' || val === 'week' || val === 'wk') return 'weekly';
+  return DEFAULT_CAPSULE_QUOTA_WINDOW;
+}
+
 export function getDefaultCapsuleSlotConfig(slotKey) {
   const hasRingDefault =
     slotKey === 'context' ||
     slotKey === 'quota_auto' ||
+    slotKey === 'quota_current' ||
+    slotKey === 'gemini_quota' ||
+    slotKey === 'claude_quota' ||
     slotKey === 'gemini_5h' ||
     slotKey === 'gemini_weekly' ||
     slotKey === 'argon_weekly' ||
@@ -2204,6 +2319,9 @@ export function getDefaultCapsuleSlotConfig(slotKey) {
   if (slotKey === 'context') {
     base.hoverLegendMode = DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE;
   }
+  if (CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)) {
+    base.quotaWindow = DEFAULT_CAPSULE_QUOTA_WINDOW;
+  }
   return base;
 }
 
@@ -2215,11 +2333,14 @@ export function resolveCapsuleSlotConfig(slotKey, settings = null) {
   const canGraphic = CAPSULE_PCT_SLOT_KEYS.includes(slotKey);
   const graphic =
     canGraphic && CAPSULE_GRAPHIC_MODES.includes(raw.graphic) ? raw.graphic : def.graphic;
+  const out = { density, graphic };
   if (slotKey === 'context') {
-    const hoverLegendMode = normalizeCapsuleContextHoverLegendMode(raw.hoverLegendMode);
-    return { density, graphic, hoverLegendMode };
+    out.hoverLegendMode = normalizeCapsuleContextHoverLegendMode(raw.hoverLegendMode);
   }
-  return { density, graphic };
+  if (CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)) {
+    out.quotaWindow = normalizeCapsuleQuotaWindow(raw.quotaWindow);
+  }
+  return out;
 }
 
 export function normalizeCapsuleSlotConfigs(raw) {
@@ -2239,8 +2360,14 @@ export function normalizeCapsuleSlotConfigs(raw) {
         ? normalizeCapsuleContextHoverLegendMode(val.hoverLegendMode)
         : undefined;
     const legendChanged = key === 'context' && hoverLegendMode !== def.hoverLegendMode;
-    if (density !== def.density || graphic !== def.graphic || legendChanged) {
-      out[key] = legendChanged ? { density, graphic, hoverLegendMode } : { density, graphic };
+    const hasQuotaWindow = CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(key);
+    const quotaWindow = hasQuotaWindow ? normalizeCapsuleQuotaWindow(val.quotaWindow) : undefined;
+    const windowChanged = hasQuotaWindow && quotaWindow !== def.quotaWindow;
+    if (density !== def.density || graphic !== def.graphic || legendChanged || windowChanged) {
+      const entry = { density, graphic };
+      if (legendChanged) entry.hoverLegendMode = hoverLegendMode;
+      if (windowChanged) entry.quotaWindow = quotaWindow;
+      out[key] = entry;
     }
   }
   return out;
@@ -2447,15 +2574,22 @@ export function getDefaultCliSlotConfig(slotKey) {
   const hasGaugeDefault =
     slotKey === 'context' ||
     slotKey === 'quota_auto' ||
+    slotKey === 'quota_current' ||
+    slotKey === 'gemini_quota' ||
+    slotKey === 'claude_quota' ||
     slotKey === 'gemini_5h' ||
     slotKey === 'gemini_weekly' ||
     slotKey === 'argon_weekly' ||
     slotKey === 'claude_5h' ||
     slotKey === 'claude_weekly';
-  return {
+  const base = {
     density: 'full',
     graphic: hasGaugeDefault ? 'pill' : 'text',
   };
+  if (CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)) {
+    base.quotaWindow = DEFAULT_CAPSULE_QUOTA_WINDOW;
+  }
+  return base;
 }
 
 export function resolveCliSlotConfig(slotKey, settings = null) {
@@ -2466,7 +2600,11 @@ export function resolveCliSlotConfig(slotKey, settings = null) {
   const canGraphic = CAPSULE_PCT_SLOT_KEYS.includes(slotKey);
   const graphic =
     canGraphic && CLI_GRAPHIC_MODES.includes(raw.graphic) ? raw.graphic : def.graphic;
-  return { density, graphic };
+  const out = { density, graphic };
+  if (CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)) {
+    out.quotaWindow = normalizeCapsuleQuotaWindow(raw.quotaWindow);
+  }
+  return out;
 }
 
 export function normalizeCliSlotConfigs(raw) {
@@ -2481,8 +2619,11 @@ export function normalizeCliSlotConfigs(raw) {
     const canGraphic = CAPSULE_PCT_SLOT_KEYS.includes(key);
     const graphic =
       canGraphic && CLI_GRAPHIC_MODES.includes(val.graphic) ? val.graphic : def.graphic;
-    if (density !== def.density || graphic !== def.graphic) {
-      out[key] = { density, graphic };
+    const hasQuotaWindow = CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(key);
+    const quotaWindow = hasQuotaWindow ? normalizeCapsuleQuotaWindow(val.quotaWindow) : undefined;
+    const windowChanged = hasQuotaWindow && quotaWindow !== def.quotaWindow;
+    if (density !== def.density || graphic !== def.graphic || windowChanged) {
+      out[key] = windowChanged ? { density, graphic, quotaWindow } : { density, graphic };
     }
   }
   return out;
@@ -2699,6 +2840,463 @@ export function normalizeStepColumnConfigs(raw) {
   return out;
 }
 
+export const CONSUMPTION_MODULE_KEYS = Object.freeze([
+  'overview',
+  'trend',
+  'ranking',
+  'congestion',
+  'sources',
+  'monthly',
+  'safety',
+]);
+export const DEFAULT_CONSUMPTION_MODULES = CONSUMPTION_MODULE_KEYS;
+
+export const CONSUMPTION_OVERVIEW_METRIC_KEYS = Object.freeze([
+  'total_tokens',
+  'est_cost',
+  'cache_hit_rate',
+  'new_input',
+  'cache_read',
+  'output_usage',
+  'saved_cost',
+  'thinking_tokens',
+  'response_tokens',
+  'avg_tokens_call',
+  'avg_cost_call',
+  'avg_tps',
+  'avg_ttft',
+]);
+export const DEFAULT_CONSUMPTION_OVERVIEW_METRICS = Object.freeze([
+  'total_tokens',
+  'est_cost',
+  'cache_hit_rate',
+  'new_input',
+  'cache_read',
+  'output_usage',
+]);
+export const MIN_CONSUMPTION_OVERVIEW_METRICS = 1;
+export const MAX_CONSUMPTION_OVERVIEW_METRICS = 9;
+
+export const CONSUMPTION_TIME_RANGE_KEYS = Object.freeze([
+  'cycle',
+  'today',
+  '24h',
+  '7d',
+  '14d',
+  '30d',
+  'all',
+  'custom',
+]);
+export const DEFAULT_CONSUMPTION_TIME_RANGES = CONSUMPTION_TIME_RANGE_KEYS;
+
+export const CONSUMPTION_DEFAULT_RANGE_KEYS = Object.freeze([
+  'last',
+  'cycle',
+  'today',
+  '24h',
+  '7d',
+  '14d',
+  '30d',
+  'all',
+]);
+export const DEFAULT_CONSUMPTION_DEFAULT_RANGE = 'last';
+
+export const CONSUMPTION_RANKING_TAB_KEYS = Object.freeze(['models', 'workspaces', 'sessions']);
+export const CONSUMPTION_MODELS_SORT_KEYS = Object.freeze(['tokens', 'cost', 'speed', 'calls']);
+export const CONSUMPTION_OTHER_SORT_KEYS = Object.freeze(['cost', 'tokens']);
+export const CONSUMPTION_HEATMAP_MODES = Object.freeze(['day', 'week', 'month', 'all']);
+export const CONSUMPTION_TREND_THRESHOLD_MODES = Object.freeze(['auto', 'line']);
+export const CONSUMPTION_LIST_LIMIT_OPTIONS = Object.freeze([3, 5, 10, 0]);
+
+export const DEFAULT_CONSUMPTION_MODULE_CONFIGS = Object.freeze({
+  toolbar: Object.freeze({
+    showDateSpan: true,
+    showExport: true,
+  }),
+  overview: Object.freeze({
+    showHeader: true,
+    showSegBar: true,
+  }),
+  trend: Object.freeze({
+    showHeader: true,
+    showTitle: true,
+    showRangeBadge: true,
+    showHint: true,
+    heatmapThresholdMode: 'auto',
+    defaultHeatmapMode: 'day',
+  }),
+  ranking: Object.freeze({
+    showHeader: true,
+    visibleTabs: CONSUMPTION_RANKING_TAB_KEYS,
+    defaultTab: 'models',
+    showSortBar: true,
+    defaultModelsSort: 'tokens',
+    defaultOtherSort: 'cost',
+    modelsLimit: 5,
+    showSharePill: true,
+    showTotalTokens: true,
+    showCost: true,
+    showSegBar: true,
+    showTokenFoot: true,
+    showPerfFoot: true,
+  }),
+  congestion: Object.freeze({
+    showHeader: true,
+    showTitle: true,
+    showRangeBadge: true,
+    showLegend: true,
+    showColHeader: true,
+    showBaselineCol: true,
+    modelsLimit: 5,
+  }),
+  sources: Object.freeze({
+    showHeader: true,
+    showTitle: true,
+    showHint: true,
+    showSharePill: true,
+    showTotalTokens: true,
+    showCost: true,
+    showSegBar: true,
+    showCalls: true,
+  }),
+  monthly: Object.freeze({
+    showHeader: true,
+    showTitle: true,
+    showYearBadge: true,
+    showHint: true,
+    showTopCost: true,
+    showBottomTokens: true,
+  }),
+  safety: Object.freeze({
+    showHeader: true,
+    showTitle: true,
+    showRangeBadge: true,
+    showAlertBanner: true,
+    showBottomRow: true,
+    showSegBar: true,
+  }),
+});
+
+const CONSUMPTION_MODULE_KEY_SET = new Set(CONSUMPTION_MODULE_KEYS);
+const CONSUMPTION_OVERVIEW_METRIC_SET = new Set(CONSUMPTION_OVERVIEW_METRIC_KEYS);
+const CONSUMPTION_TIME_RANGE_SET = new Set(CONSUMPTION_TIME_RANGE_KEYS);
+const CONSUMPTION_DEFAULT_RANGE_SET = new Set(CONSUMPTION_DEFAULT_RANGE_KEYS);
+const CONSUMPTION_RANKING_TAB_SET = new Set(CONSUMPTION_RANKING_TAB_KEYS);
+const CONSUMPTION_MODELS_SORT_SET = new Set(CONSUMPTION_MODELS_SORT_KEYS);
+const CONSUMPTION_OTHER_SORT_SET = new Set(CONSUMPTION_OTHER_SORT_KEYS);
+const CONSUMPTION_HEATMAP_MODE_SET = new Set(CONSUMPTION_HEATMAP_MODES);
+const CONSUMPTION_TREND_THRESHOLD_SET = new Set(CONSUMPTION_TREND_THRESHOLD_MODES);
+const CONSUMPTION_LIST_LIMIT_SET = new Set(CONSUMPTION_LIST_LIMIT_OPTIONS);
+
+export function normalizeConsumptionModules(raw) {
+  if (!Array.isArray(raw)) return [...DEFAULT_CONSUMPTION_MODULES];
+  if (raw.length === 0) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const key = String(item || '').trim();
+    if (!CONSUMPTION_MODULE_KEY_SET.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out.length > 0 ? out : [...DEFAULT_CONSUMPTION_MODULES];
+}
+
+export function normalizeConsumptionOverviewMetrics(raw) {
+  if (!Array.isArray(raw)) return [...DEFAULT_CONSUMPTION_OVERVIEW_METRICS];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const key = String(item || '').trim();
+    if (!CONSUMPTION_OVERVIEW_METRIC_SET.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+    if (out.length >= MAX_CONSUMPTION_OVERVIEW_METRICS) break;
+  }
+  return out.length >= MIN_CONSUMPTION_OVERVIEW_METRICS
+    ? out
+    : [...DEFAULT_CONSUMPTION_OVERVIEW_METRICS];
+}
+
+export function normalizeConsumptionTimeRanges(raw) {
+  if (!Array.isArray(raw)) return [...DEFAULT_CONSUMPTION_TIME_RANGES];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const key = String(item || '').trim();
+    if (!CONSUMPTION_TIME_RANGE_SET.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out.length > 0 ? out : [...DEFAULT_CONSUMPTION_TIME_RANGES];
+}
+
+export function normalizeConsumptionDefaultRange(raw) {
+  const key = String(raw || '').trim();
+  return CONSUMPTION_DEFAULT_RANGE_SET.has(key) ? key : DEFAULT_CONSUMPTION_DEFAULT_RANGE;
+}
+
+function normalizeConsumptionListLimit(raw, fallback = 5) {
+  const n = Number(raw);
+  return Number.isInteger(n) && CONSUMPTION_LIST_LIMIT_SET.has(n) ? n : fallback;
+}
+
+function normalizeConsumptionBoolDiffs(src, def, keys) {
+  const out = {};
+  for (const key of keys) {
+    if (typeof src[key] === 'boolean' && src[key] !== def[key]) {
+      out[key] = src[key];
+    }
+  }
+  return out;
+}
+
+export function normalizeConsumptionModuleConfigs(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+
+  if (raw.toolbar && typeof raw.toolbar === 'object' && !Array.isArray(raw.toolbar)) {
+    const tb = normalizeConsumptionBoolDiffs(
+      raw.toolbar,
+      DEFAULT_CONSUMPTION_MODULE_CONFIGS.toolbar,
+      ['showDateSpan', 'showExport']
+    );
+    if (Object.keys(tb).length > 0) out.toolbar = tb;
+  }
+
+  if (raw.overview && typeof raw.overview === 'object' && !Array.isArray(raw.overview)) {
+    const ov = normalizeConsumptionBoolDiffs(
+      raw.overview,
+      DEFAULT_CONSUMPTION_MODULE_CONFIGS.overview,
+      ['showHeader', 'showSegBar']
+    );
+    if (Object.keys(ov).length > 0) out.overview = ov;
+  }
+
+  if (raw.trend && typeof raw.trend === 'object' && !Array.isArray(raw.trend)) {
+    const src = raw.trend;
+    const def = DEFAULT_CONSUMPTION_MODULE_CONFIGS.trend;
+    const tr = normalizeConsumptionBoolDiffs(src, def, [
+      'showHeader',
+      'showTitle',
+      'showRangeBadge',
+      'showHint',
+    ]);
+    const tm = String(src.heatmapThresholdMode || '').trim();
+    if (CONSUMPTION_TREND_THRESHOLD_SET.has(tm) && tm !== def.heatmapThresholdMode) {
+      tr.heatmapThresholdMode = tm;
+    }
+    const hm = String(src.defaultHeatmapMode || '').trim();
+    if (CONSUMPTION_HEATMAP_MODE_SET.has(hm) && hm !== def.defaultHeatmapMode) {
+      tr.defaultHeatmapMode = hm;
+    }
+    if (Object.keys(tr).length > 0) out.trend = tr;
+  }
+
+  if (raw.ranking && typeof raw.ranking === 'object' && !Array.isArray(raw.ranking)) {
+    const src = raw.ranking;
+    const def = DEFAULT_CONSUMPTION_MODULE_CONFIGS.ranking;
+    const rk = normalizeConsumptionBoolDiffs(src, def, [
+      'showHeader',
+      'showSortBar',
+      'showSharePill',
+      'showTotalTokens',
+      'showCost',
+      'showSegBar',
+      'showTokenFoot',
+      'showPerfFoot',
+    ]);
+    if (Array.isArray(src.visibleTabs)) {
+      const seen = new Set();
+      const tabs = [];
+      for (const item of src.visibleTabs) {
+        const k = String(item || '').trim();
+        if (!CONSUMPTION_RANKING_TAB_SET.has(k) || seen.has(k)) continue;
+        seen.add(k);
+        tabs.push(k);
+      }
+      if (
+        tabs.length > 0 &&
+        (tabs.length !== def.visibleTabs.length || tabs.some((t, i) => t !== def.visibleTabs[i]))
+      ) {
+        rk.visibleTabs = tabs;
+      }
+    }
+    const effectiveTabs = rk.visibleTabs || def.visibleTabs;
+    const dt = String(src.defaultTab || '').trim();
+    if (CONSUMPTION_RANKING_TAB_SET.has(dt) && effectiveTabs.includes(dt) && dt !== def.defaultTab) {
+      rk.defaultTab = dt;
+    } else if (!effectiveTabs.includes(def.defaultTab) && effectiveTabs[0] !== def.defaultTab) {
+      rk.defaultTab = effectiveTabs[0];
+    }
+    const ms = String(src.defaultModelsSort || '').trim();
+    if (CONSUMPTION_MODELS_SORT_SET.has(ms) && ms !== def.defaultModelsSort) {
+      rk.defaultModelsSort = ms;
+    }
+    const os = String(src.defaultOtherSort || '').trim();
+    if (CONSUMPTION_OTHER_SORT_SET.has(os) && os !== def.defaultOtherSort) {
+      rk.defaultOtherSort = os;
+    }
+    if (src.modelsLimit !== undefined) {
+      const lim = normalizeConsumptionListLimit(src.modelsLimit, def.modelsLimit);
+      if (lim !== def.modelsLimit) rk.modelsLimit = lim;
+    }
+    if (Object.keys(rk).length > 0) out.ranking = rk;
+  }
+
+  if (raw.congestion && typeof raw.congestion === 'object' && !Array.isArray(raw.congestion)) {
+    const src = raw.congestion;
+    const def = DEFAULT_CONSUMPTION_MODULE_CONFIGS.congestion;
+    const cg = normalizeConsumptionBoolDiffs(src, def, [
+      'showHeader',
+      'showTitle',
+      'showRangeBadge',
+      'showLegend',
+      'showColHeader',
+      'showBaselineCol',
+    ]);
+    if (src.modelsLimit !== undefined) {
+      const lim = normalizeConsumptionListLimit(src.modelsLimit, def.modelsLimit);
+      if (lim !== def.modelsLimit) cg.modelsLimit = lim;
+    }
+    if (Object.keys(cg).length > 0) out.congestion = cg;
+  }
+
+  if (raw.sources && typeof raw.sources === 'object' && !Array.isArray(raw.sources)) {
+    const sc = normalizeConsumptionBoolDiffs(
+      raw.sources,
+      DEFAULT_CONSUMPTION_MODULE_CONFIGS.sources,
+      [
+        'showHeader',
+        'showTitle',
+        'showHint',
+        'showSharePill',
+        'showTotalTokens',
+        'showCost',
+        'showSegBar',
+        'showCalls',
+      ]
+    );
+    if (Object.keys(sc).length > 0) out.sources = sc;
+  }
+
+  if (raw.monthly && typeof raw.monthly === 'object' && !Array.isArray(raw.monthly)) {
+    const mo = normalizeConsumptionBoolDiffs(
+      raw.monthly,
+      DEFAULT_CONSUMPTION_MODULE_CONFIGS.monthly,
+      ['showHeader', 'showTitle', 'showYearBadge', 'showHint', 'showTopCost', 'showBottomTokens']
+    );
+    if (Object.keys(mo).length > 0) out.monthly = mo;
+  }
+
+  if (raw.safety && typeof raw.safety === 'object' && !Array.isArray(raw.safety)) {
+    const sf = normalizeConsumptionBoolDiffs(
+      raw.safety,
+      DEFAULT_CONSUMPTION_MODULE_CONFIGS.safety,
+      [
+        'showHeader',
+        'showTitle',
+        'showRangeBadge',
+        'showAlertBanner',
+        'showBottomRow',
+        'showSegBar',
+      ]
+    );
+    if (Object.keys(sf).length > 0) out.safety = sf;
+  }
+
+  return out;
+}
+
+export function resolveEffectiveConsumptionModuleConfigs(settings = {}) {
+  const s = settings && typeof settings === 'object' ? settings : {};
+  const sparse = normalizeConsumptionModuleConfigs(s.consumptionModuleConfigs);
+  const rankTabs = sparse.ranking?.visibleTabs
+    ? [...sparse.ranking.visibleTabs]
+    : [...DEFAULT_CONSUMPTION_MODULE_CONFIGS.ranking.visibleTabs];
+  const rawDefaultTab = sparse.ranking?.defaultTab || DEFAULT_CONSUMPTION_MODULE_CONFIGS.ranking.defaultTab;
+  return {
+    toolbar: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.toolbar, ...(sparse.toolbar || {}) },
+    overview: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.overview, ...(sparse.overview || {}) },
+    trend: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.trend, ...(sparse.trend || {}) },
+    ranking: {
+      ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.ranking,
+      ...(sparse.ranking || {}),
+      visibleTabs: rankTabs,
+      defaultTab: rankTabs.includes(rawDefaultTab) ? rawDefaultTab : rankTabs[0],
+    },
+    congestion: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.congestion, ...(sparse.congestion || {}) },
+    sources: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.sources, ...(sparse.sources || {}) },
+    monthly: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.monthly, ...(sparse.monthly || {}) },
+    safety: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.safety, ...(sparse.safety || {}) },
+  };
+}
+
+export const ALL_CONSUMPTION_COMPUTE_FLAGS = Object.freeze({
+  any: true,
+  overview: true,
+  trend: true,
+  ranking: true,
+  congestion: true,
+  sources: true,
+  monthly: true,
+  safety: true,
+  modelBreakdown: true,
+  topConversations: true,
+  topWorkspaces: true,
+  presetRanges: Object.freeze(['cycle', 'today', '24h', '7d', '14d', '30d', 'all']),
+  sig: '11111111111|cycle,today,24h,7d,14d,30d,all',
+});
+
+export function resolveConsumptionComputeFlags(settings) {
+  if (!settings || typeof settings !== 'object') return ALL_CONSUMPTION_COMPUTE_FLAGS;
+  const mods = normalizeConsumptionModules(settings.consumptionModules);
+  const modSet = new Set(mods);
+  const any = mods.length > 0;
+  const overview = modSet.has('overview');
+  const trend = modSet.has('trend');
+  const ranking = modSet.has('ranking');
+  const congestion = modSet.has('congestion');
+  const sources = modSet.has('sources');
+  const monthly = modSet.has('monthly');
+  const safety = modSet.has('safety');
+  const effCfgs = any ? resolveEffectiveConsumptionModuleConfigs(settings) : null;
+  const rankTabs = ranking && Array.isArray(effCfgs?.ranking?.visibleTabs)
+    ? effCfgs.ranking.visibleTabs
+    : [];
+  const topConversations = ranking && rankTabs.includes('sessions');
+  const topWorkspaces = ranking && rankTabs.includes('workspaces');
+  const rankingModels = ranking && rankTabs.includes('models');
+  const showExport = Boolean(any && effCfgs?.toolbar?.showExport !== false);
+  const ovMetrics = overview
+    ? normalizeConsumptionOverviewMetrics(settings.consumptionOverviewMetrics)
+    : [];
+  const overviewNeedsModelSpeed =
+    overview && (ovMetrics.includes('avg_tps') || ovMetrics.includes('avg_ttft'));
+  const modelBreakdown = Boolean(
+    any && (rankingModels || overviewNeedsModelSpeed || showExport)
+  );
+  const presetRanges = any
+    ? normalizeConsumptionTimeRanges(settings.consumptionTimeRanges).filter((k) => k !== 'custom')
+    : [];
+  const sig = `${any ? 1 : 0}${overview ? 1 : 0}${trend ? 1 : 0}${ranking ? 1 : 0}${congestion ? 1 : 0}${sources ? 1 : 0}${monthly ? 1 : 0}${safety ? 1 : 0}${modelBreakdown ? 1 : 0}${topConversations ? 1 : 0}${topWorkspaces ? 1 : 0}|${presetRanges.join(',')}`;
+  return {
+    any,
+    overview,
+    trend,
+    ranking,
+    congestion,
+    sources,
+    monthly,
+    safety,
+    modelBreakdown,
+    topConversations,
+    topWorkspaces,
+    presetRanges,
+    sig,
+  };
+}
+
 export function normalizeStructurePresetSnapshot(raw) {
   const s = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const hoverMetrics = normalizeHoverMetrics(s.hoverMetrics);
@@ -2737,6 +3335,11 @@ export function normalizeStructurePresetSnapshot(raw) {
     quotaDisplayMode: normalizeQuotaDisplayMode(s.quotaDisplayMode),
     quotaResetTimeFormat: normalizeQuotaResetTimeFormat(s.quotaResetTimeFormat),
     quotaPaceMarker: normalizeQuotaPaceMarker(s.quotaPaceMarker),
+    consumptionModules: normalizeConsumptionModules(s.consumptionModules),
+    consumptionOverviewMetrics: normalizeConsumptionOverviewMetrics(s.consumptionOverviewMetrics),
+    consumptionTimeRanges: normalizeConsumptionTimeRanges(s.consumptionTimeRanges),
+    consumptionDefaultRange: normalizeConsumptionDefaultRange(s.consumptionDefaultRange),
+    consumptionModuleConfigs: normalizeConsumptionModuleConfigs(s.consumptionModuleConfigs),
     stepTableColumns: normalizeStepTableColumns(s.stepTableColumns),
     stepColumnConfigs: normalizeStepColumnConfigs(s.stepColumnConfigs),
     metricStageRules: normalizeMetricStageRules(s.metricStageRules),
@@ -2800,6 +3403,13 @@ export const BUILT_IN_STRUCTURE_PRESETS = Object.freeze({
         },
       },
       quotaDisplayMode: 'remaining',
+      consumptionModules: ['overview', 'trend', 'ranking'],
+      consumptionTimeRanges: ['cycle', 'today', '7d', '30d', 'all'],
+      consumptionOverviewMetrics: ['total_tokens', 'est_cost', 'cache_hit_rate'],
+      consumptionModuleConfigs: {
+        overview: { showSegBar: false },
+        ranking: { visibleTabs: ['models'], showTokenFoot: false, showPerfFoot: false },
+      },
     })
   ),
 });
@@ -2988,7 +3598,29 @@ export const PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS = Object.freeze([
 export const DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC = 60;
 export const PROMPT_CACHE_WARN_BEFORE_PRESETS = Object.freeze([30, 60, 90, 120, 180]);
 export const DEFAULT_PROMPT_CACHE_OVERLAY_ALERT = true;
+export const DEFAULT_PROMPT_CACHE_OVERLAY_GLOW = true;
 export const DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY = false;
+export const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED = false;
+export const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT = 60;
+export const PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS = Object.freeze([
+  30,
+  40,
+  50,
+  60,
+  70,
+  80,
+  90,
+]);
+export const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC = 30;
+export const PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS = Object.freeze([
+  15,
+  20,
+  30,
+  45,
+  60,
+  90,
+  120,
+]);
 export const PROMPT_CACHE_FAMILIES = Object.freeze(['Claude', 'Gemini', 'GPT', 'Other']);
 export const DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC = Object.freeze({
   Claude: 300,
@@ -3040,8 +3672,50 @@ export function normalizePromptCacheOverlayAlert(val) {
   return val !== false;
 }
 
+export function normalizePromptCacheOverlayGlow(val, fallback = DEFAULT_PROMPT_CACHE_OVERLAY_GLOW) {
+  if (val === undefined || val === null) {
+    return fallback !== false;
+  }
+  return val !== false;
+}
+
 export function normalizePromptCacheDesktopNotify(val) {
   return val === true;
+}
+
+export function normalizePromptCacheAutoCompactEnabled(val) {
+  return val === true;
+}
+
+export function normalizePromptCacheAutoCompactMinContextPct(val) {
+  if (val === undefined || val === null || val === '') {
+    return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT;
+  }
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT;
+  return Math.min(100, Math.round(num));
+}
+
+export function normalizePromptCacheAutoCompactBeforeSec(val) {
+  if (val === undefined || val === null || val === '') {
+    return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC;
+  }
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC;
+  return Math.max(15, Math.min(300, Math.round(num)));
+}
+
+export function isPromptCacheAutoCompactGateOpen(settings) {
+  return Boolean(
+    isRiskyAutoCompactEntryOpen(settings) && settings.promptCacheAutoCompactRiskAccepted === true
+  );
+}
+
+export function isPromptCacheAutoCompactActive(settings) {
+  return (
+    isPromptCacheAutoCompactGateOpen(settings) &&
+    normalizePromptCacheAutoCompactEnabled(settings?.promptCacheAutoCompactEnabled)
+  );
 }
 
 export function normalizePromptCacheTtlSeconds(val, fallback = null) {

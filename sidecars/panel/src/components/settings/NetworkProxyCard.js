@@ -244,14 +244,6 @@ export const NetworkProxyCard = defineComponent({
       return false;
     }
 
-    // --- Plugin Runtime Status Pill ---
-    const pluginPillDotEl = h('span', { className: 'proxy-status-pill-dot' });
-    const pluginPillTextEl = h('span', { className: 'proxy-status-pill-text' });
-    const pluginPillEl = h('div', { className: 'proxy-status-pill' }, [
-      pluginPillDotEl,
-      pluginPillTextEl,
-    ]);
-
     // --- Mode Selector ---
     const modeLabelEl = h('span', {
       className: 'form-label',
@@ -454,7 +446,6 @@ export const NetworkProxyCard = defineComponent({
     const actionsRowEl = h('div', { className: 'proxy-actions-row' }, [
       testBtn,
       saveBtn,
-      pluginPillEl,
     ]);
 
     async function refreshRuntimeStatus(forceRefresh = false) {
@@ -624,40 +615,12 @@ export const NetworkProxyCard = defineComponent({
       patchAttr(bypassHintEl, 'hidden', !bypassInvalid);
       patchText(bypassHintEl, bypassInvalid ? t('settings.oth.proxyErrInvalidBypass') : '');
 
-      // Plugin Runtime Status Pill
-      const pluginUrl = String(
-        st.pluginUrl ||
-          (st.pluginActive === undefined
-            ? activeMode === 'manual'
-              ? st.configuredUrl || ''
-              : activeMode === 'system'
-                ? st.systemProxyDetected || ''
-                : ''
-            : '')
-      ).trim();
-      const pluginActive =
-        typeof st.pluginActive === 'boolean' ? st.pluginActive : Boolean(pluginUrl);
-      let pluginTone = 'idle';
-      let pluginLabel = t('settings.oth.proxyPluginDirect');
-      if (pluginActive && pluginUrl) {
-        pluginTone = 'active';
-        pluginLabel = t('settings.oth.proxyPluginActive', { url: pluginUrl });
-      } else if (activeMode === 'system' && st.state === 'system_unavailable') {
-        pluginTone = 'warn';
-        pluginLabel = t('settings.oth.proxyPluginSystemMissing');
-      }
-      patchClasses(pluginPillEl, {
-        'is-active': pluginTone === 'active',
-        'is-warn': pluginTone === 'warn',
-      });
-      patchText(pluginPillTextEl, pluginLabel);
-      patchAttr(pluginPillEl, 'title', pluginLabel);
-
-      // Manual / Bypass / Action button visibility (status pill stays in actionsRowEl across all modes)
+      // Manual / Bypass / Action button visibility
       const showManual = activeMode === 'manual';
       const showSharedConfig = activeMode !== 'off';
       patchAttr(manualGroupEl, 'hidden', !showManual);
       patchAttr(bypassGroupEl, 'hidden', !showSharedConfig);
+      patchAttr(actionsRowEl, 'hidden', !showSharedConfig);
       patchAttr(testBtn, 'hidden', !showSharedConfig);
       patchAttr(saveBtn, 'hidden', !showSharedConfig || !dirty);
 
@@ -774,7 +737,6 @@ export const NetworkProxyCard = defineComponent({
         saveBtn,
         headerStatusEl,
         actionsRowEl,
-        pluginPillEl,
         update,
         refreshLabels,
       },

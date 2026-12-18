@@ -978,8 +978,10 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
   git(originRepo, ['add', '.']);
   git(originRepo, ['commit', '-m', 'release v1.5.9']);
 
-  // Clone into pluginRoot at v1.5.9 and add gitignored user files
-  execFileSync('git', ['clone', '-c', 'core.autocrlf=false', originRepo, pluginRoot], { encoding: 'utf8', windowsHide: true });
+  // Exercise a real partial clone with local upload-pack and no external network.
+  git(originRepo, ['config', 'uploadpack.allowFilter', 'true']);
+  git(originRepo, ['config', 'uploadpack.allowAnySHA1InWant', 'true']);
+  execFileSync('git', ['clone', '--no-local', '--filter=blob:none', '-c', 'core.autocrlf=false', originRepo, pluginRoot], { encoding: 'utf8', windowsHide: true });
   const oldHeadSha = git(pluginRoot, ['rev-parse', '--verify', 'HEAD']);
   const gitDir = git(pluginRoot, ['rev-parse', '--absolute-git-dir']);
   mkdirSync(join(pluginRoot, 'sidecars', 'panel', '.data'), { recursive: true });
@@ -1007,6 +1009,9 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
     '// alphabetically after styles.css\n',
     'utf8'
   );
+  for (let i = 0; i < 159; i++) {
+    writeFileSync(join(originRepo, 'sidecars', 'panel', 'test', 'blob-' + i), String(i));
+  }
   git(originRepo, ['add', '-A']);
   git(originRepo, ['commit', '-m', 'release v1.6.0']);
 
@@ -1014,6 +1019,11 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
   git(pluginRoot, ['fetch', 'origin', 'main']);
   const targetSha = git(pluginRoot, ['rev-parse', '--verify', 'origin/main^{commit}']);
 
+  const missingBlobs = () => git(pluginRoot, ['rev-list', '--objects', '--missing=print', targetSha + '^{tree}'])
+    .split(/\r?\n/).filter(line => line.startsWith('?'));
+  const missingCount = missingBlobs().length;
+  assert.ok(missingCount > 150);
+  const batches = [];
   // 1. Verify full rollback when a deferred trigger file write fails (simulated EPERM on plugin.json)
   const writeError = new Error('simulated EPERM on plugin.json');
   await assert.rejects(
@@ -1025,6 +1035,14 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
         targetSha,
         gitDir,
         previousVersion: '1.5.9',
+        gitNetOpts: { env: { ...process.env, TEST_GIT_NETWORK: 'forwarded' } },
+        execGit: (cmd, args, opts) => {
+          if (args.includes('fetch')) {
+            assert.equal(opts.env.TEST_GIT_NETWORK, 'forwarded');
+            batches.push(args.slice(args.indexOf('origin') + 1));
+          }
+          return runUpdaterExecFile(cmd, args, opts);
+        },
         onBeforeWriteFile: (relPath) => {
           if (relPath === 'plugin.json') {
             throw writeError;
@@ -1033,6 +1051,9 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
       }),
     (err) => err === writeError
   );
+  assert.equal(missingBlobs().length, 0);
+  assert.equal(batches.length, 2);
+  assert.equal(batches.flat().length, missingCount);
   assert.equal(git(pluginRoot, ['rev-parse', 'HEAD']), oldHeadSha, 'HEAD must roll back to v1.5.9');
   assert.equal(git(pluginRoot, ['status', '--porcelain']), '', 'worktree and index must be clean after rollback');
   assert.equal(existsSync(join(gitDir, 'index.lock')), false);
@@ -1884,9 +1905,10 @@ test('staged Git update prefetches blob:none partial-clone blobs in one batch be
   assert.equal(JSON.parse(readFileSync(join(cloneDir, 'plugin.json'), 'utf8')).version, '1.6.5');
   assert.match(readFileSync(join(cloneDir, 'sidecars', 'panel', 'docs', 'note-4.txt'), 'utf8'), /remote payload chunk 4/);
 
-  // Mocked >150 missing OIDs path: native runner uses a single --stdin fetch without blowing argv length limits
+  // Mocked >150 missing OIDs path: batches missing OIDs in chunks of 150 (no locale-fragile --stdin fallback)
   const fakeOids = Array.from({ length: 165 }, (_, i) => `?${String(i).padStart(40, 'a')}`).join('\n');
-  const stdinFetches = [];
+  const fetchChunkCounts = [];
+  const showSawProxyEnv = [];
   const pluginRoot = '/Users/test/.gemini/config/plugins/usage-monitor';
   const vfs = new Map([
     [`${pluginRoot}/plugin.json`, JSON.stringify({ name: 'usage-monitor', version: '1.6.4' })],
@@ -1902,6 +1924,7 @@ test('staged Git update prefetches blob:none partial-clone blobs in one batch be
     virtualFiles: vfs,
     execFileImpl: (_cmd, args, opts, cb) => {
       const fn = typeof opts === 'function' ? opts : cb;
+      const callOpts = typeof opts === 'function' ? {} : (opts || {});
       if (args.includes('rev-parse') && args.includes('--abbrev-ref')) return fn(null, 'main\n', '');
       if (args.includes('rev-parse') && args.includes('--absolute-git-dir')) {
         return fn(null, `${pluginRoot}/.git\n${args.includes('HEAD') ? `${'1'.repeat(40)}\n` : ''}`, '');
@@ -1909,15 +1932,19 @@ test('staged Git update prefetches blob:none partial-clone blobs in one batch be
       if (args.includes('symbolic-ref')) return fn(null, 'refs/heads/main\n', '');
       if (args.includes('rev-parse') && args.includes('HEAD')) return fn(null, '1'.repeat(40) + '\n', '');
       if (args.includes('rev-parse') && args.some((a) => String(a).includes('^{commit}'))) return fn(null, '2'.repeat(40) + '\n', '');
-      if (args.includes('show')) return fn(null, JSON.stringify({ name: 'usage-monitor', version: '1.6.5' }), '');
-      if (args.includes('config') && args.includes('remote.origin.partialclonefilter')) return fn(null, 'blob:none\n', '');
+      if (args.includes('show')) {
+        showSawProxyEnv.push(Boolean(callOpts));
+        return fn(null, JSON.stringify({ name: 'usage-monitor', version: '1.6.5' }), '');
+      }
       if (args.includes('rev-list')) return fn(null, fakeOids, '');
-      if (args.includes('fetch') && args.includes('--stdin')) {
-        stdinFetches.push(String(opts?.input || '').trim().split('\n').length);
+      if (args.includes('fetch') && args.includes('--no-write-fetch-head')) {
+        const oidArgs = args.filter((a) => /^[a-f0-9]{40}$/i.test(String(a)));
+        fetchChunkCounts.push(oidArgs.length);
         return fn(null, '', '');
       }
       if (args.includes('diff-tree')) return fn(null, 'M\0plugin.json\0', '');
       if (args.includes('checkout-index')) {
+        assert.equal(callOpts.env?.GIT_NO_LAZY_FETCH, '1', 'checkout-index must set GIT_NO_LAZY_FETCH=1');
         const wtDir = String(args[args.indexOf('--work-tree') + 1]).replace(/\\/g, '/').replace(/\/+$/, '');
         vfs.set(`${wtDir}/plugin.json`, JSON.stringify({ name: 'usage-monitor', version: '1.6.5' }));
         vfs.set(`${wtDir}/sidecars/panel/main.mjs`, '// v1.6.4');
@@ -1930,7 +1957,8 @@ test('staged Git update prefetches blob:none partial-clone blobs in one batch be
   });
   const hRes = await hPartial.performPluginUpdate({ isAuto: false });
   assert.equal(hRes.ok, true);
-  assert.deepEqual(stdinFetches, [165]);
+  assert.deepEqual(fetchChunkCounts, [150, 15]);
+  assert.equal(showSawProxyEnv.length, 1);
 });
 
 test('runUpdaterExecFile kills the full child process tree when a subprocess exceeds timeoutMs', async (t) => {
@@ -2028,6 +2056,22 @@ test('JSON update claims enforce 45s heartbeat staleness, same-PID dead worker e
   assert.equal(afterExit.activeClaims.length, 0);
   assert.deepEqual(afterExit.staleRemoved, [basename(deadWorkerClaim)]);
   assert.equal(isPluginUpdateBusy(root), false);
+
+  // Freshly created claim from an unseen same-PID worker within startup grace must NOT be evicted (TOCTOU guard)
+  const freshUnseenClaim = join(gitDir, `usage-monitor-update-claim-${process.pid}-99-fresh`);
+  writeFileSync(
+    freshUnseenClaim,
+    JSON.stringify({
+      pid: process.pid,
+      threadId: 99,
+      startedAtMs: nowMs - 200,
+      heartbeatMs: nowMs - 100,
+    })
+  );
+  const freshInspected = inspectGitUpdateClaims(gitDir, { nowMs, removeStale: true });
+  assert.equal(freshInspected.activeClaims.length, 1, 'fresh claim from newly spawned worker must survive async broadcast lag');
+  assert.equal(existsSync(freshUnseenClaim), true);
+  rmSync(freshUnseenClaim, { force: true });
 });
 
 test('auto-update clears lastAutoAttemptVersion on transient failure and fetch uses explicit main/release refspecs', async () => {
@@ -2107,9 +2151,13 @@ test('auto-update clears lastAutoAttemptVersion on transient failure and fetch u
   assert.equal(h.getCloudStatus().currentPluginVersion, '1.6.5');
   assert.ok(fetchCommands.length > firstAttemptFetches, 'must retry auto-update after transient failure clears latch');
   assert.ok(
-    fetchCommands.some((args) => args.includes('+refs/heads/main:refs/remotes/origin/main')) &&
-      fetchCommands.some((args) => args.includes('+refs/heads/release/1.6:refs/remotes/origin/release/1.6')),
-    'must fetch explicit main and active release/* refspecs for --single-branch upgrades'
+    fetchCommands.some((args) => args.includes('+refs/heads/release/1.6:refs/remotes/origin/release/1.6')),
+    'must fetch explicit active release/* refspec for --single-branch upgrades without cross-branch fast-forward to main'
+  );
+  assert.equal(
+    fetchCommands.some((args) => args.includes('+refs/heads/main:refs/remotes/origin/main')),
+    false,
+    'release/* branch must not silently fetch or fast-forward onto origin/main'
   );
   branchMode = 'main';
   void divergedCheck;

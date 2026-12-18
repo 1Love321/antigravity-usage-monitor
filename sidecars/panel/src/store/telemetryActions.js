@@ -9,6 +9,7 @@ import {
 } from '../core/httpClient.js';
 import { triggerSidecarBundleReload } from '../core/sidebarHotReload.js';
 import { LOCAL_ENDPOINT_ID, WINDOW_BRIDGE_ENDPOINT_KEY } from '../../shared/window-bridge-protocol.mjs';
+import { normalizeConsumptionModules } from '../../shared/settings-normalization.mjs';
 import { queryTelemetry } from '../api/telemetryApi.js';
 import { telemetryStore } from './telemetryState.js';
 import { extractHostRouteCascadeId } from '../core/hostRoute.js';
@@ -166,9 +167,36 @@ export async function fetchTelemetry({ force = false, silent = false } = {}) {
     params.set('includeSteps', '0');
   }
 
-  if (force || silent) {
+  if (silent) {
+    const silentEpoch = telemetryReadEpoch;
+    const silentCtx = captureEndpointContext(() => silentEpoch === telemetryReadEpoch);
+    const silentParams = new URLSearchParams();
+    silentParams.set('includeSteps', '0');
+    if (lastReceivedConversationList?.revision) {
+      silentParams.set('conversationsRevision', lastReceivedConversationList.revision);
+    }
+    if (lastReceivedUsageDisplay?.revision) {
+      silentParams.set('usageDisplayRevision', lastReceivedUsageDisplay.revision);
+    }
+    try {
+      const payload = await queryTelemetry(silentParams, 'telemetry-update-poll', silentCtx, {
+        cdpTimeoutMs: 10000,
+      });
+      if (!silentCtx.isValid() || !payload || typeof payload !== 'object') return null;
+      if (payload.cloudStatus) {
+        const cur = telemetryStore.getState().telemetry;
+        if (cur) {
+          telemetryStore.setState({ telemetry: { ...cur, cloudStatus: payload.cloudStatus } });
+        }
+      }
+      return payload;
+    } catch {
+      return null;
+    }
+  }
+  if (force) {
     inFlightTelemetryPoll = null;
-    return requestTelemetry(params, Boolean(force && !silent), { silent: Boolean(silent) });
+    return requestTelemetry(params, true);
   }
   const query = params.toString();
   const bridge = overlay ? getWindowBridgeConfig() : null;
@@ -196,7 +224,7 @@ function clearCachesIfRebuildFinished(prevTelemetry, nextPayload) {
   }
 }
 
-async function requestTelemetry(params, force, { silent = false } = {}) {
+async function requestTelemetry(params, force) {
   const reqSeq = ++latestRequestSeq;
   const readEpoch = telemetryReadEpoch;
   const context = captureEndpointContext(() => reqSeq === latestRequestSeq && readEpoch === telemetryReadEpoch);
@@ -206,7 +234,7 @@ async function requestTelemetry(params, force, { silent = false } = {}) {
   const reqStartMs = Number(params.get('startMs') || 0);
   const reqEndMs = Number(params.get('endMs') || 0);
   const startMs = Date.now();
-  const abortKey = silent ? 'telemetry-update-poll' : force ? 'telemetry-force' : 'telemetry-poll';
+  const abortKey = force ? 'telemetry-force' : 'telemetry-poll';
 
   if (force) {
     activeForceCount += 1;
@@ -423,7 +451,6 @@ async function requestTelemetry(params, force, { silent = false } = {}) {
     return resolvedPayload;
   } catch (err) {
     if (err?.name === 'AbortError') return null;
-    if (silent) return null;
     if (reqSeq !== latestRequestSeq) return null;
     console.error('Telemetry request failed', err);
     consecutivePollFailures += 1;
@@ -738,6 +765,13 @@ export function selectConsumptionTimeRange(
       : prevSt.selectedCyclePool || 'all';
 
   const statePatch = { selectedTimeRange: targetRange };
+  if (targetRange !== 'custom') {
+    try {
+      globalThis.localStorage?.setItem('ag.consumption.lastRange', targetRange);
+    } catch {
+      // Ignore storage access errors in sandboxed webviews or unit tests.
+    }
+  }
   if (cyclePool !== undefined) {
     statePatch.selectedCyclePool = nextCyclePool;
   }
@@ -792,6 +826,12 @@ export function selectConsumptionCyclePool(nextPool = 'all') {
  */
 export function prefetchConsumptionPresets() {
   const prevTelemetry = telemetryStore.getState().telemetry;
+  if (
+    prevTelemetry?.settings &&
+    normalizeConsumptionModules(prevTelemetry.settings.consumptionModules).length === 0
+  ) {
+    return Promise.resolve(false);
+  }
   const currentRev = Number(prevTelemetry?.consumption?.revision || 0);
   if (currentRev > 0 && lastPrefetchedUsageRevision === currentRev && hasAllPresetRangesCached(currentRev)) {
     return Promise.resolve(true);

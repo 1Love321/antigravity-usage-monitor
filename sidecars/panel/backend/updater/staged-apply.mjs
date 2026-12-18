@@ -33,7 +33,7 @@ import { LS_ADDR, lsRuntimeEndpoint } from '../core/environment.mjs';
 import { PLUGIN_ROOT } from '../core/paths.mjs';
 import { basename, dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { parentPort, threadId } from 'node:worker_threads';
 import { loadJson } from '../storage/cache/json-files.mjs';
 
@@ -347,20 +347,25 @@ async function withGitUpdateClaim(
       let heartbeatTimer = null;
       let released = false;
       const startedAtMs = Date.now();
+      const heartbeatTmpPath = join(gitDir, `.usage-monitor-claim-hb-${process.pid}-${threadId}.tmp`);
       const writeClaimMeta = () => {
         if (released) return;
+        const payload = JSON.stringify({
+          pid: process.pid,
+          threadId,
+          startedAtMs,
+          heartbeatMs: Date.now(),
+        });
         try {
-          writeFileSync(
-            claimPath,
-            JSON.stringify({
-              pid: process.pid,
-              threadId,
-              startedAtMs,
-              heartbeatMs: Date.now(),
-            })
-          );
+          writeFileSync(heartbeatTmpPath, payload, 'utf8');
+          renameSync(heartbeatTmpPath, claimPath);
         } catch {
-          // 忽略心跳写入瞬态竞争
+          removePathQuietly(heartbeatTmpPath, { recursive: false });
+          try {
+            writeFileSync(claimPath, payload, 'utf8');
+          } catch {
+            // 忽略心跳写入瞬态竞争
+          }
         }
       };
       try {
@@ -401,6 +406,7 @@ async function withGitUpdateClaim(
         if (heartbeatTimer && typeof clearInterval === 'function') {
           clearInterval(heartbeatTimer);
         }
+        removePathQuietly(heartbeatTmpPath, { recursive: false });
         removePathSafely(claimPath, { recursive: false });
         parentPort?.postMessage({ type: 'git_update_claim_released', path: claimPath, gitDir });
       }
@@ -426,7 +432,11 @@ function createGitUpdateRunner(pluginRoot, execGit, baseEnv = null) {
   return (...args) => execGit('git', ['-C', pluginRoot, ...args], { env });
 }
 
-export async function inspectGitPorcelainWorktree(git, gitDir = '', { checkDiffOnModifiedOnly = true } = {}) {
+export async function inspectGitPorcelainWorktree(
+  git,
+  gitDir = '',
+  { checkDiffOnModifiedOnly = true, refreshIndex = false } = {}
+) {
   let statusRes;
   try {
     statusRes = await git('status', '--porcelain');
@@ -480,10 +490,12 @@ export async function inspectGitPorcelainWorktree(git, gitDir = '', { checkDiffO
   }
   let realModifiedPaths = modifiedOnlyPaths;
   if (checkDiffOnModifiedOnly && modifiedOnlyPaths.length > 0 && resolvedGitDir && existsSync(join(resolvedGitDir, 'index'))) {
-    try {
-      await git('update-index', '-q', '--refresh');
-    } catch {
-      // 忽略 stat 刷新退出码，交由 diff --quiet 验证语义差异
+    if (refreshIndex) {
+      try {
+        await git('update-index', '-q', '--refresh');
+      } catch {
+        // 忽略 stat 刷新退出码，交由 diff --quiet 验证语义差异
+      }
     }
     try {
       await git('diff', '--quiet');
@@ -686,6 +698,10 @@ async function publishGitUpdateJournal(journalPath, record) {
   }
 }
 
+function removeGitStagingDir(stagingDir) {
+  rmSync(stagingDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
 function clearGitUpdateJournal(stagingDir, journalPath) {
   rmSync(journalPath, { force: true });
   syncPosixDirectory(stagingDir);
@@ -830,8 +846,8 @@ export async function applyStagedGitFastForwardUpdate(options = {}) {
     if (lstatSync(journalPath, { throwIfNoEntry: false })) {
       throw new Error(`有待恢复的 Git 插件更新（${journalPath}），请重试恢复`);
     }
-    const git = createGitUpdateRunner(pluginRoot, execGit, options.gitEnv || null);
-    const wtState = await inspectGitPorcelainWorktree(git, gitDir);
+    const git = createGitUpdateRunner(pluginRoot, execGit, options.gitNetOpts?.env || options.gitEnv || null);
+    const wtState = await inspectGitPorcelainWorktree(git, gitDir, { refreshIndex: true });
     if ((await readGitUpdateHead(git, gitDir, targetBranch)) !== oldHeadSha || wtState.dirty) {
       const detail = wtState.dirtyPaths.length > 0 ? `（${wtState.dirtyPaths.slice(0, 4).join(', ')}）` : '';
       throw new Error(`Git 工作树、分支或 HEAD 在准备更新期间已变更${detail}`);
@@ -848,72 +864,6 @@ export async function applyStagedGitFastForwardUpdate(options = {}) {
       touchClaim,
     });
   });
-}
-
-async function prefetchPartialCloneBlobsIfNeeded({ pluginRoot, git, execGit, targetSha, gitEnv, touchClaim }) {
-  let isPartialClone = false;
-  try {
-    const filterRes = await git('config', '--get', 'remote.origin.partialclonefilter');
-    isPartialClone = Boolean(filterRes.stdout.trim());
-  } catch {
-    isPartialClone = false;
-  }
-  if (!isPartialClone) {
-    try {
-      const promisorRes = await git('config', '--bool', '--get', 'remote.origin.promisor');
-      isPartialClone = promisorRes.stdout.trim() === 'true';
-    } catch {
-      isPartialClone = false;
-    }
-  }
-  if (!isPartialClone) return false;
-  touchClaim?.();
-  const missingRes = await execGit(
-    'git',
-    ['-C', pluginRoot, 'rev-list', '-n', '1', '--objects', '--missing=print', targetSha],
-    { env: gitEnv || process.env, timeout: 60000 }
-  );
-  const seen = new Set();
-  const oids = [];
-  for (const line of String(missingRes?.stdout || '').split(/\r?\n/)) {
-    if (!line.startsWith('?')) continue;
-    const oid = line.slice(1).trim().split(/\s+/)[0];
-    if (GIT_UPDATE_SHA_RE.test(oid) && !seen.has(oid)) {
-      seen.add(oid);
-      oids.push(oid);
-    }
-  }
-  if (oids.length === 0) return true;
-  touchClaim?.();
-  const fetchEnv = gitEnv || process.env;
-  let fetchedViaStdin = false;
-  if (oids.length > GIT_PARTIAL_PREFETCH_CHUNK && execGit === runUpdaterExecFile) {
-    try {
-      await execGit(
-        'git',
-        ['-C', pluginRoot, 'fetch', '--no-tags', '--no-write-fetch-head', '--stdin', 'origin'],
-        { env: fetchEnv, input: `${oids.join('\n')}\n`, timeout: 120000 }
-      );
-      fetchedViaStdin = true;
-    } catch (stdinErr) {
-      if (!/unknown option|usage:|stdin/i.test(String(stdinErr?.message || ''))) {
-        throw stdinErr;
-      }
-    }
-  }
-  if (!fetchedViaStdin) {
-    for (let i = 0; i < oids.length; i += GIT_PARTIAL_PREFETCH_CHUNK) {
-      const chunk = oids.slice(i, i + GIT_PARTIAL_PREFETCH_CHUNK);
-      await execGit(
-        'git',
-        ['-C', pluginRoot, 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', ...chunk],
-        { env: fetchEnv, timeout: 120000 }
-      );
-      touchClaim?.();
-    }
-  }
-  touchClaim?.();
-  return true;
 }
 
 function splitDeferredUpdatePaths(paths, deferredRank) {
@@ -936,6 +886,7 @@ async function applyStagedGitUpdateInternal({
   gitEnv = null,
   execGit,
   git,
+  gitNetOpts = {},
   stagingDir,
   journalPath,
   touchClaim = null,
@@ -966,24 +917,51 @@ async function applyStagedGitUpdateInternal({
   const { regular: nonTriggerDeletedPaths, deferred: deferredDeletePaths } = splitDeferredUpdatePaths(deletedPaths, deferredRank);
 
   try {
+    const effectiveGitEnv = gitNetOpts?.env || gitEnv || null;
+    const effectiveGitNetOpts =
+      gitNetOpts && Object.keys(gitNetOpts).length > 0
+        ? gitNetOpts
+        : effectiveGitEnv
+          ? { env: effectiveGitEnv }
+          : {};
+    // Scan only the target tree. Batch missing objects before checkout-index can
+    // spawn a separate lazy fetch per file while holding the staging directory.
+    touchClaim?.();
+    const objects = await git('rev-list', '--objects', '--no-object-names', '--missing=print', `${targetSha}^{tree}`);
+    const seen = new Set();
+    const missing = [];
+    for (const line of String(objects?.stdout || '').split(/\r?\n/)) {
+      if (!line.startsWith('?')) continue;
+      const oid = line.slice(1).trim().split(/\s+/)[0];
+      if (GIT_UPDATE_SHA_RE.test(oid) && !seen.has(oid)) {
+        seen.add(oid);
+        missing.push(oid);
+      }
+    }
+    for (let i = 0; i < missing.length; i += GIT_PARTIAL_PREFETCH_CHUNK) {
+      const ids = missing.slice(i, i + GIT_PARTIAL_PREFETCH_CHUNK);
+      await execGit(
+        'git',
+        ['-C', pluginRoot, 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', ...ids],
+        { ...effectiveGitNetOpts, timeout: 120000 }
+      );
+      touchClaim?.();
+    }
     mkdirSync(stagedTreeDir, { recursive: true });
-    const tempIndexEnv = { ...(gitEnv || process.env), GIT_INDEX_FILE: tempIndexFile };
+    const tempIndexEnv = {
+      ...(effectiveGitEnv || process.env),
+      GIT_NO_LAZY_FETCH: '1',
+      GIT_OPTIONAL_LOCKS: '0',
+      GIT_INDEX_FILE: tempIndexFile,
+    };
     delete tempIndexEnv.GIT_DIR;
     delete tempIndexEnv.GIT_WORK_TREE;
     delete tempIndexEnv.GIT_COMMON_DIR;
-    const isPartialClone = await prefetchPartialCloneBlobsIfNeeded({
-      pluginRoot,
-      git,
-      execGit,
-      targetSha,
-      gitEnv,
-      touchClaim,
-    });
     await execGit('git', ['--git-dir', gitDir, 'read-tree', targetSha], { env: tempIndexEnv });
     await execGit(
       'git',
       ['--git-dir', gitDir, '--work-tree', stagedTreeDir, 'checkout-index', '-a', '-f'],
-      { env: tempIndexEnv, timeout: isPartialClone ? 120000 : 60000 }
+      { env: tempIndexEnv, timeout: missing.length > 0 ? 120000 : 60000 }
     );
     touchClaim?.();
 

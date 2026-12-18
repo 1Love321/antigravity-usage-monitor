@@ -12,10 +12,14 @@ import {
   patchStyleVar,
   patchText,
 } from '../../core/domPatch.js';
-import { formatPctNumber, formatTokens } from '../../core/formatters.js';
+import { formatPctNumber, formatTokens, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { scaleBucketsExact } from '../../../shared/telemetry-display-rules.mjs';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
+import {
+  bindCanvasSubEditable,
+  syncCanvasSubRestoreBar,
+} from '../../registries/consumptionRegistry.js';
 
 const FLASH_LITE_5H_CAP_REF = 4400;
 const DEFAULT_RETENTION_DAYS = 7;
@@ -136,6 +140,7 @@ function buildSafetyCardSignature({
   const al = safetyMonitor?.alerts || {};
   return [
     locale,
+    getEffectiveTokenUnitSig(locale),
     'on',
     rangeKey || '',
     rangeLabel || '',
@@ -164,7 +169,12 @@ function buildSafetyCardSignature({
 
 export const SafetyMonitorCard = defineComponent({
   name: 'SafetyMonitorCard',
-  setup({ onCleanup }) {
+  setup({ props, onCleanup }) {
+    const previewEditable = Boolean(props?.previewEditable);
+    const onClickSubElement =
+      typeof props?.onClickSubElement === 'function' ? props.onClickSubElement : null;
+    const onRestoreSubElement =
+      typeof props?.onRestoreSubElement === 'function' ? props.onRestoreSubElement : null;
     let latestState = {
       enabled: false,
       safetyMonitor: null,
@@ -172,6 +182,7 @@ export const SafetyMonitorCard = defineComponent({
       rangeKey: '',
       rangeLabel: '',
       dateSpan: '',
+      config: null,
     };
     let lastSig = '';
 
@@ -213,6 +224,7 @@ export const SafetyMonitorCard = defineComponent({
     };
 
     const openHelpPop = () => {
+      if (previewEditable) return;
       cancelHelpPopClose();
       if (!helpPopOpen) setHelpPopOpen(true);
     };
@@ -239,6 +251,11 @@ export const SafetyMonitorCard = defineComponent({
         onBlur: scheduleHelpPopClose,
         onClick: (ev) => {
           ev?.stopPropagation?.();
+          if (previewEditable && onClickSubElement) {
+            setHelpPopOpen(false);
+            onClickSubElement('title', titleEl, {});
+            return;
+          }
           cancelHelpPopClose();
           setHelpPopOpen(!helpPopOpen);
         },
@@ -312,6 +329,30 @@ export const SafetyMonitorCard = defineComponent({
     const heavyValEl = h('strong', { className: 'cons-hero-num text-mono', text: '0' });
     const heavyPctEl = h('span', { className: 'text-muted text-mono cons-matrix-text' });
 
+    const matrixBottomRowEl = h('div', { className: 'cons-split-3 cons-matrix-bottom' }, [
+      h('div', { className: 'cons-col' }, [
+        h('span', { className: 'legend-left text-muted cons-matrix-text' }, [
+          h('span', { className: 'dot-swatch safety-dot-normal' }),
+          normalLabelEl,
+        ]),
+        h('div', { className: 'cons-baseline' }, [normalValEl, normalPctEl]),
+      ]),
+      h('div', { className: 'cons-col is-bordered-col' }, [
+        h('span', { className: 'legend-left text-muted cons-matrix-text' }, [
+          h('span', { className: 'dot-swatch safety-dot-precheck' }),
+          flashLabelEl,
+        ]),
+        h('div', { className: 'cons-baseline' }, [flashValEl, flashPctEl]),
+      ]),
+      h('div', { className: 'cons-col is-bordered-col' }, [
+        h('span', { className: 'legend-left text-muted cons-matrix-text' }, [
+          h('span', { className: 'dot-swatch safety-dot-heavy' }),
+          heavyLabelEl,
+        ]),
+        h('div', { className: 'cons-baseline' }, [heavyValEl, heavyPctEl]),
+      ]),
+    ]);
+
     const matrixEl = h('div', { className: 'cons-box cons-unified-matrix' }, [
       h('div', { className: 'cons-split-3' }, [
         h('div', { className: 'cons-col' }, [
@@ -327,29 +368,7 @@ export const SafetyMonitorCard = defineComponent({
           h('div', { className: 'cons-baseline' }, [blockedValEl]),
         ]),
       ]),
-      h('div', { className: 'cons-split-3 cons-matrix-bottom' }, [
-        h('div', { className: 'cons-col' }, [
-          h('span', { className: 'legend-left text-muted cons-matrix-text' }, [
-            h('span', { className: 'dot-swatch safety-dot-normal' }),
-            normalLabelEl,
-          ]),
-          h('div', { className: 'cons-baseline' }, [normalValEl, normalPctEl]),
-        ]),
-        h('div', { className: 'cons-col is-bordered-col' }, [
-          h('span', { className: 'legend-left text-muted cons-matrix-text' }, [
-            h('span', { className: 'dot-swatch safety-dot-precheck' }),
-            flashLabelEl,
-          ]),
-          h('div', { className: 'cons-baseline' }, [flashValEl, flashPctEl]),
-        ]),
-        h('div', { className: 'cons-col is-bordered-col' }, [
-          h('span', { className: 'legend-left text-muted cons-matrix-text' }, [
-            h('span', { className: 'dot-swatch safety-dot-heavy' }),
-            heavyLabelEl,
-          ]),
-          h('div', { className: 'cons-baseline' }, [heavyValEl, heavyPctEl]),
-        ]),
-      ]),
+      matrixBottomRowEl,
     ]);
 
     // 3. Bottom anchor bar (matching FourSegmentBar in overviewPanel)
@@ -366,32 +385,61 @@ export const SafetyMonitorCard = defineComponent({
     const emptyEl = h('div', { className: 'safety-empty-state', hidden: true });
     emptyEl.hidden = true;
 
-    const rootEl = h('section', { className: 'panel safety-monitor-panel', hidden: true }, [
-      h('div', { className: 'panel-header safety-monitor-head' }, [
-        h('span', { className: 'panel-title safety-monitor-title' }, [
-          titleEl,
-          helpBtnEl,
-          alertTagEl,
-        ]),
-        scopeBadgeEl,
+    const headerEl = h('div', { className: 'panel-header safety-monitor-head' }, [
+      h('span', { className: 'panel-title safety-monitor-title' }, [
+        titleEl,
+        helpBtnEl,
+        alertTagEl,
       ]),
-      helpPopoverEl,
-      matrixEl,
-      shareBarEl,
-      emptyEl,
+      scopeBadgeEl,
     ]);
+    const restoreBarEl = previewEditable
+      ? h('div', { className: 'canvas-sub-restore-bar', hidden: true })
+      : null;
+
+    if (previewEditable && onClickSubElement) {
+      const bind = (el, key) =>
+        bindCanvasSubEditable(el, key, { previewEditable: true, onClickSubElement });
+      bind(titleEl, 'title');
+      bind(alertTagEl, 'alertBanner');
+      bind(scopeBadgeEl, 'rangeBadge');
+      bind(matrixBottomRowEl, 'bottomRow');
+      bind(shareBarEl, 'segBar');
+    }
+
+    const rootEl = h(
+      'section',
+      { className: 'panel safety-monitor-panel', hidden: true },
+      [
+        headerEl,
+        helpPopoverEl,
+        matrixEl,
+        shareBarEl,
+        emptyEl,
+        ...(restoreBarEl ? [restoreBarEl] : []),
+      ]
+    );
     rootEl.hidden = true;
 
     function render() {
-      const { enabled, safetyMonitor, safetyRange, rangeKey, rangeLabel, dateSpan } = latestState;
-      const sig = buildSafetyCardSignature({
+      const { enabled, safetyMonitor, safetyRange, rangeKey, rangeLabel, dateSpan, config } =
+        latestState;
+      const cfg = config && typeof config === 'object' ? config : {};
+      const showHeader = cfg.showHeader !== false;
+      const showTitle = cfg.showTitle !== false;
+      const showRangeBadge = cfg.showRangeBadge !== false;
+      const showAlertBanner = cfg.showAlertBanner !== false;
+      const showBottomRow = cfg.showBottomRow !== false;
+      const showSegBar = cfg.showSegBar !== false;
+      const cfgSig = `${showHeader ? 1 : 0}${showTitle ? 1 : 0}${showRangeBadge ? 1 : 0}${showAlertBanner ? 1 : 0}${showBottomRow ? 1 : 0}${showSegBar ? 1 : 0}`;
+      const sig = `${buildSafetyCardSignature({
         enabled,
         safetyMonitor,
         safetyRange,
         rangeKey,
         rangeLabel,
         dateSpan,
-      });
+      })}|${cfgSig}`;
       if (sig === lastSig) return;
       lastSig = sig;
 
@@ -401,6 +449,24 @@ export const SafetyMonitorCard = defineComponent({
       if (!shouldShow) {
         if (helpPopOpen) setHelpPopOpen(false);
         return;
+      }
+
+      patchAttr(headerEl, 'hidden', !showHeader);
+      patchClasses(rootEl, { 'is-headerless': !showHeader });
+      patchAttr(titleEl, 'hidden', !showTitle);
+      patchAttr(helpBtnEl, 'hidden', !showTitle);
+      patchAttr(scopeBadgeEl, 'hidden', !showRangeBadge);
+      patchAttr(matrixBottomRowEl, 'hidden', !showBottomRow);
+
+      if (restoreBarEl) {
+        const hiddenItems = [];
+        if (!showHeader) hiddenItems.push({ key: 'showHeader', label: t('settings.str.subHeaderBar') });
+        if (showHeader && !showTitle) hiddenItems.push({ key: 'showTitle', label: t('settings.str.subTitle') });
+        if (showHeader && !showRangeBadge) hiddenItems.push({ key: 'showRangeBadge', label: t('settings.str.consRangeBadge') });
+        if (showHeader && !showAlertBanner) hiddenItems.push({ key: 'showAlertBanner', label: t('settings.str.consSafetyAlert') });
+        if (!showBottomRow) hiddenItems.push({ key: 'showBottomRow', label: t('settings.str.consSafetyBottomRow') });
+        if (!showSegBar) hiddenItems.push({ key: 'showSegBar', label: t('settings.str.consSegBar') });
+        syncCanvasSubRestoreBar(restoreBarEl, hiddenItems, onRestoreSubElement);
       }
 
       const { win: activeWin, fallbackWinKey } = resolveActiveSafetyWindow({
@@ -472,8 +538,9 @@ export const SafetyMonitorCard = defineComponent({
           : alertKind === 'nearLimit'
             ? t('safety.alertLimitBadge')
             : '';
-      alertTagEl.hidden = !badgeText;
-      patchAttr(alertTagEl, 'hidden', !badgeText);
+      const showAlertTag = showAlertBanner && Boolean(badgeText);
+      alertTagEl.hidden = !showAlertTag;
+      patchAttr(alertTagEl, 'hidden', !showAlertTag);
       patchText(alertTagEl, badgeText);
       patchClasses(alertTagEl, {
         'state-danger': isTrue429Alert,
@@ -544,7 +611,7 @@ export const SafetyMonitorCard = defineComponent({
       patchText(heavyPctEl, effTotal > 0 ? `${heavyPct}%` : '');
 
       // Bottom bar
-      const hasBar = effTotal > 0 && totalMonitorCalls > 0;
+      const hasBar = showSegBar && effTotal > 0 && totalMonitorCalls > 0;
       shareBarEl.hidden = !hasBar;
       patchAttr(shareBarEl, 'hidden', !hasBar);
       if (hasBar) {
@@ -564,6 +631,7 @@ export const SafetyMonitorCard = defineComponent({
       rangeKey = '',
       rangeLabel = '',
       dateSpan = '',
+      config = null,
     } = {}) {
       latestState = {
         enabled: enabled !== false,
@@ -572,6 +640,7 @@ export const SafetyMonitorCard = defineComponent({
         rangeKey: String(rangeKey || ''),
         rangeLabel: String(rangeLabel || ''),
         dateSpan: String(dateSpan || ''),
+        config: config || null,
       };
       render();
     }

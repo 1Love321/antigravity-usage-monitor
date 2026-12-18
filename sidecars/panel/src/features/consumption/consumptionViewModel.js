@@ -12,6 +12,7 @@ import {
   normalizeModelPlaceholderCodeMode,
 } from '../../../shared/settings-normalization.mjs';
 import { normalizeDisplayCurrency } from '../../../shared/currency-catalog.mjs';
+import { getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { t } from '../../i18n/index.js';
 
 export function floorToStartOfMinuteMs(ms) {
@@ -117,7 +118,12 @@ export function createConsumptionViewModel() {
   let cachedAllMonthMergedModels = null;
 
 
-  function prepare(slice, cons, modelsSortBy, localeSig) {
+  function prepare(slice, cons, modelsSortBy, localeSig, activeModules = null) {
+    const hasMod = (k) => !activeModules || activeModules.has(k);
+    const needRanking = hasMod('ranking');
+    const needSources = hasMod('sources');
+    const needMonthly = hasMod('monthly');
+    const needTrend = hasMod('trend');
     const displaySettings = {
       modelDisplayMode: normalizeModelDisplayMode(
         slice.modelDisplayMode,
@@ -173,9 +179,9 @@ export function createConsumptionViewModel() {
       locale: localeSig,
       fxStatus: slice.fxStatus || null,
     };
-    const modelsCurrencySig = `${modelsTotalsCtx.displayCurrency}|${slice.fxStatus?.source || 'builtin'}|${Number(slice.fxStatus?.fetchedAtMs || 0)}`;
+    const modelsCurrencySig = `${modelsTotalsCtx.displayCurrency}|${getEffectiveTokenUnitSig(localeSig)}|${slice.fxStatus?.source || 'builtin'}|${Number(slice.fxStatus?.fetchedAtMs || 0)}`;
 
-    const rawTopConvs = Array.isArray(cons.topConversations) ? cons.topConversations : [];
+    const rawTopConvs = needRanking && Array.isArray(cons.topConversations) ? cons.topConversations : [];
     const allTopConvMergedModels = [];
     const topConvsWithModels = rawTopConvs.map((c) => {
       const mergedModels = mergeAndSortBucketModels(c.models);
@@ -185,7 +191,7 @@ export function createConsumptionViewModel() {
       return { ...c, mergedModels };
     });
 
-    const rawTopWorkspaces = Array.isArray(cons.topWorkspaces) ? cons.topWorkspaces : [];
+    const rawTopWorkspaces = needRanking && Array.isArray(cons.topWorkspaces) ? cons.topWorkspaces : [];
     const allWorkspaceMergedModels = [];
     const topWorkspacesWithModels = rawTopWorkspaces.map((w) => {
       const mergedModels = mergeAndSortBucketModels(w.models);
@@ -195,7 +201,7 @@ export function createConsumptionViewModel() {
       return { ...w, isWorkspaceRow: true, mergedModels };
     });
 
-    const rawSources = cons.sourcesBreakdown || [];
+    const rawSources = needSources ? cons.sourcesBreakdown || [] : [];
     const sourcesTotalTok = rawSources.reduce((s, x) => s + Number(x.totalTokens || 0), 0);
     const allSourceMergedModels = [];
     const sourcesWithModels = rawSources.map((s) => {
@@ -206,11 +212,14 @@ export function createConsumptionViewModel() {
       return { ...s, mergedModels };
     });
 
-    const monthlySeries = cons.monthlySeries || [];
+    const monthlySeries = needMonthly ? cons.monthlySeries || [] : [];
     const monthlyDisplayKey = buildModelDisplaySettingsSig(displaySettings);
     let monthsMergedModels;
     let allMonthMergedModels;
-    if (
+    if (!needMonthly) {
+      monthsMergedModels = [];
+      allMonthMergedModels = [];
+    } else if (
       cachedMonthlySeriesRef === monthlySeries &&
       cachedMonthlyDisplayKey === monthlyDisplayKey &&
       cachedMonthsMergedModels &&
@@ -233,7 +242,7 @@ export function createConsumptionViewModel() {
       cachedAllMonthMergedModels = allMonthMergedModels;
     }
 
-    const rawTrendSeries = cons.trendSeries || [];
+    const rawTrendSeries = needTrend ? cons.trendSeries || [] : [];
     const allTrendMergedModels = [];
     const trendMergedByIdx = rawTrendSeries.map((slot) => {
       if (!Array.isArray(slot?.models) || slot.models.length === 0) return null;

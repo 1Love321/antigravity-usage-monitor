@@ -9,6 +9,7 @@
 import { BRIDGE_API_ROUTE_DEFS } from '../../shared/window-bridge-protocol.mjs';
 import {
   bootBundleVersion,
+  executePromptCacheAutoCompactAction,
   executeQuotaReservationLogAction,
   executeRebuildCacheAction,
   executeTelemetryAction,
@@ -313,6 +314,8 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
       return executeSessionsRedactLedgerAction(data, opts);
     case 'sessions_reveal':
       return executeSessionsRevealAction(data, opts);
+    case 'prompt_cache_auto_compact':
+      return executePromptCacheAutoCompactAction(data, opts);
     default:
       return {
         status: 404,

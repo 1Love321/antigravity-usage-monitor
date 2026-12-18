@@ -8,6 +8,7 @@ import {
   existsSync,
   fsyncSync,
   mkdirSync,
+  openSync,
   readdirSync,
   realpathSync,
   renameSync,
@@ -222,7 +223,6 @@ export function runExecFileWithTreeKill(cmd, args, opts = {}) {
     const execOpts = {
       windowsHide: true,
       maxBuffer,
-      ...(hasInput && typeof spawn !== 'function' ? { input } : {}),
       ...restOpts,
     };
     let settled = false;
@@ -324,7 +324,10 @@ export function runExecFileWithTreeKill(cmd, args, opts = {}) {
       }
       if (err) {
         const detail = String(stderr || stdout || err.message || '').trim();
-        reject(new Error(detail || err.message, { cause: err }));
+        const wrapped = new Error(detail || err.message, { cause: err });
+        if (err.code !== undefined) wrapped.code = err.code;
+        if (err.signal !== undefined) wrapped.signal = err.signal;
+        reject(wrapped);
         return;
       }
       resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });

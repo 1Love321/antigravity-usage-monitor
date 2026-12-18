@@ -116,6 +116,7 @@ export const pluginUpdateState = {
   lastAutoAttemptVersion: '',
   lastResult: null,
   lastError: null,
+  lastErrorAtMs: 0,
   installHealth: null,
   inFlight: null,
 };
@@ -123,17 +124,30 @@ export const pluginUpdateState = {
 export const GIT_UPDATE_CLAIM_PREFIX = 'usage-monitor-update-claim-';
 export const GIT_UPDATE_CLAIM_STALE_MS = 45 * 1000;
 export const GIT_UPDATE_CLAIM_MAX_AGE_MS = 10 * 60 * 1000;
+const GIT_UPDATE_CLAIM_THREAD_GRACE_MS = 5 * 1000;
+const GIT_CLAIM_ACTIVE_CACHE_IDLE_TTL_MS = 5000;
+const GIT_CLAIM_ACTIVE_CACHE_BUSY_TTL_MS = 1000;
 
 let knownActiveSamePidWorkerThreads = null;
+const everSeenSamePidWorkerThreads = new Set();
+const gitClaimDiskScanCache = new Map();
 
 export function setActiveSamePidWorkerThreads(threadIds) {
   if (!Array.isArray(threadIds)) {
     knownActiveSamePidWorkerThreads = null;
+    everSeenSamePidWorkerThreads.clear();
+    gitClaimDiskScanCache.clear();
     return;
   }
-  knownActiveSamePidWorkerThreads = new Set(
-    threadIds.map((id) => Number(id)).filter((id) => Number.isSafeInteger(id) && id > 0)
-  );
+  const normalized = threadIds
+    .map((id) => Number(id))
+    .filter((id) => Number.isSafeInteger(id) && id > 0);
+  knownActiveSamePidWorkerThreads = new Set(normalized);
+  for (const id of normalized) {
+    if (everSeenSamePidWorkerThreads.size >= 128) everSeenSamePidWorkerThreads.clear();
+    everSeenSamePidWorkerThreads.add(id);
+  }
+  gitClaimDiskScanCache.clear();
 }
 
 export function resolvePluginGitDir(pluginRoot = PLUGIN_ROOT) {
@@ -234,7 +248,7 @@ export function inspectGitUpdateClaims(
       }
     }
     const selfThreadId = typeof threadId === 'number' ? threadId : 0;
-    const samePidThreadDead = Boolean(
+    const unlistedSamePidThread = Boolean(
       pidAlive &&
         pid === process.pid &&
         knownActiveSamePidWorkerThreads instanceof Set &&
@@ -242,6 +256,12 @@ export function inspectGitUpdateClaims(
         claimThreadId > 0 &&
         claimThreadId !== selfThreadId &&
         !knownActiveSamePidWorkerThreads.has(claimThreadId)
+    );
+    const claimAgeMs = startedAtMs > 0 ? Math.max(0, nowMs - startedAtMs) : Infinity;
+    const samePidThreadDead = Boolean(
+      unlistedSamePidThread &&
+        (everSeenSamePidWorkerThreads.has(claimThreadId) ||
+          claimAgeMs >= GIT_UPDATE_CLAIM_THREAD_GRACE_MS)
     );
     const staleByHeartbeat = heartbeatMs > 0 && nowMs - heartbeatMs >= staleMs;
     const staleByMaxAge = startedAtMs > 0 && nowMs - startedAtMs >= maxAgeMs;
@@ -265,12 +285,38 @@ export function inspectGitUpdateClaims(
       startedAtMs,
     });
   }
+  if (staleRemoved.length > 0) {
+    gitClaimDiskScanCache.delete(gitDir);
+  }
   return { activeClaims, staleRemoved };
 }
 
 export function isGitUpdateClaimActiveOnDisk(pluginRoot = PLUGIN_ROOT, opts = undefined) {
   const gitDir = resolvePluginGitDir(pluginRoot);
   if (!gitDir) return false;
+  const hasCustomOpts = Boolean(opts && typeof opts === 'object' && Object.keys(opts).length > 0);
+  if (!hasCustomOpts) {
+    let dirMtimeMs = -1;
+    try {
+      dirMtimeMs = Number(statSync(gitDir, { throwIfNoEntry: false })?.mtimeMs || -1);
+    } catch {
+      dirMtimeMs = -1;
+    }
+    const nowMs = Date.now();
+    const cached = gitClaimDiskScanCache.get(gitDir);
+    if (
+      cached &&
+      cached.dirMtimeMs === dirMtimeMs &&
+      nowMs - cached.checkedAtMs <
+        (cached.active ? GIT_CLAIM_ACTIVE_CACHE_BUSY_TTL_MS : GIT_CLAIM_ACTIVE_CACHE_IDLE_TTL_MS)
+    ) {
+      return cached.active;
+    }
+    const active = inspectGitUpdateClaims(gitDir).activeClaims.length > 0;
+    if (gitClaimDiskScanCache.size >= 16) gitClaimDiskScanCache.clear();
+    gitClaimDiskScanCache.set(gitDir, { dirMtimeMs, checkedAtMs: nowMs, active });
+    return active;
+  }
   return inspectGitUpdateClaims(gitDir, opts).activeClaims.length > 0;
 }
 
@@ -758,5 +804,6 @@ export function getCloudStatus() {
     isUpdating: Boolean(pluginUpdateState.isUpdating || isGitUpdateClaimActiveOnDisk(PLUGIN_ROOT)),
     lastUpdateResult: pluginUpdateState.lastResult || null,
     lastUpdateError: pluginUpdateState.lastError || null,
+    lastUpdateErrorAtMs: Number(pluginUpdateState.lastErrorAtMs || 0),
   };
 }

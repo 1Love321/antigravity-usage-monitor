@@ -1,7 +1,12 @@
 /** @fileoverview Ledger short connections and paged row readers. */
 
-import { getNodeSqliteDatabaseSync, isSqliteBusyError } from '../sqlite/client.mjs';
-import { existsSync, mkdirSync } from 'node:fs';
+import {
+  getNodeSqliteDatabaseSync,
+  isSqliteBusyError,
+  openReadOnlySqliteDb,
+  shouldFallbackFromImmutableRead,
+} from '../sqlite/client.mjs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { TSL_SIG_WORDS, buildSlimStepFromAccounting, mergeStepFromStorage, tslCreateInternPool, tslStoreStepSignature } from './codec.mjs';
 
@@ -10,6 +15,8 @@ const TSL_BUSY_TIMEOUT_WRITE_MS = 3000;
 const TSL_BUSY_TIMEOUT_READ_MS = 1500;
 
 const TSL_MAX_BUSY_ATTEMPTS = 3;
+const TSL_DEFAULT_WRITE_CONN_IDLE_MS = 120_000;
+const TSL_DEFAULT_WAL_AUTOCHECKPOINT_PAGES = 2000;
 const HYDRATE_STEP_CHUNK_SIZE = 1024;
 
 export function tslWithSqliteConnection(dbPath, { readOnly = false }, fn) {
@@ -20,19 +27,29 @@ export function tslWithSqliteConnection(dbPath, { readOnly = false }, fn) {
   if (!readOnly) {
     mkdirSync(dirname(dbPath), { recursive: true });
   }
+  let allowImmutable = true;
   for (let attempt = 0; attempt < TSL_MAX_BUSY_ATTEMPTS; attempt += 1) {
     let db = null;
+    let usedImmutable = false;
     try {
-      db = readOnly ? new DatabaseSync(dbPath, { readOnly: true }) : new DatabaseSync(dbPath);
       if (readOnly) {
+        const opened = openReadOnlySqliteDb(DatabaseSync, dbPath, { allowImmutable });
+        db = opened.db;
+        usedImmutable = opened.usedImmutable;
         db.exec(`PRAGMA busy_timeout = ${TSL_BUSY_TIMEOUT_READ_MS};`);
       } else {
+        db = new DatabaseSync(dbPath);
         db.exec(
-          `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = ${TSL_BUSY_TIMEOUT_WRITE_MS};`
+          `PRAGMA busy_timeout = ${TSL_BUSY_TIMEOUT_WRITE_MS}; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;`
         );
       }
       return fn(db);
     } catch (err) {
+      if (usedImmutable && shouldFallbackFromImmutableRead(err, dbPath)) {
+        allowImmutable = false;
+        attempt -= 1;
+        continue;
+      }
       if (attempt + 1 < TSL_MAX_BUSY_ATTEMPTS && isSqliteBusyError(err)) {
         continue;
       }
@@ -48,6 +65,141 @@ export function tslWithSqliteConnection(dbPath, { readOnly = false }, fn) {
     }
   }
   return null;
+}
+
+/**
+ * 为常驻 sidecar 账本提供按需复用的 SQLite WAL 写连接管理器：
+ * - 避免每次 30s 刷盘都 `db.close()` 触发全量 WAL checkpoint（消除 2x 物理写盘放大）；
+ * - 提高 `wal_autocheckpoint` 页阈值使同一活跃会话的高频覆写在 WAL 内合并；
+ * - 每次写后刷新 `.unref()` 空闲关闭定时器（`idleCloseMs === 0` 时仅靠显式 `close()` 释放），
+ *   并通过 `BigInt` 级 `dev:ino` 校验防止外部删库或换文件后写到旧句柄。
+ *
+ * @param {string} dbPath
+ * @param {{ idleCloseMs?: number, walAutocheckpointPages?: number, onOpen?: ((db: any) => void) | null }} [options={}]
+ */
+export function createTslWriteConnectionManager(
+  dbPath,
+  {
+    idleCloseMs = TSL_DEFAULT_WRITE_CONN_IDLE_MS,
+    walAutocheckpointPages = TSL_DEFAULT_WAL_AUTOCHECKPOINT_PAGES,
+    onOpen = null,
+  } = {}
+) {
+  const parseOptionInt = (raw, minVal, fallback) => {
+    if (raw === null || raw === undefined || raw === '' || typeof raw === 'boolean') return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(minVal, Math.floor(n)) : fallback;
+  };
+  const idleMs = parseOptionInt(idleCloseMs, 0, TSL_DEFAULT_WRITE_CONN_IDLE_MS);
+  const autoCheckpoint = parseOptionInt(
+    walAutocheckpointPages,
+    100,
+    TSL_DEFAULT_WAL_AUTOCHECKPOINT_PAGES
+  );
+  let db = null;
+  let openCtor = null;
+  let openIdentity = null;
+  let idleTimer = null;
+
+  function clearIdleTimer() {
+    if (idleTimer) {
+      try {
+        clearTimeout(idleTimer);
+      } catch {
+        // Ignore timer errors in minimal sandboxes
+      }
+      idleTimer = null;
+    }
+  }
+
+  function close() {
+    clearIdleTimer();
+    const cur = db;
+    db = null;
+    openCtor = null;
+    openIdentity = null;
+    if (cur) {
+      try {
+        cur.close();
+      } catch {
+        // Ignore close error
+      }
+    }
+  }
+
+  function scheduleIdleClose() {
+    clearIdleTimer();
+    if (!db || idleMs <= 0 || typeof setTimeout !== 'function') return;
+    const t = setTimeout(() => {
+      idleTimer = null;
+      close();
+    }, idleMs);
+    if (t && typeof t.unref === 'function') {
+      t.unref();
+    }
+    idleTimer = t;
+  }
+
+  function readDbIdentity() {
+    if (typeof statSync !== 'function') return null;
+    try {
+      const st = statSync(dbPath, { bigint: true, throwIfNoEntry: false });
+      if (!st) return null;
+      return `${st.dev ?? ''}:${st.ino ?? ''}`;
+    } catch {
+      return null;
+    }
+  }
+
+  function withWriteConnection(fn) {
+    const DatabaseSync = getNodeSqliteDatabaseSync();
+    if (!DatabaseSync) {
+      throw new Error('node:sqlite DatabaseSync unavailable');
+    }
+    mkdirSync(dirname(dbPath), { recursive: true });
+    for (let attempt = 0; attempt < TSL_MAX_BUSY_ATTEMPTS; attempt += 1) {
+      clearIdleTimer();
+      try {
+        if (db) {
+          const curId = readDbIdentity();
+          if (
+            openCtor !== DatabaseSync ||
+            curId === null ||
+            (openIdentity !== null && curId !== openIdentity)
+          ) {
+            close();
+          }
+        }
+        if (!db) {
+          db = new DatabaseSync(dbPath);
+          openCtor = DatabaseSync;
+          db.exec(
+            `PRAGMA busy_timeout = ${TSL_BUSY_TIMEOUT_WRITE_MS}; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = ${autoCheckpoint};`
+          );
+          if (typeof onOpen === 'function') {
+            onOpen(db);
+          }
+          openIdentity = readDbIdentity();
+        }
+        const out = fn(db);
+        scheduleIdleClose();
+        return out;
+      } catch (err) {
+        close();
+        if (attempt + 1 < TSL_MAX_BUSY_ATTEMPTS && isSqliteBusyError(err)) {
+          continue;
+        }
+        throw err;
+      }
+    }
+    return null;
+  }
+
+  return {
+    withWriteConnection,
+    close,
+    isOpen: () => Boolean(db),
+  };
 }
 
 export function tslReadMetaInt(db, key, fallback = 0) {

@@ -465,7 +465,7 @@ test('UX polish invariants: 608px popover, embedded FX select with auto-refresh,
   );
   assert.equal(
     t('settings.oth.riskyFeaturesDesc'),
-    '显示「账号」凭证管理与「模型上下文设置」入口；关闭后立即停用并重锁'
+    '开启后可按需单独启用上下文覆写、自动压缩和账号凭证入口；关闭后立即全部停用并重锁'
   );
   assert.equal(t('settings.str.mountDual'), '顶部栏');
   assert.equal(t('settings.str.mountComposer'), '输入框');
@@ -503,7 +503,8 @@ test('UX polish invariants: 608px popover, embedded FX select with auto-refresh,
   assert.equal(fxRefreshCalls, 1, 'Builtin/stale FX status triggers silent background auto-refresh once');
   const currencyTrigger = genTab.refs.currencySelect.el.querySelector('.select-trigger');
   const currencyLabel = currencyTrigger.querySelector('.select-label').textContent;
-  assert.match(currencyLabel, /1 USD ≈ 6\.69/, 'Display Currency select shows merged live FX rate inline');
+  assert.doesNotMatch(currencyLabel, /1 USD ≈/, 'Display Currency trigger stays concise without inline FX rate suffix');
+  assert.match(currencyLabel, /CNY/, 'Display Currency trigger keeps resolved currency label');
   currencyTrigger.dispatchEvent({ type: 'click', stopPropagation() {} });
   const firstOptText = genTab.refs.currencySelect.el.querySelector('.select-option').textContent;
   assert.match(firstOptText, /1 USD ≈ 6\.69 CNY/, 'Dropdown option carries full FX rate line');
@@ -517,8 +518,8 @@ test('UX polish invariants: 608px popover, embedded FX select with auto-refresh,
   );
   assert.equal(
     genTab.el.querySelectorAll('.settings-inline-info > .settings-action-desc').length,
-    5,
-    'All 5 rows inside Interface & Appearance render descriptive subtitles'
+    6,
+    'All 6 rows inside Interface & Appearance render descriptive subtitles'
   );
 
   // 4. SettingsOtherTab places Developer Options at the bottom of Cache & Reset card with inline context rows and omits redundant proxy subtitle

@@ -153,6 +153,11 @@ export async function triggerPluginUpdate({ pollIntervalMs = 750, maxWaitMs = 30
       res?.cloudStatus?.currentPluginVersion ||
       telemetryStore.getState().telemetry?.cloudStatus?.currentPluginVersion ||
       '';
+    const initialLastUpdateError = String(
+      res?.cloudStatus?.lastUpdateError ||
+        telemetryStore.getState().telemetry?.cloudStatus?.lastUpdateError ||
+        ''
+    );
     const startedAtMs = Number(res?.startedAtMs || Date.now());
     const deadlineMs = Date.now() + Math.max(1000, Number(maxWaitMs) || 300_000);
     const stepDelayMs = Math.max(10, Number(pollIntervalMs) || 750);
@@ -199,7 +204,12 @@ export async function triggerPluginUpdate({ pollIntervalMs = 750, maxWaitMs = 30
           settledRes = { ...cs.lastUpdateResult, cloudStatus: cs };
           break;
         }
-        if (cs.lastUpdateError) {
+        const errAt = Number(cs.lastUpdateErrorAtMs || 0);
+        const isFreshUpdateError =
+          errAt > 0
+            ? errAt >= startedAtMs - 1500
+            : Boolean(cs.lastUpdateError && cs.lastUpdateError !== initialLastUpdateError);
+        if (cs.lastUpdateError && isFreshUpdateError) {
           settledRes = { ok: false, message: cs.lastUpdateError, cloudStatus: cs };
           break;
         }

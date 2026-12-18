@@ -17,6 +17,7 @@ import {
 import {
   formatPctNumber,
   formatTokens,
+  getEffectiveTokenUnitSig,
   resolveMetricStageStyle,
 } from '../../core/formatters.js';
 import { CustomScrollbar } from '../ui/CustomScrollbar.js';
@@ -229,7 +230,7 @@ function buildCtxDetailSig(chKey, val, pct, details, locale) {
   const list = Array.isArray(details) ? details : [];
   const head = list[0] ? `${list[0].name}:${list[0].tokens}` : '';
   const tail = list.length > 1 ? `${list[list.length - 1].name}:${list[list.length - 1].tokens}` : '';
-  return `${locale}|${chKey}|${val}|${pct.toFixed(2)}|${list.length}|${head}|${tail}`;
+  return `${locale}|${getEffectiveTokenUnitSig(locale)}|${chKey}|${val}|${pct.toFixed(2)}|${list.length}|${head}|${tail}`;
 }
 
 function buildCtxSegmentHoverContent({ ch, val, pct, details }) {
