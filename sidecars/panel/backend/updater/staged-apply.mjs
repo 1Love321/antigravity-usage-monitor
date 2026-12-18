@@ -650,6 +650,10 @@ async function publishGitUpdateJournal(journalPath, record) {
   }
 }
 
+function removeGitStagingDir(stagingDir) {
+  rmSync(stagingDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
 function clearGitUpdateJournal(stagingDir, journalPath) {
   rmSync(journalPath, { force: true });
   syncGitUpdateDir(stagingDir);
@@ -746,7 +750,7 @@ export async function recoverStagedGitFastForwardUpdate({ pluginRoot = PLUGIN_RO
       await finishGitUpdateTriggers(pluginRoot, stagingDir, record);
       clearGitUpdateJournal(stagingDir, journalPath);
       try {
-        rmSync(stagingDir, { recursive: true, force: true });
+        removeGitStagingDir(stagingDir);
       } catch {
         // 清理失败不影响已完成恢复，下次更新声明内会自动覆盖
       }
@@ -801,7 +805,7 @@ export async function applyStagedGitFastForwardUpdate(options = {}) {
     ) {
       throw new Error('Git 工作树、分支或 HEAD 在准备更新期间已变更');
     }
-    rmSync(stagingDir, { recursive: true, force: true });
+    removeGitStagingDir(stagingDir);
     return applyStagedGitUpdateInternal({
       ...options,
       pluginRoot,
@@ -823,6 +827,7 @@ async function applyStagedGitUpdateInternal({
   previousVersion = '',
   execGit,
   git,
+  gitNetOpts = {},
   stagingDir,
   journalPath,
   verifySyntax = verifyPluginJsSyntax,
@@ -891,8 +896,17 @@ async function applyStagedGitUpdateInternal({
   );
 
   try {
+    // Scan only the target tree. Batch missing objects before checkout-index can
+    // spawn a separate lazy fetch per file while holding the staging directory.
+    const objects = await git('rev-list', '--objects', '--no-object-names', '--missing=print', `${targetSha}^{tree}`);
+    const missing = objects.stdout.split(/\r?\n/).filter(line => /^\?(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(line));
+    for (let i = 0; i < missing.length; i += 150) {
+      const ids = missing.slice(i, i + 150).map(line => line.slice(1));
+      await execGit('git', ['-C', pluginRoot, 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', ...ids],
+        { ...gitNetOpts, timeout: 120000 });
+    }
     mkdirSync(stagedTreeDir, { recursive: true });
-    const tempIndexEnv = { ...process.env, GIT_INDEX_FILE: tempIndexFile };
+    const tempIndexEnv = { ...(gitNetOpts.env || process.env), GIT_NO_LAZY_FETCH: '1', GIT_INDEX_FILE: tempIndexFile };
     delete tempIndexEnv.GIT_DIR;
     delete tempIndexEnv.GIT_WORK_TREE;
     delete tempIndexEnv.GIT_COMMON_DIR;
@@ -931,7 +945,7 @@ async function applyStagedGitUpdateInternal({
     }
   } catch (prepErr) {
     try {
-      rmSync(stagingDir, { recursive: true, force: true });
+      removeGitStagingDir(stagingDir);
     } catch {
       // 忽略清理异常
     }
@@ -973,7 +987,7 @@ async function applyStagedGitUpdateInternal({
     };
   } catch (backupErr) {
     try {
-      rmSync(stagingDir, { recursive: true, force: true });
+      removeGitStagingDir(stagingDir);
     } catch {
       // 忽略清理异常
     }
@@ -1080,14 +1094,14 @@ async function applyStagedGitUpdateInternal({
         throw gitUpdateRecoveryError(journalPath, rollbackErr, applyErr);
       }
       try {
-        rmSync(stagingDir, { recursive: true, force: true });
+        removeGitStagingDir(stagingDir);
       } catch {
         // 忽略清理异常
       }
       throw applyErr;
     }
     try {
-      rmSync(stagingDir, { recursive: true, force: true });
+      removeGitStagingDir(stagingDir);
     } catch {
       // 忽略清理异常
     }
@@ -1098,7 +1112,7 @@ async function applyStagedGitUpdateInternal({
     clearGitUpdateJournal(stagingDir, journalPath);
   }
   try {
-    rmSync(stagingDir, { recursive: true, force: true });
+    removeGitStagingDir(stagingDir);
   } catch {
     // 若在写入 plugin.json 后被宿主瞬时重启，残留 stagingDir 将由下次 Git 更新声明内清理
   }

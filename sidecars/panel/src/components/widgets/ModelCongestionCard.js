@@ -23,6 +23,10 @@ import {
 import { createSvgIcon, patchSvgIcon } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
 import { createFloatingChartTooltipController } from '../charts/chartTooltip.js';
+import {
+  bindCanvasSubEditable,
+  syncCanvasSubRestoreBar,
+} from '../../registries/consumptionRegistry.js';
 
 export { resolveCongestionTier };
 
@@ -307,7 +311,7 @@ export function mergeModelCongestionForDisplay(rawModels = [], displaySettings =
     });
 }
 
-function createModelRadarRow() {
+function createModelRadarRow(previewEditable = false) {
   const nameEl = h('span', { className: 'mcr-model-name' });
   const identityEl = h('div', { className: 'mcr-model-id' }, [nameEl]);
 
@@ -315,8 +319,8 @@ function createModelRadarRow() {
   for (let hour = 0; hour < 24; hour += 1) {
     const cell = h('span', {
       className: 'mcr-cell is-lv-empty',
-      role: 'button',
-      tabindex: '0',
+      role: previewEditable ? null : 'button',
+      tabindex: previewEditable ? null : '0',
       'data-hour': String(hour),
     });
     cells.push(cell);
@@ -405,6 +409,11 @@ function buildRowSignature(item, localeSig) {
 export const ModelCongestionCard = defineComponent({
   name: 'ModelCongestionCard',
   setup({ props, onCleanup }) {
+    const previewEditable = Boolean(props?.previewEditable);
+    const onClickSubElement =
+      typeof props?.onClickSubElement === 'function' ? props.onClickSubElement : null;
+    const onRestoreSubElement =
+      typeof props?.onRestoreSubElement === 'function' ? props.onRestoreSubElement : null;
     let showAll = false;
     let hoveredModelKey = '';
     let hoveredHour = -1;
@@ -415,6 +424,7 @@ export const ModelCongestionCard = defineComponent({
       displaySettings: {},
       rangeLabel: '',
       dateSpan: '',
+      config: null,
     };
     const modelByKey = new Map();
 
@@ -529,14 +539,29 @@ export const ModelCongestionCard = defineComponent({
       [moreLabelEl, moreIconEl]
     );
 
-    const rootEl = h('section', { className: 'panel model-congestion-panel', hidden: true }, [
-      h('div', { className: 'panel-header mcr-head' }, [
-        h('span', { className: 'panel-title mcr-title' }, [titleEl, rangeBadgeEl]),
-        legendEl,
-      ]),
-      stageEl,
-      moreBtnEl,
+    const headerEl = h('div', { className: 'panel-header mcr-head' }, [
+      h('span', { className: 'panel-title mcr-title' }, [titleEl, rangeBadgeEl]),
+      legendEl,
     ]);
+    const restoreBarEl = previewEditable
+      ? h('div', { className: 'canvas-sub-restore-bar', hidden: true })
+      : null;
+
+    if (previewEditable && onClickSubElement) {
+      const bind = (el, key) =>
+        bindCanvasSubEditable(el, key, { previewEditable: true, onClickSubElement });
+      bind(titleEl, 'title');
+      bind(rangeBadgeEl, 'rangeBadge');
+      bind(legendEl, 'legend');
+      bind(axisRowEl, 'colHeader');
+      bind(colBaseEl, 'baselineCol');
+    }
+
+    const rootEl = h(
+      'section',
+      { className: 'panel model-congestion-panel', hidden: true },
+      [headerEl, stageEl, moreBtnEl, ...(restoreBarEl ? [restoreBarEl] : [])]
+    );
 
     function clearHoverHighlight() {
       if (hoveredCellEl) {
@@ -716,14 +741,27 @@ export const ModelCongestionCard = defineComponent({
       hideTooltip();
     };
 
-    stageEl.addEventListener('mouseover', onStageMouseOver);
-    stageEl.addEventListener('mousemove', onStageMouseMove);
-    stageEl.addEventListener('focusin', onStageFocusIn);
-    stageEl.addEventListener('focusout', onStageFocusOut);
-    stageEl.addEventListener('mouseleave', onStageMouseLeave);
+    if (!previewEditable) {
+      stageEl.addEventListener('mouseover', onStageMouseOver);
+      stageEl.addEventListener('mousemove', onStageMouseMove);
+      stageEl.addEventListener('focusin', onStageFocusIn);
+      stageEl.addEventListener('focusout', onStageFocusOut);
+      stageEl.addEventListener('mouseleave', onStageMouseLeave);
+    }
 
     function render() {
-      const { modelCongestion, displaySettings, rangeLabel, dateSpan } = latestState;
+      const { modelCongestion, displaySettings, rangeLabel, dateSpan, config } = latestState;
+      const cfg = config && typeof config === 'object' ? config : {};
+      const showHeader = cfg.showHeader !== false;
+      const showTitle = cfg.showTitle !== false;
+      const showRangeBadge = cfg.showRangeBadge !== false;
+      const showLegend = cfg.showLegend !== false;
+      const showColHeader = cfg.showColHeader !== false;
+      const showBaselineCol = cfg.showBaselineCol !== false;
+      const limitNum =
+        Number.isInteger(Number(cfg.modelsLimit)) && Number(cfg.modelsLimit) >= 0
+          ? Number(cfg.modelsLimit)
+          : DEFAULT_VISIBLE_RADAR_MODELS;
       const mergedModels = mergeModelCongestionForDisplay(modelCongestion, displaySettings);
 
       modelByKey.clear();
@@ -738,29 +776,37 @@ export const ModelCongestionCard = defineComponent({
         return;
       }
 
-      if (mergedModels.length <= DEFAULT_VISIBLE_RADAR_MODELS) {
+      if (limitNum === 0 || mergedModels.length <= limitNum) {
         showAll = false;
       }
 
       const localeSig = getEffectiveLocale();
+      patchAttr(headerEl, 'hidden', !showHeader);
+      patchClasses(rootEl, {
+        'is-headerless': !showHeader,
+        'is-hide-baseline': !showBaselineCol,
+      });
       patchText(titleEl, t('bench.radarTitle'));
+      patchAttr(titleEl, 'hidden', !showTitle);
       const badgeText = String(rangeLabel || '').trim();
-      patchAttr(rangeBadgeEl, 'hidden', !badgeText);
+      patchAttr(rangeBadgeEl, 'hidden', !showRangeBadge || !badgeText);
       patchText(rangeBadgeEl, badgeText);
       patchAttr(rangeBadgeEl, 'title', badgeText && dateSpan ? dateSpan : null);
+      patchAttr(legendEl, 'hidden', !showLegend);
       patchText(legEmptyEl, t('bench.legendEmpty'));
       patchText(legSmoothEl, t('bench.legendSmooth'));
       patchText(legWarnEl, t('bench.legendWarn'));
       patchText(legDangerEl, t('bench.legendDanger'));
+      patchAttr(axisRowEl, 'hidden', !showColHeader);
       patchText(colModelEl, t('bench.colModel'));
       patchText(colBaseEl, t('bench.colBaseline'));
+      patchAttr(colBaseEl, 'hidden', !showBaselineCol);
       patchAttr(colBaseEl, 'title', t('bench.colBaselineTip'));
 
-      const visibleModels = showAll
-        ? mergedModels
-        : mergedModels.slice(0, DEFAULT_VISIBLE_RADAR_MODELS);
+      const visibleModels =
+        limitNum === 0 || showAll ? mergedModels : mergedModels.slice(0, limitNum);
       const hiddenCount = Math.max(0, mergedModels.length - visibleModels.length);
-      const hasOverflow = mergedModels.length > DEFAULT_VISIBLE_RADAR_MODELS;
+      const hasOverflow = limitNum > 0 && mergedModels.length > limitNum;
       patchAttr(moreBtnEl, 'hidden', !hasOverflow);
       if (hasOverflow) {
         patchAttr(moreBtnEl, 'aria-expanded', showAll ? 'true' : 'false');
@@ -773,10 +819,24 @@ export const ModelCongestionCard = defineComponent({
 
       patchKeyedList(listEl, visibleModels, {
         keyFn: (m) => m.key,
-        sigFn: (m) => buildRowSignature(m, localeSig),
-        createRow: createModelRadarRow,
-        updateRow: updateModelRadarRow,
+        sigFn: (m) => `${buildRowSignature(m, localeSig)}:${showBaselineCol ? 1 : 0}`,
+        createRow: () => createModelRadarRow(previewEditable),
+        updateRow: (refs, item) => {
+          updateModelRadarRow(refs, item);
+          patchAttr(refs.baselineEl, 'hidden', !showBaselineCol);
+        },
       });
+
+      if (restoreBarEl) {
+        const hiddenItems = [];
+        if (!showHeader) hiddenItems.push({ key: 'showHeader', label: t('settings.str.subHeaderBar') });
+        if (showHeader && !showTitle) hiddenItems.push({ key: 'showTitle', label: t('settings.str.subTitle') });
+        if (showHeader && !showRangeBadge) hiddenItems.push({ key: 'showRangeBadge', label: t('settings.str.consRangeBadge') });
+        if (showHeader && !showLegend) hiddenItems.push({ key: 'showLegend', label: t('settings.str.consRadarLegend') });
+        if (!showColHeader) hiddenItems.push({ key: 'showColHeader', label: t('settings.str.consRadarColHeader') });
+        if (!showBaselineCol) hiddenItems.push({ key: 'showBaselineCol', label: t('settings.str.consRadarBaselineCol') });
+        syncCanvasSubRestoreBar(restoreBarEl, hiddenItems, onRestoreSubElement);
+      }
 
       if (hoveredModelKey && hoveredHour >= 0 && !tooltipEl.hasAttribute('hidden')) {
         const stillVisible = visibleModels.some((m) => m.key === hoveredModelKey);
@@ -794,12 +854,14 @@ export const ModelCongestionCard = defineComponent({
       displaySettings = {},
       rangeLabel = '',
       dateSpan = '',
+      config = null,
     } = {}) {
       latestState = {
         modelCongestion: Array.isArray(modelCongestion) ? modelCongestion : [],
         displaySettings: displaySettings || {},
         rangeLabel: String(rangeLabel || ''),
         dateSpan: String(dateSpan || ''),
+        config: config || null,
       };
       render();
     }

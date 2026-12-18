@@ -12,6 +12,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { createMockDom } from './mock-dom.mjs';
 import {
@@ -1449,6 +1450,43 @@ test('11. Secondary menus and floating popovers expose CustomScrollbar rails and
       'Empty-body inspect menu hides body CustomScrollbar host to prevent double divider'
     );
     tab.refs.canvasMenu.close();
+
+    const emptyReplaceAnchor = env.document.createElement('button');
+    const dummyAfter = env.document.createElement('div');
+    dummyAfter.className = 'canvas-menu-section';
+    tab.refs.canvasMenu.open({
+      anchorEl: emptyReplaceAnchor,
+      mode: 'replace',
+      wide: true,
+      title: '切换模块',
+      options: [],
+      afterContent: [dummyAfter],
+    });
+    assert.equal(
+      menuOptionsHost.hasAttribute('hidden'),
+      true,
+      'Zero-option replace menu hides options scroll host so afterContent does not stack a second divider under header'
+    );
+    assert.equal(
+      menuOptionsEl.hasAttribute('hidden'),
+      true,
+      'Zero-option replace menu hides options list element'
+    );
+    tab.refs.canvasMenu.close();
+
+    const viewsSettingsCss = readFileSync(
+      new URL('../src/styles/views-settings.css', import.meta.url),
+      'utf8'
+    );
+    const wideOptionsRule = viewsSettingsCss.match(
+      /\.canvas-slot-menu\.is-wide-menu\s+\.canvas-menu-options-scroll-host\s*\{([^}]*)\}/
+    );
+    assert.ok(wideOptionsRule, 'views-settings.css defines wide-menu options scroll host rule');
+    assert.match(
+      wideOptionsRule[1],
+      /flex\s*:\s*0\s+0\s+auto\s*;/,
+      'Wide-menu options scroll host must disable flex-shrink so tall afterContent cannot collapse options to 0px and stack double dividers'
+    );
 
     // 11C. Quota rate popover and Context detail hover popover expose compact CustomScrollbar rails
     env.document.body.appendChild(quotaWidget.el);

@@ -315,6 +315,21 @@ async function callRemoteEndpointLsRpc(endpoint, method, body, timeoutMs) {
   throw new Error(`Remote LS transport unavailable for endpoint ${endpoint.id}`);
 }
 
+function isRpcTimeoutError(err) {
+  if (!err || typeof err !== 'object') return false;
+  const name = String(err.name || '');
+  const code = String(err.code || err.cause?.code || '');
+  const msg = String(err.message || '');
+  return (
+    name === 'TimeoutError' ||
+    name === 'AbortError' ||
+    code === 'ABORT_ERR' ||
+    code === 'UND_ERR_HEADERS_TIMEOUT' ||
+    code === 'UND_ERR_BODY_TIMEOUT' ||
+    /\b(?:timed?\s*out|timeout|aborted due to timeout)\b/i.test(msg)
+  );
+}
+
 /**
  * 调用本地或远端 SSH `LanguageServerService` 的指定 RPC 方法（本地支持按需发现与宿主重启重连）。
  *
@@ -348,7 +363,7 @@ export async function callLsRpc(method, body = {}, timeoutMs = 5000, endpoint = 
       timeoutMs
     );
   } catch (netErr) {
-    if (lsRuntimeEndpoint.addr !== 'test.invalid') {
+    if (lsRuntimeEndpoint.addr !== 'test.invalid' && !isRpcTimeoutError(netErr)) {
       const refreshed = await ensureLsEndpointDiscovered({ force: true });
       if (
         refreshed &&

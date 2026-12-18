@@ -3,6 +3,7 @@
  */
 
 import { LOCAL_ENDPOINT_ID } from '../../shared/window-bridge-protocol.mjs';
+import { resolveConsumptionComputeFlags } from '../../shared/settings-normalization.mjs';
 
 
 const MAX_CONSUMPTION_RANGE_CACHE = 24;
@@ -53,7 +54,7 @@ function buildConsumptionScopeSig(payload) {
   const acct = payload.account || {};
   const set = payload.settings || {};
   const cloud = payload.cloudStatus || {};
-  return `${String(ep.id || LOCAL_ENDPOINT_ID)}|${String(acct.status || '')}|${String(acct.email || acct.name || '').toLowerCase()}|${String(set.weeklyLimitMode || '')}|${String(cloud.catalogVersion || '')}|${JSON.stringify(set.promptCacheFamilyTtlSec || null)}|${JSON.stringify(set.promptCacheModelTtlSec || null)}`;
+  return `${String(ep.id || LOCAL_ENDPOINT_ID)}|${String(acct.status || '')}|${String(acct.email || acct.name || '').toLowerCase()}|${String(set.weeklyLimitMode || '')}|${String(cloud.catalogVersion || '')}|${JSON.stringify(set.promptCacheFamilyTtlSec || null)}|${JSON.stringify(set.promptCacheModelTtlSec || null)}|${resolveConsumptionComputeFlags(set).sig}`;
 }
 export function recordConversationViewToCache(payload) {
   const active = payload?.activeConversation;

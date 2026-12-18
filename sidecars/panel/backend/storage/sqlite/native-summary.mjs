@@ -353,6 +353,13 @@ export function readLocalSummarySnapshot(
     }
   }
 
+  // A CLI process can exit before flushing its final IDLE snapshot.
+  const supersedesRunning = (done, running) =>
+    done.appDataDir === 'antigravity-cli' && running.appDataDir === done.appDataDir &&
+    done.status === 'CASCADE_RUN_STATUS_IDLE' && !done.notFullyIdle &&
+    running.status === 'CASCADE_RUN_STATUS_RUNNING' &&
+    done.lastModifiedMs > running.lastModifiedMs && done.stepCount >= running.stepCount;
+
   const nextMap = new Map();
   const nextSummariesObj = {};
   const nextSideQuestionParents = {};
@@ -378,7 +385,8 @@ export function readLocalSummarySnapshot(
       const prev = nextMap.get(cidLower);
       if (
         !prev ||
-        (entry.isNativeRootRow && !prev.isNativeRootRow) ||
+        supersedesRunning(entry, prev) ||
+        (entry.isNativeRootRow && !prev.isNativeRootRow && !supersedesRunning(prev, entry)) ||
         (entry.isNativeRootRow === prev.isNativeRootRow &&
           entry.lastModifiedMs >= prev.lastModifiedMs)
       ) {

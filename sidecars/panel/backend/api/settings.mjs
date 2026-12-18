@@ -1,5 +1,6 @@
 /** @fileoverview 偏好、上下文、启动配置、CLI、多语言动作和独立端口监听器。 */
 
+import { resolveConsumptionComputeFlags } from '../../shared/settings-normalization.mjs';
 import { SETTINGS_FILE, detectRemoteHostEnvironment } from '../core/environment.mjs';
 import {
   buildEndpointErrorResponse,
@@ -264,11 +265,14 @@ export function executeSettingsAction(data) {
     String(updated.networkProxyMode || 'system') !== String(current.networkProxyMode || 'system') ||
     String(updated.networkProxyUrl || '') !== String(current.networkProxyUrl || '') ||
     String(updated.networkProxyBypass || '') !== String(current.networkProxyBypass || '');
+  const consumptionComputeChanged =
+    resolveConsumptionComputeFlags(updated).sig !== resolveConsumptionComputeFlags(current).sig;
   const affectsBackendTelemetry =
     updated.weeklyLimitMode !== current.weeklyLimitMode ||
     updated.weeklyTokenBudget !== current.weeklyTokenBudget ||
     updated.weeklyCostBudget !== current.weeklyCostBudget ||
     (updated.detectExternalQuotaUsage === true) !== (current.detectExternalQuotaUsage === true) ||
+    consumptionComputeChanged ||
     riskyGateChanged ||
     contextWindowScopeChanged ||
     networkProxyChanged ||

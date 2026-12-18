@@ -11,6 +11,7 @@ import {
   normalizeAutoConfigureLaunch,
   normalizeCapsuleClickAction,
   normalizeCapsuleHoverMode,
+  normalizeConsumptionDefaultRange,
   normalizeContextAgentMode,
   normalizeEnableRemoteSshTelemetry,
   normalizeExperimentalQuotaReservation,
@@ -421,6 +422,15 @@ export function isEquivalentTelemetry(prev, next) {
     return false;
   }
   if (!sameArr(pSet?.overviewMetrics, nSet?.overviewMetrics)) return false;
+  if (!sameArr(pSet?.consumptionModules, nSet?.consumptionModules)) return false;
+  if (!sameArr(pSet?.consumptionOverviewMetrics, nSet?.consumptionOverviewMetrics)) return false;
+  if (!sameArr(pSet?.consumptionTimeRanges, nSet?.consumptionTimeRanges)) return false;
+  if (
+    normalizeConsumptionDefaultRange(pSet?.consumptionDefaultRange) !==
+    normalizeConsumptionDefaultRange(nSet?.consumptionDefaultRange)
+  ) {
+    return false;
+  }
   if (!sameArr(pSet?.stepTableColumns, nSet?.stepTableColumns)) return false;
   if (
     normalizeCapsuleHoverMode(pSet?.capsuleHoverMode) !==
@@ -455,6 +465,7 @@ export function isEquivalentTelemetry(prev, next) {
     !sameJsonField(pSet?.cliSlotConfigs, nSet?.cliSlotConfigs) ||
     !sameJsonField(pSet?.overviewModuleConfigs, nSet?.overviewModuleConfigs) ||
     !sameJsonField(pSet?.hoverModuleConfigs, nSet?.hoverModuleConfigs) ||
+    !sameJsonField(pSet?.consumptionModuleConfigs, nSet?.consumptionModuleConfigs) ||
     !sameJsonField(pSet?.stepColumnConfigs, nSet?.stepColumnConfigs) ||
     !sameJsonField(pSet?.structurePresets, nSet?.structurePresets) ||
     !sameJsonField(pSet?.promptCacheFamilyTtlSec, nSet?.promptCacheFamilyTtlSec) ||

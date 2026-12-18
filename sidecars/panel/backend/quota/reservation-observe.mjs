@@ -12,7 +12,9 @@ import {
   QR_RAY_SEG_MAX_BOUNDARY_SHARE, QR_RAY_SEG_MAX_GAP_MS, QR_RAY_SEG_MIN_COST_USD,
   QR_RECAL_MAX_RATE_SHIFT_RATIO, QR_REFUND_CONFIRM_MIN_SAMPLES, QR_REFUND_CONFIRM_WINDOW_MS,
   QR_REFUND_EPSILON_PCT, QR_REPLICA_BOUNCE_MEMORY_MS, QR_SAFETY_MAX_USD_PER_HEAVY_EVENT,
-  QR_TENTATIVE_NORMAL_PCT_EVICT, QR_TENTATIVE_NORMAL_STEPS_EVICT, QR_UNCONFIRMED_NORMAL_PCT_EVICT,
+  QR_TENTATIVE_CONCURRENT_LEASE_SHARE_EVICT, QR_TENTATIVE_CONCURRENT_STEPS_EVICT,
+  QR_TENTATIVE_MIN_AGE_CONCURRENT_MS, QR_TENTATIVE_MIN_AGE_SOLO_MS, QR_TENTATIVE_NORMAL_PCT_EVICT,
+  QR_TENTATIVE_NORMAL_STEPS_EVICT, QR_TENTATIVE_SOLO_LEASE_SHARE_EVICT, QR_UNCONFIRMED_NORMAL_PCT_EVICT,
   QR_UNCONFIRMED_NORMAL_STEPS_EVICT, QR_UNCONFIRMED_RATIO_FLOOR,
   qrAddCostMapInto, qrAreStepModelsCalibrated, qrClamp, qrClampRate, qrClearBucketExternalUsage,
   qrCommitPendingRecalibration, qrComputeNetLocalUsedPct, qrConfirmAllLeases, qrConsumeLeasesFifo,
@@ -798,11 +800,34 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
             }
             lease.unabsorbedNormalSteps = (lease.unabsorbedNormalSteps || 0) + 1;
             lease.unabsorbedExpectedPct = (lease.unabsorbedExpectedPct || 0) + expectedDeltaPct;
-            const hitEvict = isSurplusSharedLease
-              ? lease.unabsorbedNormalSteps >= QR_TENTATIVE_NORMAL_STEPS_EVICT && lease.unabsorbedExpectedPct >= 0.06
-              : lease.tentative
-                ? lease.unabsorbedNormalSteps >= QR_TENTATIVE_NORMAL_STEPS_EVICT && lease.unabsorbedExpectedPct >= QR_TENTATIVE_NORMAL_PCT_EVICT
-                : lease.unabsorbedNormalSteps >= QR_UNCONFIRMED_NORMAL_STEPS_EVICT && lease.unabsorbedExpectedPct >= QR_UNCONFIRMED_NORMAL_PCT_EVICT;
+            let hitEvict = false;
+            if (isSurplusSharedLease) {
+              hitEvict = lease.unabsorbedNormalSteps >= QR_TENTATIVE_NORMAL_STEPS_EVICT && lease.unabsorbedExpectedPct >= 0.06;
+            } else if (lease.tentative) {
+              const leaseAgeMs =
+                Number(lease.createdAtMs) > 0 && nowMs >= Number(lease.createdAtMs)
+                  ? nowMs - Number(lease.createdAtMs)
+                  : 0;
+              const leaseBaseAmt = Math.max(Number(lease.amountPct) || 0, Number(lease.remainingPct) || 0);
+              const isConcurrentTentative = safeSess10m > 1;
+              const minTentativeAgeMs = isConcurrentTentative
+                ? QR_TENTATIVE_MIN_AGE_CONCURRENT_MS
+                : QR_TENTATIVE_MIN_AGE_SOLO_MS;
+              const minTentativeSteps = isConcurrentTentative
+                ? QR_TENTATIVE_CONCURRENT_STEPS_EVICT
+                : QR_TENTATIVE_NORMAL_STEPS_EVICT;
+              const minTentativePct = isConcurrentTentative
+                ? Math.max(QR_UNCONFIRMED_NORMAL_PCT_EVICT, leaseBaseAmt * QR_TENTATIVE_CONCURRENT_LEASE_SHARE_EVICT)
+                : Math.max(QR_TENTATIVE_NORMAL_PCT_EVICT, leaseBaseAmt * QR_TENTATIVE_SOLO_LEASE_SHARE_EVICT);
+              hitEvict =
+                leaseAgeMs >= minTentativeAgeMs &&
+                lease.unabsorbedNormalSteps >= minTentativeSteps &&
+                lease.unabsorbedExpectedPct >= minTentativePct;
+            } else {
+              hitEvict =
+                lease.unabsorbedNormalSteps >= QR_UNCONFIRMED_NORMAL_STEPS_EVICT &&
+                lease.unabsorbedExpectedPct >= QR_UNCONFIRMED_NORMAL_PCT_EVICT;
+            }
             if (hitEvict) {
               const droppedPct = Math.max(0, Number(lease.remainingPct) || 0);
               const hadOtherConfirmedLease = st.activeLeases.some((l, idx) => idx !== i && l.confirmed);

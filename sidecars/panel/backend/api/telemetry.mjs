@@ -228,19 +228,37 @@ function countProjectedDisplaySteps(stepLists) {
 }
 
 function pruneDisplayStepsCache() {
+  const endpointPrefixOf = (k) => {
+    const str = String(k || '');
+    const sep = str.indexOf('::');
+    return sep >= 0 ? str.slice(0, sep) : str;
+  };
   let totalSteps = 0;
-  for (const rec of displayStepsCache.values()) {
+  const endpointEntryCounts = new Map();
+  for (const [k, rec] of displayStepsCache.entries()) {
     totalSteps += Number(rec?.stepCount || 0);
+    const ep = endpointPrefixOf(k);
+    endpointEntryCounts.set(ep, (endpointEntryCounts.get(ep) || 0) + 1);
   }
-  while (
-    displayStepsCache.size > MAX_DISPLAY_STEP_CACHE_ENTRIES ||
-    (displayStepsCache.size > 2 && totalSteps > MAX_DISPLAY_STEP_CACHE_TOTAL_STEPS)
-  ) {
+  while (displayStepsCache.size > MAX_DISPLAY_STEP_CACHE_ENTRIES) {
     const oldestKey = displayStepsCache.keys().next().value;
     if (oldestKey === undefined) break;
     const evicted = displayStepsCache.get(oldestKey);
     displayStepsCache.delete(oldestKey);
     totalSteps -= Number(evicted?.stepCount || 0);
+    const ep = endpointPrefixOf(oldestKey);
+    endpointEntryCounts.set(ep, Math.max(0, (endpointEntryCounts.get(ep) || 1) - 1));
+  }
+  if (totalSteps > MAX_DISPLAY_STEP_CACHE_TOTAL_STEPS) {
+    for (const key of Array.from(displayStepsCache.keys())) {
+      if (totalSteps <= MAX_DISPLAY_STEP_CACHE_TOTAL_STEPS) break;
+      const ep = endpointPrefixOf(key);
+      if ((endpointEntryCounts.get(ep) || 0) <= 1) continue;
+      const evicted = displayStepsCache.get(key);
+      displayStepsCache.delete(key);
+      totalSteps -= Number(evicted?.stepCount || 0);
+      endpointEntryCounts.set(ep, Math.max(0, (endpointEntryCounts.get(ep) || 1) - 1));
+    }
   }
 }
 const displayStepFields = Object.keys(
@@ -932,7 +950,7 @@ export async function executeTelemetryAction(data, opts = {}) {
     startMs: sanitizePositiveFiniteMs(data?.startMs),
     endMs: sanitizePositiveFiniteMs(data?.endMs),
     ...(scope ? { scope } : {}),
-    ...(!isRemote &&
+    ...(!epCtx.isTrueRemote &&
     (scope === '' || scope === 'conversation' || isLocalBackgroundRebuildActive())
       ? { progressiveLocalSync: true }
       : {}),
@@ -1023,10 +1041,11 @@ export function executeRebuildCacheAction(data = undefined, opts = {}) {
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
   }
+  const isTrueRemote = epCtx.isTrueRemote === true;
   const liveCascadeIds = collectAuthoritativeLiveCascadeIds(
-    epCtx.isRemote ? epCtx.endpoint : null
+    isTrueRemote ? epCtx.endpoint : null
   );
-  const ok = epCtx.isRemote
+  const ok = isTrueRemote
     ? clearRemoteEndpointCaches(epCtx.id, { liveCascadeIds })
     : clearRuntimeCaches({ liveCascadeIds, preserveFreshSummaryMemo: true });
   if (!ok) {
@@ -1038,6 +1057,9 @@ export function executeRebuildCacheAction(data = undefined, opts = {}) {
       body: JSON.stringify({ ok: false, error: 'Failed to clear trajectory cache' }),
     };
   }
+  if (epCtx.isLocalVsCode) {
+    clearRemoteEndpointCaches(epCtx.id, { liveCascadeIds });
+  }
   inFlightRequests.clear();
   displayConversationLists.delete(epCtx.id);
   const cachePrefix = `${epCtx.id}::`;
@@ -1046,12 +1068,24 @@ export function executeRebuildCacheAction(data = undefined, opts = {}) {
       displayStepsCache.delete(key);
     }
   }
+  if (epCtx.isLocalVsCode) {
+    displayConversationLists.delete(LOCAL_ENDPOINT_ID);
+    const localPrefix = `${LOCAL_ENDPOINT_ID}::`;
+    for (const key of Array.from(displayStepsCache.keys())) {
+      if (key.startsWith(localPrefix)) {
+        displayStepsCache.delete(key);
+      }
+    }
+  }
   const liveCount = liveCascadeIds instanceof Set ? liveCascadeIds.size : 0;
-  clearScannerRuntimeMemos(epCtx.isRemote ? epCtx.id : null, {
+  clearScannerRuntimeMemos(isTrueRemote ? epCtx.id : null, {
     totalHint: liveCount,
-    armed: !epCtx.isRemote && liveCount > 0,
+    armed: !isTrueRemote && liveCount > 0,
   });
   clearTelemetryBuilderMemo(epCtx.id);
+  if (epCtx.isLocalVsCode) {
+    clearTelemetryBuilderMemo(LOCAL_ENDPOINT_ID);
+  }
   return {
     ok: true,
     status: 200,

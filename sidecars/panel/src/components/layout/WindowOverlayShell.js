@@ -33,6 +33,7 @@ import {
   isTopbarMultiSessionVisible as isClientTopbarMultiSessionVisible,
   normalizeCapsuleClickAction,
   normalizeCapsuleHoverMode,
+  normalizeConsumptionModules,
   normalizeHoverModules as normalizeClientHoverModules,
   normalizeMultiSessionCapsuleStyle,
   normalizeTopbarMultiSessionMode as normalizeClientTopbarMultiSessionMode,
@@ -327,7 +328,13 @@ export function mountWindowOverlay() {
 
     function resolveTargetViewForCapsuleSlot(slotKey) {
       if (!slotKey) return '';
-      if (slotKey === 'cost' || slotKey === 'session_cost') return 'consumption';
+      if (slotKey === 'cost' || slotKey === 'session_cost') {
+        const consMods = normalizeConsumptionModules(
+          telemetryStore.getState().telemetry?.settings?.consumptionModules
+        );
+        if (consMods.length > 0) return 'consumption';
+        return slotKey === 'session_cost' ? 'steps' : 'overview';
+      }
       if (
         slotKey === 'tps' ||
         slotKey === 'stream_tps' ||
