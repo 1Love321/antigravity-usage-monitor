@@ -624,6 +624,22 @@ test('syncPromptCacheDesktopAlertTimer schedules one-shot alert, deduplicates pe
     assert.equal(rDup.action, 'already_notified_or_empty');
     assert.equal(notifications.length, 1);
 
+    // Early timer wakeup within Windows 15.6ms clock quantization must still fire instead of dropping silently
+    const nowSkew = Date.now();
+    const skewAnchor = {
+      ...warmAnchor,
+      cascadeId: 'conv-timer-skew',
+      lastTouchMs: nowSkew - 240_000 + 30,
+    };
+    const rSkew = syncPromptCacheDesktopAlertTimer(skewAnchor, enabledSettings, {
+      nowMs: nowSkew + 20, // schedules ~10ms timer that fires ~20ms before wall-clock triggerAtMs
+      dispatchDesktopNotificationFn: onNotify,
+      getLatestSettingsFn: () => enabledSettings,
+    });
+    assert.equal(rSkew.action, 'scheduled');
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(notifications.length, 2, 'Early timer wakeup within clock-skew grace should still notify');
+
     // New cycle scheduled, then cancelled via clearPromptCacheDesktopAlerts() before firing -> zero notification
     const now2 = Date.now();
     const cancelAnchor = {
@@ -639,7 +655,7 @@ test('syncPromptCacheDesktopAlertTimer schedules one-shot alert, deduplicates pe
     assert.equal(rSched2.action, 'scheduled');
     clearPromptCacheDesktopAlerts();
     await new Promise((r) => setTimeout(r, 120));
-    assert.equal(notifications.length, 1, 'Cancelled timer must not fire');
+    assert.equal(notifications.length, 2, 'Cancelled timer must not fire');
 
     // Subagent busy clears/pauses pending timer
     const now3 = Date.now();
@@ -655,7 +671,7 @@ test('syncPromptCacheDesktopAlertTimer schedules one-shot alert, deduplicates pe
       getLatestSettingsFn: () => enabledSettings,
     });
     assert.equal(rBusy.action, 'paused_busy');
-    assert.equal(notifications.length, 1);
+    assert.equal(notifications.length, 2);
 
     // Verify disabling via backend executeSettingsAction cancels pending desktop timers
     const h = backendHarness({
