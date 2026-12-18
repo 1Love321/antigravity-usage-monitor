@@ -2117,9 +2117,9 @@ export function resolveMetricStageRule(family, settings = null) {
 export function resolveMetricStageFamilyForKey(key) {
   const k = String(key || '').trim();
   if (k === 'tps' || k === 'stream_tps' || k === 'avg_tps') return 'speed';
-  if (k === 'ttft') return 'ttft';
+  if (k === 'ttft' || k === 'avg_ttft') return 'ttft';
   if (k === 'cost' || k === 'step_cost' || k === 'session_cost') return 'cost';
-  if (k === 'cache_hit' || k === 'cache') return 'cache';
+  if (k === 'cache_hit' || k === 'cache' || k === 'cache_hit_rate') return 'cache';
   if (k === 'context' || k === 'context_usage') return 'context';
   if (
     k === 'quota_auto' ||
@@ -2699,6 +2699,463 @@ export function normalizeStepColumnConfigs(raw) {
   return out;
 }
 
+export const CONSUMPTION_MODULE_KEYS = Object.freeze([
+  'overview',
+  'trend',
+  'ranking',
+  'congestion',
+  'sources',
+  'monthly',
+  'safety',
+]);
+export const DEFAULT_CONSUMPTION_MODULES = CONSUMPTION_MODULE_KEYS;
+
+export const CONSUMPTION_OVERVIEW_METRIC_KEYS = Object.freeze([
+  'total_tokens',
+  'est_cost',
+  'cache_hit_rate',
+  'new_input',
+  'cache_read',
+  'output_usage',
+  'saved_cost',
+  'thinking_tokens',
+  'response_tokens',
+  'avg_tokens_call',
+  'avg_cost_call',
+  'avg_tps',
+  'avg_ttft',
+]);
+export const DEFAULT_CONSUMPTION_OVERVIEW_METRICS = Object.freeze([
+  'total_tokens',
+  'est_cost',
+  'cache_hit_rate',
+  'new_input',
+  'cache_read',
+  'output_usage',
+]);
+export const MIN_CONSUMPTION_OVERVIEW_METRICS = 1;
+export const MAX_CONSUMPTION_OVERVIEW_METRICS = 9;
+
+export const CONSUMPTION_TIME_RANGE_KEYS = Object.freeze([
+  'cycle',
+  'today',
+  '24h',
+  '7d',
+  '14d',
+  '30d',
+  'all',
+  'custom',
+]);
+export const DEFAULT_CONSUMPTION_TIME_RANGES = CONSUMPTION_TIME_RANGE_KEYS;
+
+export const CONSUMPTION_DEFAULT_RANGE_KEYS = Object.freeze([
+  'last',
+  'cycle',
+  'today',
+  '24h',
+  '7d',
+  '14d',
+  '30d',
+  'all',
+]);
+export const DEFAULT_CONSUMPTION_DEFAULT_RANGE = 'last';
+
+export const CONSUMPTION_RANKING_TAB_KEYS = Object.freeze(['models', 'workspaces', 'sessions']);
+export const CONSUMPTION_MODELS_SORT_KEYS = Object.freeze(['tokens', 'cost', 'speed', 'calls']);
+export const CONSUMPTION_OTHER_SORT_KEYS = Object.freeze(['cost', 'tokens']);
+export const CONSUMPTION_HEATMAP_MODES = Object.freeze(['day', 'week', 'month', 'all']);
+export const CONSUMPTION_TREND_THRESHOLD_MODES = Object.freeze(['auto', 'line']);
+export const CONSUMPTION_LIST_LIMIT_OPTIONS = Object.freeze([3, 5, 10, 0]);
+
+export const DEFAULT_CONSUMPTION_MODULE_CONFIGS = Object.freeze({
+  toolbar: Object.freeze({
+    showDateSpan: true,
+    showExport: true,
+  }),
+  overview: Object.freeze({
+    showHeader: true,
+    showSegBar: true,
+  }),
+  trend: Object.freeze({
+    showHeader: true,
+    showTitle: true,
+    showRangeBadge: true,
+    showHint: true,
+    heatmapThresholdMode: 'auto',
+    defaultHeatmapMode: 'day',
+  }),
+  ranking: Object.freeze({
+    showHeader: true,
+    visibleTabs: CONSUMPTION_RANKING_TAB_KEYS,
+    defaultTab: 'models',
+    showSortBar: true,
+    defaultModelsSort: 'tokens',
+    defaultOtherSort: 'cost',
+    modelsLimit: 5,
+    showSharePill: true,
+    showTotalTokens: true,
+    showCost: true,
+    showSegBar: true,
+    showTokenFoot: true,
+    showPerfFoot: true,
+  }),
+  congestion: Object.freeze({
+    showHeader: true,
+    showTitle: true,
+    showRangeBadge: true,
+    showLegend: true,
+    showColHeader: true,
+    showBaselineCol: true,
+    modelsLimit: 5,
+  }),
+  sources: Object.freeze({
+    showHeader: true,
+    showTitle: true,
+    showHint: true,
+    showSharePill: true,
+    showTotalTokens: true,
+    showCost: true,
+    showSegBar: true,
+    showCalls: true,
+  }),
+  monthly: Object.freeze({
+    showHeader: true,
+    showTitle: true,
+    showYearBadge: true,
+    showHint: true,
+    showTopCost: true,
+    showBottomTokens: true,
+  }),
+  safety: Object.freeze({
+    showHeader: true,
+    showTitle: true,
+    showRangeBadge: true,
+    showAlertBanner: true,
+    showBottomRow: true,
+    showSegBar: true,
+  }),
+});
+
+const CONSUMPTION_MODULE_KEY_SET = new Set(CONSUMPTION_MODULE_KEYS);
+const CONSUMPTION_OVERVIEW_METRIC_SET = new Set(CONSUMPTION_OVERVIEW_METRIC_KEYS);
+const CONSUMPTION_TIME_RANGE_SET = new Set(CONSUMPTION_TIME_RANGE_KEYS);
+const CONSUMPTION_DEFAULT_RANGE_SET = new Set(CONSUMPTION_DEFAULT_RANGE_KEYS);
+const CONSUMPTION_RANKING_TAB_SET = new Set(CONSUMPTION_RANKING_TAB_KEYS);
+const CONSUMPTION_MODELS_SORT_SET = new Set(CONSUMPTION_MODELS_SORT_KEYS);
+const CONSUMPTION_OTHER_SORT_SET = new Set(CONSUMPTION_OTHER_SORT_KEYS);
+const CONSUMPTION_HEATMAP_MODE_SET = new Set(CONSUMPTION_HEATMAP_MODES);
+const CONSUMPTION_TREND_THRESHOLD_SET = new Set(CONSUMPTION_TREND_THRESHOLD_MODES);
+const CONSUMPTION_LIST_LIMIT_SET = new Set(CONSUMPTION_LIST_LIMIT_OPTIONS);
+
+export function normalizeConsumptionModules(raw) {
+  if (!Array.isArray(raw)) return [...DEFAULT_CONSUMPTION_MODULES];
+  if (raw.length === 0) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const key = String(item || '').trim();
+    if (!CONSUMPTION_MODULE_KEY_SET.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out.length > 0 ? out : [...DEFAULT_CONSUMPTION_MODULES];
+}
+
+export function normalizeConsumptionOverviewMetrics(raw) {
+  if (!Array.isArray(raw)) return [...DEFAULT_CONSUMPTION_OVERVIEW_METRICS];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const key = String(item || '').trim();
+    if (!CONSUMPTION_OVERVIEW_METRIC_SET.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+    if (out.length >= MAX_CONSUMPTION_OVERVIEW_METRICS) break;
+  }
+  return out.length >= MIN_CONSUMPTION_OVERVIEW_METRICS
+    ? out
+    : [...DEFAULT_CONSUMPTION_OVERVIEW_METRICS];
+}
+
+export function normalizeConsumptionTimeRanges(raw) {
+  if (!Array.isArray(raw)) return [...DEFAULT_CONSUMPTION_TIME_RANGES];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const key = String(item || '').trim();
+    if (!CONSUMPTION_TIME_RANGE_SET.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out.length > 0 ? out : [...DEFAULT_CONSUMPTION_TIME_RANGES];
+}
+
+export function normalizeConsumptionDefaultRange(raw) {
+  const key = String(raw || '').trim();
+  return CONSUMPTION_DEFAULT_RANGE_SET.has(key) ? key : DEFAULT_CONSUMPTION_DEFAULT_RANGE;
+}
+
+function normalizeConsumptionListLimit(raw, fallback = 5) {
+  const n = Number(raw);
+  return Number.isInteger(n) && CONSUMPTION_LIST_LIMIT_SET.has(n) ? n : fallback;
+}
+
+function normalizeConsumptionBoolDiffs(src, def, keys) {
+  const out = {};
+  for (const key of keys) {
+    if (typeof src[key] === 'boolean' && src[key] !== def[key]) {
+      out[key] = src[key];
+    }
+  }
+  return out;
+}
+
+export function normalizeConsumptionModuleConfigs(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+
+  if (raw.toolbar && typeof raw.toolbar === 'object' && !Array.isArray(raw.toolbar)) {
+    const tb = normalizeConsumptionBoolDiffs(
+      raw.toolbar,
+      DEFAULT_CONSUMPTION_MODULE_CONFIGS.toolbar,
+      ['showDateSpan', 'showExport']
+    );
+    if (Object.keys(tb).length > 0) out.toolbar = tb;
+  }
+
+  if (raw.overview && typeof raw.overview === 'object' && !Array.isArray(raw.overview)) {
+    const ov = normalizeConsumptionBoolDiffs(
+      raw.overview,
+      DEFAULT_CONSUMPTION_MODULE_CONFIGS.overview,
+      ['showHeader', 'showSegBar']
+    );
+    if (Object.keys(ov).length > 0) out.overview = ov;
+  }
+
+  if (raw.trend && typeof raw.trend === 'object' && !Array.isArray(raw.trend)) {
+    const src = raw.trend;
+    const def = DEFAULT_CONSUMPTION_MODULE_CONFIGS.trend;
+    const tr = normalizeConsumptionBoolDiffs(src, def, [
+      'showHeader',
+      'showTitle',
+      'showRangeBadge',
+      'showHint',
+    ]);
+    const tm = String(src.heatmapThresholdMode || '').trim();
+    if (CONSUMPTION_TREND_THRESHOLD_SET.has(tm) && tm !== def.heatmapThresholdMode) {
+      tr.heatmapThresholdMode = tm;
+    }
+    const hm = String(src.defaultHeatmapMode || '').trim();
+    if (CONSUMPTION_HEATMAP_MODE_SET.has(hm) && hm !== def.defaultHeatmapMode) {
+      tr.defaultHeatmapMode = hm;
+    }
+    if (Object.keys(tr).length > 0) out.trend = tr;
+  }
+
+  if (raw.ranking && typeof raw.ranking === 'object' && !Array.isArray(raw.ranking)) {
+    const src = raw.ranking;
+    const def = DEFAULT_CONSUMPTION_MODULE_CONFIGS.ranking;
+    const rk = normalizeConsumptionBoolDiffs(src, def, [
+      'showHeader',
+      'showSortBar',
+      'showSharePill',
+      'showTotalTokens',
+      'showCost',
+      'showSegBar',
+      'showTokenFoot',
+      'showPerfFoot',
+    ]);
+    if (Array.isArray(src.visibleTabs)) {
+      const seen = new Set();
+      const tabs = [];
+      for (const item of src.visibleTabs) {
+        const k = String(item || '').trim();
+        if (!CONSUMPTION_RANKING_TAB_SET.has(k) || seen.has(k)) continue;
+        seen.add(k);
+        tabs.push(k);
+      }
+      if (
+        tabs.length > 0 &&
+        (tabs.length !== def.visibleTabs.length || tabs.some((t, i) => t !== def.visibleTabs[i]))
+      ) {
+        rk.visibleTabs = tabs;
+      }
+    }
+    const effectiveTabs = rk.visibleTabs || def.visibleTabs;
+    const dt = String(src.defaultTab || '').trim();
+    if (CONSUMPTION_RANKING_TAB_SET.has(dt) && effectiveTabs.includes(dt) && dt !== def.defaultTab) {
+      rk.defaultTab = dt;
+    } else if (!effectiveTabs.includes(def.defaultTab) && effectiveTabs[0] !== def.defaultTab) {
+      rk.defaultTab = effectiveTabs[0];
+    }
+    const ms = String(src.defaultModelsSort || '').trim();
+    if (CONSUMPTION_MODELS_SORT_SET.has(ms) && ms !== def.defaultModelsSort) {
+      rk.defaultModelsSort = ms;
+    }
+    const os = String(src.defaultOtherSort || '').trim();
+    if (CONSUMPTION_OTHER_SORT_SET.has(os) && os !== def.defaultOtherSort) {
+      rk.defaultOtherSort = os;
+    }
+    if (src.modelsLimit !== undefined) {
+      const lim = normalizeConsumptionListLimit(src.modelsLimit, def.modelsLimit);
+      if (lim !== def.modelsLimit) rk.modelsLimit = lim;
+    }
+    if (Object.keys(rk).length > 0) out.ranking = rk;
+  }
+
+  if (raw.congestion && typeof raw.congestion === 'object' && !Array.isArray(raw.congestion)) {
+    const src = raw.congestion;
+    const def = DEFAULT_CONSUMPTION_MODULE_CONFIGS.congestion;
+    const cg = normalizeConsumptionBoolDiffs(src, def, [
+      'showHeader',
+      'showTitle',
+      'showRangeBadge',
+      'showLegend',
+      'showColHeader',
+      'showBaselineCol',
+    ]);
+    if (src.modelsLimit !== undefined) {
+      const lim = normalizeConsumptionListLimit(src.modelsLimit, def.modelsLimit);
+      if (lim !== def.modelsLimit) cg.modelsLimit = lim;
+    }
+    if (Object.keys(cg).length > 0) out.congestion = cg;
+  }
+
+  if (raw.sources && typeof raw.sources === 'object' && !Array.isArray(raw.sources)) {
+    const sc = normalizeConsumptionBoolDiffs(
+      raw.sources,
+      DEFAULT_CONSUMPTION_MODULE_CONFIGS.sources,
+      [
+        'showHeader',
+        'showTitle',
+        'showHint',
+        'showSharePill',
+        'showTotalTokens',
+        'showCost',
+        'showSegBar',
+        'showCalls',
+      ]
+    );
+    if (Object.keys(sc).length > 0) out.sources = sc;
+  }
+
+  if (raw.monthly && typeof raw.monthly === 'object' && !Array.isArray(raw.monthly)) {
+    const mo = normalizeConsumptionBoolDiffs(
+      raw.monthly,
+      DEFAULT_CONSUMPTION_MODULE_CONFIGS.monthly,
+      ['showHeader', 'showTitle', 'showYearBadge', 'showHint', 'showTopCost', 'showBottomTokens']
+    );
+    if (Object.keys(mo).length > 0) out.monthly = mo;
+  }
+
+  if (raw.safety && typeof raw.safety === 'object' && !Array.isArray(raw.safety)) {
+    const sf = normalizeConsumptionBoolDiffs(
+      raw.safety,
+      DEFAULT_CONSUMPTION_MODULE_CONFIGS.safety,
+      [
+        'showHeader',
+        'showTitle',
+        'showRangeBadge',
+        'showAlertBanner',
+        'showBottomRow',
+        'showSegBar',
+      ]
+    );
+    if (Object.keys(sf).length > 0) out.safety = sf;
+  }
+
+  return out;
+}
+
+export function resolveEffectiveConsumptionModuleConfigs(settings = {}) {
+  const s = settings && typeof settings === 'object' ? settings : {};
+  const sparse = normalizeConsumptionModuleConfigs(s.consumptionModuleConfigs);
+  const rankTabs = sparse.ranking?.visibleTabs
+    ? [...sparse.ranking.visibleTabs]
+    : [...DEFAULT_CONSUMPTION_MODULE_CONFIGS.ranking.visibleTabs];
+  const rawDefaultTab = sparse.ranking?.defaultTab || DEFAULT_CONSUMPTION_MODULE_CONFIGS.ranking.defaultTab;
+  return {
+    toolbar: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.toolbar, ...(sparse.toolbar || {}) },
+    overview: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.overview, ...(sparse.overview || {}) },
+    trend: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.trend, ...(sparse.trend || {}) },
+    ranking: {
+      ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.ranking,
+      ...(sparse.ranking || {}),
+      visibleTabs: rankTabs,
+      defaultTab: rankTabs.includes(rawDefaultTab) ? rawDefaultTab : rankTabs[0],
+    },
+    congestion: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.congestion, ...(sparse.congestion || {}) },
+    sources: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.sources, ...(sparse.sources || {}) },
+    monthly: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.monthly, ...(sparse.monthly || {}) },
+    safety: { ...DEFAULT_CONSUMPTION_MODULE_CONFIGS.safety, ...(sparse.safety || {}) },
+  };
+}
+
+export const ALL_CONSUMPTION_COMPUTE_FLAGS = Object.freeze({
+  any: true,
+  overview: true,
+  trend: true,
+  ranking: true,
+  congestion: true,
+  sources: true,
+  monthly: true,
+  safety: true,
+  modelBreakdown: true,
+  topConversations: true,
+  topWorkspaces: true,
+  presetRanges: Object.freeze(['cycle', 'today', '24h', '7d', '14d', '30d', 'all']),
+  sig: '11111111111|cycle,today,24h,7d,14d,30d,all',
+});
+
+export function resolveConsumptionComputeFlags(settings) {
+  if (!settings || typeof settings !== 'object') return ALL_CONSUMPTION_COMPUTE_FLAGS;
+  const mods = normalizeConsumptionModules(settings.consumptionModules);
+  const modSet = new Set(mods);
+  const any = mods.length > 0;
+  const overview = modSet.has('overview');
+  const trend = modSet.has('trend');
+  const ranking = modSet.has('ranking');
+  const congestion = modSet.has('congestion');
+  const sources = modSet.has('sources');
+  const monthly = modSet.has('monthly');
+  const safety = modSet.has('safety');
+  const effCfgs = any ? resolveEffectiveConsumptionModuleConfigs(settings) : null;
+  const rankTabs = ranking && Array.isArray(effCfgs?.ranking?.visibleTabs)
+    ? effCfgs.ranking.visibleTabs
+    : [];
+  const topConversations = ranking && rankTabs.includes('sessions');
+  const topWorkspaces = ranking && rankTabs.includes('workspaces');
+  const rankingModels = ranking && rankTabs.includes('models');
+  const showExport = Boolean(any && effCfgs?.toolbar?.showExport !== false);
+  const ovMetrics = overview
+    ? normalizeConsumptionOverviewMetrics(settings.consumptionOverviewMetrics)
+    : [];
+  const overviewNeedsModelSpeed =
+    overview && (ovMetrics.includes('avg_tps') || ovMetrics.includes('avg_ttft'));
+  const modelBreakdown = Boolean(
+    any && (rankingModels || overviewNeedsModelSpeed || showExport)
+  );
+  const presetRanges = any
+    ? normalizeConsumptionTimeRanges(settings.consumptionTimeRanges).filter((k) => k !== 'custom')
+    : [];
+  const sig = `${any ? 1 : 0}${overview ? 1 : 0}${trend ? 1 : 0}${ranking ? 1 : 0}${congestion ? 1 : 0}${sources ? 1 : 0}${monthly ? 1 : 0}${safety ? 1 : 0}${modelBreakdown ? 1 : 0}${topConversations ? 1 : 0}${topWorkspaces ? 1 : 0}|${presetRanges.join(',')}`;
+  return {
+    any,
+    overview,
+    trend,
+    ranking,
+    congestion,
+    sources,
+    monthly,
+    safety,
+    modelBreakdown,
+    topConversations,
+    topWorkspaces,
+    presetRanges,
+    sig,
+  };
+}
+
 export function normalizeStructurePresetSnapshot(raw) {
   const s = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const hoverMetrics = normalizeHoverMetrics(s.hoverMetrics);
@@ -2737,6 +3194,11 @@ export function normalizeStructurePresetSnapshot(raw) {
     quotaDisplayMode: normalizeQuotaDisplayMode(s.quotaDisplayMode),
     quotaResetTimeFormat: normalizeQuotaResetTimeFormat(s.quotaResetTimeFormat),
     quotaPaceMarker: normalizeQuotaPaceMarker(s.quotaPaceMarker),
+    consumptionModules: normalizeConsumptionModules(s.consumptionModules),
+    consumptionOverviewMetrics: normalizeConsumptionOverviewMetrics(s.consumptionOverviewMetrics),
+    consumptionTimeRanges: normalizeConsumptionTimeRanges(s.consumptionTimeRanges),
+    consumptionDefaultRange: normalizeConsumptionDefaultRange(s.consumptionDefaultRange),
+    consumptionModuleConfigs: normalizeConsumptionModuleConfigs(s.consumptionModuleConfigs),
     stepTableColumns: normalizeStepTableColumns(s.stepTableColumns),
     stepColumnConfigs: normalizeStepColumnConfigs(s.stepColumnConfigs),
     metricStageRules: normalizeMetricStageRules(s.metricStageRules),
@@ -2800,6 +3262,13 @@ export const BUILT_IN_STRUCTURE_PRESETS = Object.freeze({
         },
       },
       quotaDisplayMode: 'remaining',
+      consumptionModules: ['overview', 'trend', 'ranking'],
+      consumptionTimeRanges: ['cycle', 'today', '7d', '30d', 'all'],
+      consumptionOverviewMetrics: ['total_tokens', 'est_cost', 'cache_hit_rate'],
+      consumptionModuleConfigs: {
+        overview: { showSegBar: false },
+        ranking: { visibleTabs: ['models'], showTokenFoot: false, showPerfFoot: false },
+      },
     })
   ),
 });

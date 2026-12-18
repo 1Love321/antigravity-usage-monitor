@@ -14,6 +14,7 @@ import {
   isAccountSwitchFeatureActive,
   normalizeAccountAutoSwitchThreshold,
   normalizeNetworkProxyMode,
+  resolveConsumptionComputeFlags,
 } from '../../shared/settings-normalization.mjs';
 import { LOCAL_ENDPOINT_ID } from '../../shared/window-bridge-protocol.mjs';
 import { handleAccountCredentialAction, normalizeAccountEmail } from '../accounts/actions.mjs';
@@ -546,6 +547,7 @@ export async function buildTelemetryPayloadInternal(
     settings.promptCacheFamilyTtlSec || null,
     settings.promptCacheModelTtlSec || null,
   ]);
+  const consumptionFlags = resolveConsumptionComputeFlags(settings);
   const modelInputs = {
     catalogRevision: pricingCatalogRevision,
     phaseEpoch: getPricingPhaseEpoch(),
@@ -557,6 +559,7 @@ export async function buildTelemetryPayloadInternal(
     externalChannelBindingsSig: extRuntime.externalChannelBindingsSig,
     promptCacheTtlSettings,
     promptCacheTtlSig,
+    consumptionFlags,
   };
   const {
     activeConversation: assembledActiveConversation,
@@ -845,20 +848,14 @@ export async function buildTelemetryPayloadInternal(
   const hasSafetyMonitorData = Boolean(
     safetyMonitorSnapshot &&
       (safetyMonitorSnapshot.hasActiveSources ||
-        (safetyMonitorSnapshot.window5h?.flashLiteCalls || 0) > 0 ||
-        (safetyMonitorSnapshot.window5h?.heavyCalls || 0) > 0 ||
-        (safetyMonitorSnapshot.window24h?.flashLiteCalls || 0) > 0 ||
-        (safetyMonitorSnapshot.window24h?.heavyCalls || 0) > 0 ||
-        (safetyMonitorSnapshot.window7d?.flashLiteCalls || 0) > 0 ||
-        (safetyMonitorSnapshot.window7d?.heavyCalls || 0) > 0)
+        [safetyMonitorSnapshot.window5h, safetyMonitorSnapshot.window24h, safetyMonitorSnapshot.window7d].some(
+          (w) => (w?.flashLiteCalls || 0) > 0 || (w?.heavyCalls || 0) > 0
+        ))
   );
-  const selectedSafetyRange = hasSafetyMonitorData
-    ? summarizeSafetyMonitorForRange(
-        safetyMonitorSnapshot,
-        { key: selectedWindow.key, startMs: trendStartMs, endMs: trendEndMs },
-        nowMs
-      )
-    : null;
+  const selectedSafetyRange =
+    hasSafetyMonitorData && (consumptionFlags.safety || consumptionFlags.ranking)
+      ? summarizeSafetyMonitorForRange(safetyMonitorSnapshot, { key: selectedWindow.key, startMs: trendStartMs, endMs: trendEndMs }, nowMs)
+      : null;
 
   const activeConversationWithSafety = attachSafetyReviewsToActiveConversation(
     assembledActiveConversation,
@@ -955,7 +952,7 @@ export async function buildTelemetryPayloadInternal(
       topConversations: enrichTopConversationTitles(topConversations, conversations),
       topWorkspaces: enrichTopWorkspaces(topWorkspaces, conversations),
       modelCongestion,
-      ...(selectedSafetyRange ? { safetyRange: selectedSafetyRange } : {}),
+      ...(consumptionFlags.safety && selectedSafetyRange ? { safetyRange: selectedSafetyRange } : {}),
       monthlyYear: currentYear,
       monthlySeries,
     },
@@ -975,11 +972,9 @@ export async function buildTelemetryPayloadInternal(
       ...(externalChannels.length > 0 ? { externalChannels } : {}),
     },
     ...(!isTrueRemote ? { cacheRebuild: getLocalCacheRebuildStatus() } : {}),
-    modelBreakdown: appendSafetyModelsToBreakdown(
-      modelBreakdown,
-      selectedSafetyRange,
-      selectedWindow.pool
-    ),
+    modelBreakdown: consumptionFlags.modelBreakdown
+      ? appendSafetyModelsToBreakdown(modelBreakdown, selectedSafetyRange, selectedWindow.pool)
+      : [],
   };
 
   const endpointSig = isRemote
@@ -998,6 +993,7 @@ export async function buildTelemetryPayloadInternal(
       catalogRevision: modelInputs.catalogRevision,
       phaseEpoch: modelInputs.phaseEpoch,
       promptCacheTtlSig,
+      consumptionFlagsSig: consumptionFlags.sig,
       basePayload: {
         endpoint: finalPayload.endpoint,
         uiBundleVersion: finalPayload.uiBundleVersion,

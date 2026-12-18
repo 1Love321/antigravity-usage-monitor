@@ -940,6 +940,8 @@
 .cli-status-preview.is-cli-reorderable .cli-preview-slot,
 .is-modules-reorderable > .is-reorderable-module,
 .telemetry-matrix.is-metrics-reorderable .matrix-cell,
+.cons-overview-grid.is-cells-reorderable .is-cons-metric-editable,
+.cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip,
 .step-table-preview-host.is-col-reorderable .steps-data-table th.is-col-reorderable {
   position: relative;
   cursor: grab;
@@ -963,6 +965,8 @@
 .cli-status-preview.is-cli-clickable:not(.is-cli-reorderable) .cli-preview-slot,
 .is-modules-clickable:not(.is-modules-reorderable) > .is-clickable-module,
 .telemetry-matrix.is-metrics-clickable:not(.is-metrics-reorderable) .matrix-cell,
+.cons-overview-grid.is-cells-clickable:not(.is-cells-reorderable) .is-cons-metric-editable,
+.cons-preview-time-strip.is-slots-clickable:not(.is-slots-reorderable) .cons-preview-time-chip,
 .step-table-preview-host.is-col-clickable:not(.is-col-reorderable) .steps-data-table th.is-col-clickable {
   cursor: pointer;
 }
@@ -1024,6 +1028,8 @@
 .cli-status-preview.is-cli-reorderable .cli-preview-slot.is-drag-sibling,
 .is-modules-reorderable > .is-module-drag-sibling,
 .telemetry-matrix.is-metrics-reorderable .matrix-cell.is-cell-drag-sibling,
+.cons-overview-grid.is-cells-reorderable .is-cons-metric-editable.is-cell-drag-sibling,
+.cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip.is-slot-drag-sibling,
 .step-table-preview-host.is-col-reorderable .steps-data-table .is-col-drag-sibling {
   transition:
     transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -1034,7 +1040,9 @@
 }
 
 .is-modules-reorderable > .is-module-dragging,
-.telemetry-matrix.is-metrics-reorderable .matrix-cell.is-cell-dragging {
+.telemetry-matrix.is-metrics-reorderable .matrix-cell.is-cell-dragging,
+.cons-overview-grid.is-cells-reorderable .is-cons-metric-editable.is-cell-dragging,
+.cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip.is-slot-dragging {
   z-index: 45;
   background: color-mix(in srgb, var(--accent-primary) 15%, var(--modern-surface-card));
   box-shadow: var(--shadow-popover), 0 0 0 1.5px var(--accent-primary-border);
@@ -1061,6 +1069,8 @@
 .cli-status-preview.is-cli-reorderable .cli-preview-slot.is-settling,
 .is-modules-reorderable > .is-module-settling,
 .telemetry-matrix.is-metrics-reorderable .matrix-cell.is-settling,
+.cons-overview-grid.is-cells-reorderable .is-cons-metric-editable.is-settling,
+.cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip.is-slot-settling,
 .step-table-preview-host.is-col-reorderable .steps-data-table .is-col-settling {
   position: relative;
   z-index: 42;
@@ -1083,6 +1093,11 @@
   .is-modules-reorderable > .is-module-settling,
   .telemetry-matrix.is-metrics-reorderable .matrix-cell.is-cell-drag-sibling,
   .telemetry-matrix.is-metrics-reorderable .matrix-cell.is-settling,
+  .cons-overview-grid.is-cells-reorderable .is-cons-metric-editable.is-cell-drag-sibling,
+  .cons-overview-grid.is-cells-reorderable .is-cons-metric-editable.is-settling,
+  .cons-overview-grid.is-flip-animating > .cons-col.is-flip-moving,
+  .cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip.is-slot-drag-sibling,
+  .cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip.is-slot-settling,
   .step-table-preview-host.is-col-reorderable .steps-data-table .is-col-drag-sibling,
   .step-table-preview-host.is-col-reorderable .steps-data-table .is-col-settling {
     transition: none !important;
@@ -3743,7 +3758,7 @@
 }
 
 .canvas-slot-menu.is-wide-menu .canvas-menu-options-scroll-host {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   max-height: 156px;
 }
 
@@ -4759,4 +4774,131 @@
   font-size: var(--fs-2xs);
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+/* --- 用量统计 1:1 画布直编增强 --- */
+.cons-structure-canvas .cons-content-stack {
+  padding-bottom: 0;
+}
+
+.cons-structure-canvas .cons-modules-host.is-preview > .panel,
+.cons-structure-canvas .cons-standalone-toolbar.has-preview-module-menu {
+  position: relative;
+}
+
+.cons-structure-canvas .cons-modules-host.is-preview > .panel.has-preview-module-menu > .panel-header,
+.cons-structure-canvas .cons-modules-host.is-preview > .panel.has-preview-module-menu > .cons-overview-toolbar-slot .cons-overview-head,
+.cons-structure-canvas .cons-standalone-toolbar.has-preview-module-menu .cons-overview-head {
+  padding-right: 26px;
+}
+
+.cons-structure-canvas .mcr-cell {
+  cursor: inherit;
+}
+
+.cons-preview-time-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cons-preview-time-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  overflow: visible;
+}
+
+.cons-preview-time-strip .cons-preview-time-chip {
+  border-radius: var(--radius-xs);
+}
+
+.cons-preview-time-strip.has-glider .cons-preview-time-chip.is-canvas-menu-open {
+  background: color-mix(in srgb, var(--accent-primary) 13%, transparent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent-primary) 18%, transparent),
+    0 0 0 3px var(--accent-primary-border);
+}
+
+.cons-preview-time-strip.is-dragging-slots > .seg-glider {
+  opacity: 0;
+  transition: none;
+}
+
+.cons-preview-time-strip.is-dragging-slots.has-glider .cons-preview-time-chip.is-active:not(.is-slot-dragging) {
+  background: var(--modern-glider-bg);
+  box-shadow: var(--modern-glider-shadow);
+}
+
+.cons-preview-time-strip.is-dragging-slots .cons-preview-time-chip:not(.is-active):not(.is-slot-dragging):hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+.cons-time-add-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(22px * var(--ui-font-scale, 1));
+  height: calc(22px * var(--ui-font-scale, 1));
+  padding: 0;
+  border-radius: var(--radius-xs);
+  border: 1px dashed color-mix(in srgb, var(--border-strong) 55%, transparent);
+  background: color-mix(in srgb, var(--modern-surface-subtle) 52%, transparent);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--dur-instant) var(--ease-fast),
+    border-color var(--dur-instant) var(--ease-fast),
+    background-color var(--dur-instant) var(--ease-fast);
+}
+
+.cons-time-add-chip:hover,
+.cons-time-add-chip:focus-visible,
+.cons-time-add-chip.is-canvas-menu-open {
+  color: var(--modern-active-accent);
+  border-color: var(--accent-primary-border);
+  background: color-mix(in srgb, var(--accent-primary) 10%, var(--modern-surface-subtle));
+  outline: none;
+}
+
+.cons-time-add-chip[hidden] {
+  display: none !important;
+}
+
+.cons-structure-canvas .cons-overview-grid {
+  position: relative;
+  overflow: visible;
+}
+
+.cons-overview-grid.is-flip-animating > .cons-col.is-flip-moving {
+  will-change: transform;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cons-overview-grid .is-cons-metric-editable {
+  padding: 4px 6px;
+  margin: -2px -4px;
+  border-radius: var(--radius-xs);
+}
+
+.cons-overview-grid.is-dragging-cells .is-cons-metric-editable:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+.cons-overview-add-cell {
+  min-height: calc(24px * var(--ui-font-scale, 1));
+  font-size: var(--fs-xs);
+}
+
+.cons-preview-export-btn[hidden] {
+  display: none !important;
+}
+
+.cons-toolbar-restore-bar {
+  margin-top: 0;
 }

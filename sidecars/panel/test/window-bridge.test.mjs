@@ -1755,18 +1755,19 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     const thirdNavBtns = thirdNavBar.querySelectorAll('.structure-thirdnav-btn');
     assert.deepEqual(
       thirdNavBtns.map((btn) => btn.querySelector('.structure-thirdnav-label').textContent),
-      ['挂载胶囊', '鼠标悬浮窗', '实时监控布局', '调用明细字段'],
-      '3rd-level menu renders 4 structure sub-tabs'
+      ['挂载胶囊', '悬浮窗', '实时监控', '用量统计', '调用明细'],
+      '3rd-level menu renders 5 structure sub-tabs'
     );
     assert.equal(thirdNavBtns[0].classList.contains('is-active'), true, 'First 3rd-level tab active by default');
 
     const accordionSections = structurePane.querySelectorAll('.collapsible-section');
-    assert.equal(accordionSections.length, 5, 'Structure tab has 5 static section cards (App mount + CLI + 3 other panes)');
+    assert.equal(accordionSections.length, 6, 'Structure tab has 6 static section cards (App mount + CLI + 4 other panes)');
     assert.equal(accordionSections[0].hasAttribute('hidden'), false, 'App mount card visible by default');
     assert.equal(accordionSections[1].hasAttribute('hidden'), true, 'CLI card hidden until CLI is installed');
     assert.equal(accordionSections[2].hasAttribute('hidden'), true, 'Pane 1 hidden until selected');
     assert.equal(accordionSections[3].hasAttribute('hidden'), true, 'Pane 2 hidden until selected');
     assert.equal(accordionSections[4].hasAttribute('hidden'), true, 'Pane 3 hidden until selected');
+    assert.equal(accordionSections[5].hasAttribute('hidden'), true, 'Pane 4 hidden until selected');
 
     const sec0 = accordionSections[0];
     const cliSec = accordionSections[1];
@@ -2295,11 +2296,11 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.deepEqual(mockSettings.overviewModules, ['metrics', 'context', 'quotas', 'live_tasks']);
     assert.deepEqual(mockSettings.overviewMetrics, ['tps', 'ttft', 'avg_tps', 'step_cost']);
 
-    // Pane 3 (3rd-level tab 'steps'): Step Table Columns (2..12) + real StepTableWidget preview
-    const sec3 = accordionSections[4];
-    thirdNavBtns[3].dispatchEvent({ type: 'click', stopPropagation() {} });
+    // Pane 4 (3rd-level tab 'steps'): Step Table Columns (2..12) + real StepTableWidget preview
+    const sec3 = accordionSections[5];
+    thirdNavBtns[4].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 15));
-    assert.equal(thirdNavBtns[3].classList.contains('is-active'), true, 'Steps 3rd-level tab active');
+    assert.equal(thirdNavBtns[4].classList.contains('is-active'), true, 'Steps 3rd-level tab active');
     assert.equal(sec2.hasAttribute('hidden'), true);
     assert.equal(sec3.hasAttribute('hidden'), false);
     const previewStepTable = sec3.querySelector('.steps-data-table');
@@ -2887,7 +2888,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     );
     pillTabs[3].dispatchEvent({ type: 'click', stopPropagation() {} });
     subNavBtns[1].dispatchEvent({ type: 'click', stopPropagation() {} });
-    thirdNavBtns[3].dispatchEvent({ type: 'click', stopPropagation() {} });
+    thirdNavBtns[4].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 15));
     sec3SegControls[0].querySelectorAll('.seg-btn')[0].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 25));

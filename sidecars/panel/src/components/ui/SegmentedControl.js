@@ -9,6 +9,109 @@ import { defineComponent } from '../../core/component.js';
 import { h, patchAttr, patchClasses, patchStyleVar, patchText } from '../../core/domPatch.js';
 import { i18nStore, t } from '../../i18n/index.js';
 
+export function createSegmentGlider(rootEl, { gliderEl = null } = {}) {
+  const resolvedGliderEl =
+    gliderEl || h('div', { className: 'seg-glider', 'aria-hidden': 'true' });
+  let activeBtnEl = null;
+  let observedBtnEl = null;
+  let hasMeasuredVisible = false;
+  let readyRafId = 0;
+
+  function cancelReadyRaf() {
+    if (readyRafId && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(readyRafId);
+    }
+    readyRafId = 0;
+  }
+
+  function syncGeometry({ snap = false } = {}) {
+    if (!activeBtnEl) {
+      cancelReadyRaf();
+      hasMeasuredVisible = false;
+      patchClasses(rootEl, { 'has-glider': false });
+      patchClasses(resolvedGliderEl, { 'is-ready': false });
+      return;
+    }
+
+    const w = Number(activeBtnEl.offsetWidth || 0);
+    const h = Number(activeBtnEl.offsetHeight || 0);
+    if (!(w > 0 && h > 0)) {
+      // Hidden parent tab or headless Mock DOM: keep .seg-btn.is-active fallback background
+      // and snap cleanly on first real paint when tab becomes visible.
+      cancelReadyRaf();
+      hasMeasuredVisible = false;
+      patchClasses(rootEl, { 'has-glider': false });
+      patchClasses(resolvedGliderEl, { 'is-ready': false });
+      return;
+    }
+
+    const x = Number(activeBtnEl.offsetLeft || 0);
+    const y = Number(activeBtnEl.offsetTop || 0);
+    patchStyleVar(resolvedGliderEl, '--glider-x', `${x}px`);
+    patchStyleVar(resolvedGliderEl, '--glider-y', `${y}px`);
+    patchStyleVar(resolvedGliderEl, '--glider-w', `${w}px`);
+    patchStyleVar(resolvedGliderEl, '--glider-h', `${h}px`);
+    patchClasses(rootEl, { 'has-glider': true });
+
+    if (!hasMeasuredVisible || snap) {
+      hasMeasuredVisible = true;
+      patchClasses(resolvedGliderEl, { 'is-ready': false });
+      void resolvedGliderEl.offsetWidth;
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        cancelReadyRaf();
+        readyRafId = window.requestAnimationFrame(() => {
+          readyRafId = 0;
+          if (hasMeasuredVisible) {
+            patchClasses(resolvedGliderEl, { 'is-ready': true });
+          }
+        });
+      } else {
+        patchClasses(resolvedGliderEl, { 'is-ready': true });
+      }
+    }
+  }
+
+  let resizeObs = null;
+  if (typeof ResizeObserver === 'function') {
+    resizeObs = new ResizeObserver(() => {
+      syncGeometry();
+    });
+    resizeObs.observe(rootEl);
+  }
+
+  function updateObservedActiveButton(nextActiveBtn) {
+    if (!resizeObs || observedBtnEl === nextActiveBtn) return;
+    if (observedBtnEl) {
+      resizeObs.unobserve(observedBtnEl);
+    }
+    observedBtnEl = nextActiveBtn || null;
+    if (observedBtnEl) {
+      resizeObs.observe(observedBtnEl);
+    }
+  }
+
+  function setActiveButton(nextActiveBtn, { snap = false } = {}) {
+    activeBtnEl = nextActiveBtn || null;
+    updateObservedActiveButton(activeBtnEl);
+    syncGeometry({ snap });
+  }
+
+  function destroy() {
+    cancelReadyRaf();
+    resizeObs?.disconnect?.();
+    resizeObs = null;
+    observedBtnEl = null;
+    activeBtnEl = null;
+  }
+
+  return {
+    el: resolvedGliderEl,
+    setActiveButton,
+    sync: syncGeometry,
+    destroy,
+  };
+}
+
 export const SegmentedControl = defineComponent({
   name: 'SegmentedControl',
   setup({ getProps, setProps, emit, onCleanup }) {
@@ -22,6 +125,7 @@ export const SegmentedControl = defineComponent({
       },
       [gliderEl]
     );
+    const glider = createSegmentGlider(rootEl, { gliderEl });
     const unsubI18n = i18nStore.subscribe(
       (st) => st.locale,
       () => {
@@ -33,87 +137,10 @@ export const SegmentedControl = defineComponent({
 
     const btnMap = new Map();
     let orderedBtns = [];
-    let activeBtnEl = null;
-    let observedBtnEl = null;
-    let hasMeasuredVisible = false;
-    let readyRafId = 0;
 
-    function cancelReadyRaf() {
-      if (readyRafId && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
-        window.cancelAnimationFrame(readyRafId);
-      }
-      readyRafId = 0;
-    }
-
-    function syncGliderGeometry() {
-      if (!activeBtnEl) {
-        cancelReadyRaf();
-        hasMeasuredVisible = false;
-        patchClasses(rootEl, { 'has-glider': false });
-        patchClasses(gliderEl, { 'is-ready': false });
-        return;
-      }
-
-      const w = Number(activeBtnEl.offsetWidth || 0);
-      const h = Number(activeBtnEl.offsetHeight || 0);
-      if (!(w > 0 && h > 0)) {
-        // Hidden parent tab or headless Mock DOM: keep .seg-btn.is-active fallback background
-        // and snap cleanly on first real paint when tab becomes visible.
-        cancelReadyRaf();
-        hasMeasuredVisible = false;
-        patchClasses(rootEl, { 'has-glider': false });
-        patchClasses(gliderEl, { 'is-ready': false });
-        return;
-      }
-
-      const x = Number(activeBtnEl.offsetLeft || 0);
-      const y = Number(activeBtnEl.offsetTop || 0);
-      patchStyleVar(gliderEl, '--glider-x', `${x}px`);
-      patchStyleVar(gliderEl, '--glider-y', `${y}px`);
-      patchStyleVar(gliderEl, '--glider-w', `${w}px`);
-      patchStyleVar(gliderEl, '--glider-h', `${h}px`);
-      patchClasses(rootEl, { 'has-glider': true });
-
-      if (!hasMeasuredVisible) {
-        hasMeasuredVisible = true;
-        patchClasses(gliderEl, { 'is-ready': false });
-        void gliderEl.offsetWidth;
-        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-          cancelReadyRaf();
-          readyRafId = window.requestAnimationFrame(() => {
-            readyRafId = 0;
-            if (hasMeasuredVisible) {
-              patchClasses(gliderEl, { 'is-ready': true });
-            }
-          });
-        } else {
-          patchClasses(gliderEl, { 'is-ready': true });
-        }
-      }
-    }
-
-    let resizeObs = null;
-    if (typeof ResizeObserver === 'function') {
-      resizeObs = new ResizeObserver(() => {
-        syncGliderGeometry();
-      });
-      resizeObs.observe(rootEl);
-    }
-
-    function updateObservedActiveButton(nextActiveBtn) {
-      if (!resizeObs || observedBtnEl === nextActiveBtn) return;
-      if (observedBtnEl) {
-        resizeObs.unobserve(observedBtnEl);
-      }
-      observedBtnEl = nextActiveBtn || null;
-      if (observedBtnEl) {
-        resizeObs.observe(observedBtnEl);
-      }
-    }
-
-    function selectValue(nextVal) {
+    function selectValue(nextVal, btnEl = null) {
       if (getProps().disabled) return;
-      const { modelValue, deselectToValue } = getProps();
+      const { modelValue, deselectToValue, onClickActive } = getProps();
       const targetVal =
         modelValue === nextVal &&
         deselectToValue !== undefined &&
@@ -123,6 +150,8 @@ export const SegmentedControl = defineComponent({
       if (modelValue !== targetVal) {
         setProps({ modelValue: targetVal });
         emit('update:modelValue', targetVal);
+      } else if (typeof onClickActive === 'function') {
+        onClickActive(nextVal, btnEl || btnMap.get(String(nextVal)) || rootEl);
       }
     }
 
@@ -153,7 +182,7 @@ export const SegmentedControl = defineComponent({
             className: 'seg-btn',
             onClick: (e) => {
               e.stopPropagation();
-              selectValue(opt.value);
+              selectValue(opt.value, btn);
             },
             onKeydown: (e) => {
               if (getProps().disabled) return;
@@ -203,23 +232,18 @@ export const SegmentedControl = defineComponent({
         }
       }
 
-      activeBtnEl = nextActiveBtn || orderedBtns[0] || null;
-      updateObservedActiveButton(activeBtnEl);
-      syncGliderGeometry();
+      glider.setActiveButton(nextActiveBtn || orderedBtns[0] || null);
     }
 
     syncSegments();
 
     onCleanup(() => {
-      cancelReadyRaf();
-      resizeObs?.disconnect?.();
-      resizeObs = null;
-      observedBtnEl = null;
+      glider.destroy();
     });
 
     return {
       el: rootEl,
-      refs: { gliderEl, refreshGlider: syncGliderGeometry },
+      refs: { gliderEl, refreshGlider: () => glider.sync() },
       onPropsChange: syncSegments,
     };
   },
