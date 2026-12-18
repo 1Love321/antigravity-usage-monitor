@@ -2,6 +2,29 @@
 
 All notable changes to **Antigravity Usage & Speed Monitor** are documented in this file.
 
+## [1.6.5] - 2026-12
+
+### Added
+- **Full Consumption Page Layout Customization (#194)**: Added add, remove, hide-all, and drag-reorder customization for every module and metric card in **Control Center → Structure → Consumption**, automatically skipping backend aggregation for hidden cards.
+- **Prompt Cache Auto `/compact` Extension & Per-Feature High-Risk Gating (#137 / @Gruu6y, #198)**: Added optional local idle main-session auto `/compact` before prompt cache expiry (with per-cycle skip support) unlocked individually under **Control Center → Other → High-Risk Features**, split high-risk controls into independent sub-toggles (context override, auto-compact, account credentials), and separated prompt cache visual alerts into independent **Chat Edge Glow** (theme-colored) and **Composer Banner** switches.
+- **Configurable Token Usage Units (#187 / @FireLv)**: Added **Token Usage Units** under **Control Center → General** supporting compact SI (`k / M / B`), CJK (`万 / 亿`), or locale-following units across views, charts, and exported reports in real time.
+- **Current-Model Dynamic Quota Capsule Slot (#188 / @li-orbit, #199)**: Added a **Current Model Quota** capsule slot that dynamically tracks the active model's quota pool, with per-pool window mode switching (`5h + Week`, `5h`, or `Week`) for multi-window pools.
+
+### Changed & Optimized
+- **Per-Slot Responsive Capsule Folding in Narrow Sidebars (#196)**: Measured true available width in the chat toolbar and progressively folded trailing capsule slots with hysteresis instead of collapsing prematurely to minimal mode, restoring slots immediately on resize.
+- **Reduced Background SQLite Ledger & Snapshot Disk Writes (#186 / @geng628)**: Streamlined SQLite ledger search-signature checks and snapshot persistence to cut background WAL write amplification during long sessions.
+- **Light-Theme Mount Preview & Settings Polish (#200)**: Fixed light-theme composer border rendering in mount-location previews and removed redundant setting badges, verbose FX suffixes, and excess button chrome.
+
+### Fixed
+- **Local VS Code Extension Quota Discrepancy & Hub Isolation (#195)**: Isolated local VS Code independent Hub ledgers from the Antigravity host, restored weekly quota totals, and fixed understated quota balances that only grew when browsing older VS Code conversations.
+- **Multi-Subagent Concurrent Quota Reservation Lockout (#193 / @xiaoxuyaojiu, #197)**: Fixed speculative reservation eviction and dual-replica rebound misdetection under concurrent subagents (such as Carbon 3x) so leases no longer lock into non-self attribution.
+- **Remote-Window Updater CDP Timeouts, Stale Locks & CRLF False-Dirty Recovery (#180, #181 / @yythinking)**: Switched plugin updates to asynchronous HTTP 202 execution with cross-window status sync, replaced stale-lock waits with heartbeat and dead-worker recovery, and tolerated Windows CRLF line-ending differences during worktree checks.
+- **Windows Partial-Clone Update Timeouts (#184 / @remph99, #192)**: Batch-prefetched missing partial-clone blobs prior to update checkout and terminated timed-out Git process trees cleanly.
+- **Multi-Window Desktop SSH Quota & Trajectory Cross-Talk (#183 / @BOY332, #191)**: Isolated endpoint identification across overlapping or maximized Desktop SSH windows so separate hosts and accounts no longer bleed into each other.
+- **Truncated Long-Conversation Tail Steps & Multi-Endpoint Cache Thrashing (#201 / @heiheiha798)**: Paginated truncated `GetCascadeTrajectory` tail responses to recover full step history in very long conversations, and isolated multi-endpoint cache slots to eliminate thrashing.
+- **Completed CLI Sessions Lingering as Running (#179 / @StveHok, #190)**: Fixed completed CLI sessions remaining stuck in Live Activity when stale summary records stayed in running state.
+- **Windows Prompt-Cache Desktop Alert Early-Fire Drop**: Guarded one-shot prompt-cache alert and auto-compact timers against Windows 15.6ms timer quantization so notifications no longer drop when waking milliseconds ahead of wall-clock boundaries.
+
 ## [1.6.4] - 2026-12
 
 ### Added
