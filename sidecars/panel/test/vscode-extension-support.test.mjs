@@ -3,7 +3,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,16 +18,35 @@ import {
 import { classifyDevToolsPortProduct, createDevToolsPortProber } from '../backend/host/devtools-port-probe.mjs';
 import {
   clearRemoteEndpointRegistry,
+  getEndpointCacheStore,
+  getEndpointQuotaCache,
   getRegisteredRemoteEndpoint,
+  isTrueRemoteEndpoint,
   registerRemoteEndpoint,
   resolveEndpointContext,
   setRemoteWindowRpcInvoker,
 } from '../backend/upstream/endpoints.mjs';
+import { discoverAntigravityLsEndpoint } from '../backend/upstream/discovery.mjs';
+import { mergeLocalAndHubSummaries } from '../backend/scanner/local-sources.mjs';
+import { executeAccountCredentialAction } from '../backend/api/accounts.mjs';
+import { executeSessionsSearchAction } from '../backend/api/sessions.mjs';
+import { localSummaryMemo } from '../backend/storage/sqlite/native-summary.mjs';
 import { IDE_SSH_REMOTE_PROBE_SH, parseRemoteProbeCapabilities } from '../backend/remote/ssh-probe.mjs';
 import { createIdeRemoteSshCoordinator } from '../backend/remote/ide-ssh.mjs';
 import { callLsRpc } from '../backend/upstream/rpc.mjs';
 import { normalizeFullSettings } from '../backend/settings/schema.mjs';
 import { buildTelemetryPayloadInternal } from '../backend/telemetry/service.mjs';
+import { getCompletedTelemetrySnapshot } from '../backend/telemetry/fast-scopes.mjs';
+import {
+  getQuotaReservationLogSnapshot,
+  resetQuotaReservationState,
+  updatePoolQuotaReservationEstimates,
+} from '../backend/quota/reservation-tracker.mjs';
+import {
+  resetExternalChannelBindingsState,
+  resolveExternalChannelBindings,
+} from '../backend/quota/account-history.mjs';
+import { resetLocalCacheRebuildState } from '../backend/scanner/background-drain.mjs';
 import {
   createWindowBridgeController,
 } from '../backend/bridge/controller.mjs';
@@ -1787,4 +1806,511 @@ test('P2-3, P3-1 & P3-3: syncAllWindows recovers after rejection, VS Code stable
   assert.equal(fail2.reason, 'handshake_failed');
   assert.equal(tunnels[0].closed, true, 'stale tunnel must be closed on handshake_failed');
   coord.disposeAll();
+});
+
+test('local VS Code Hub (isLocalVsCode) uses local summaries & shared cache when GetAllCascadeTrajectories returns {}, while keeping quota cache isolated and local APIs enabled', async (t) => {
+  const savedSummaryMemo = {
+    available: localSummaryMemo.available,
+    sig: localSummaryMemo.sig,
+    summariesObj: localSummaryMemo.summariesObj,
+    sideQuestionParents: localSummaryMemo.sideQuestionParents,
+    refreshedAtMs: localSummaryMemo.refreshedAtMs,
+    byId: new Map(localSummaryMemo.byId),
+  };
+  const localStore = getEndpointCacheStore(null);
+  const sampleCid = '99999999-aaaa-bbbb-cccc-111111111111';
+  const liveHubCid = '88888888-aaaa-bbbb-cccc-222222222222';
+  const nowIso = new Date().toISOString();
+  const prevLocalEntry = localStore.getCachedTrajectory(sampleCid);
+  t.after(() => {
+    clearRemoteEndpointRegistry();
+    localSummaryMemo.available = savedSummaryMemo.available;
+    localSummaryMemo.sig = savedSummaryMemo.sig;
+    localSummaryMemo.summariesObj = savedSummaryMemo.summariesObj;
+    localSummaryMemo.sideQuestionParents = savedSummaryMemo.sideQuestionParents;
+    localSummaryMemo.refreshedAtMs = savedSummaryMemo.refreshedAtMs;
+    localSummaryMemo.byId.clear();
+    for (const [k, v] of savedSummaryMemo.byId.entries()) localSummaryMemo.byId.set(k, v);
+    if (prevLocalEntry) localStore.setCachedTrajectory(sampleCid, prevLocalEntry);
+    else localStore.removeCachedTrajectory(sampleCid);
+  });
+
+  // 1. Verify mergeLocalAndHubSummaries zero-copy identity on {} and live status overlay
+  const baseSummaries = {
+    [sampleCid]: {
+      summary: 'Desktop Stored Session',
+      stepCount: 4,
+      status: 'CASCADE_RUN_STATUS_IDLE',
+      lastModifiedTime: '2026-12-16T10:00:00.000Z',
+      annotations: { title: 'Desktop Stored Session' },
+      workspaces: [{ workspaceFolderAbsoluteUri: 'file:///workspace/demo' }],
+    },
+  };
+  assert.strictEqual(
+    mergeLocalAndHubSummaries(baseSummaries, {}),
+    baseSummaries,
+    'empty hub summaries must return original local summary reference for WeakMap reuse'
+  );
+  const overlaid = mergeLocalAndHubSummaries(baseSummaries, {
+    [sampleCid]: {
+      stepCount: 5,
+      status: 'CASCADE_RUN_STATUS_RUNNING',
+      lastModifiedTime: '2026-12-16T10:05:00.000Z',
+    },
+    [liveHubCid]: {
+      summary: 'Fresh VS Code Chat',
+      stepCount: 1,
+      status: 'CASCADE_RUN_STATUS_RUNNING',
+      lastModifiedTime: '2026-12-16T10:06:00.000Z',
+    },
+  });
+  assert.equal(overlaid[sampleCid].status, 'CASCADE_RUN_STATUS_RUNNING');
+  assert.equal(overlaid[sampleCid].stepCount, 5);
+  assert.equal(overlaid[sampleCid].annotations?.title, 'Desktop Stored Session');
+  assert.equal(overlaid[sampleCid].workspaces?.[0]?.workspaceFolderAbsoluteUri, 'file:///workspace/demo');
+  assert.equal(overlaid[liveHubCid]?.summary, 'Fresh VS Code Chat');
+
+  // 2. Live mock VS Code Hub that returns {} for GetAllCascadeTrajectories (2.34+ fresh-start behavior)
+  //    and reports official Gemini weekly quota (5 days left, 83.8% used).
+  const future5hIso = new Date(Date.now() + 5 * 3600 * 1000).toISOString();
+  const futureWeeklyIso = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
+  let holdNextUserStatus = null;
+  const server = http.createServer((req, res) => {
+    const method = req.url.split('/').at(-1);
+    const finish = () => {
+      res.setHeader('Content-Type', 'application/json');
+      if (method === 'GetUserStatus') {
+        res.end(
+          JSON.stringify({
+            userStatus: {
+              name: 'VSCode Local',
+              email: 'vsc-local@example.com',
+              userTier: { id: 'g1-pro-tier', name: 'Google AI Pro' },
+            },
+          })
+        );
+        return;
+      }
+      if (method === 'RetrieveUserQuotaSummary') {
+        res.end(
+          JSON.stringify({
+            groups: [
+              {
+                displayName: 'Gemini Models',
+                buckets: [
+                  { window: '5h', remainingFraction: 1, resetTime: future5hIso },
+                  { window: 'weekly', remainingFraction: 0.162, resetTime: futureWeeklyIso },
+                ],
+              },
+            ],
+          })
+        );
+        return;
+      }
+      if (method === 'GetAllCascadeTrajectories') {
+        res.end(JSON.stringify({}));
+        return;
+      }
+      res.end(JSON.stringify({}));
+    };
+    if (method === 'GetUserStatus' && typeof holdNextUserStatus === 'function') {
+      const hook = holdNextUserStatus;
+      holdNextUserStatus = null;
+      hook(finish);
+      return;
+    }
+    finish();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const port = server.address().port;
+
+  const vscodeEp = registerRemoteEndpoint({
+    id: `remote:vscode-local-http-${port}`,
+    origin: `http://127.0.0.1:${port}`,
+    baseUrl: `http://127.0.0.1:${port}`,
+    csrfToken: 'vsc-token',
+    wsUrl: `ws://127.0.0.1:9999/devtools/page/vsc-${port}`,
+    label: 'VS Code',
+    isLocalVsCode: true,
+    tier1Verified: true,
+  });
+  const sshEp = registerRemoteEndpoint({
+    id: 'remote:ssh-box-unit',
+    origin: 'http://127.0.0.1:59999',
+    baseUrl: 'http://127.0.0.1:59999',
+    csrfToken: 'ssh-token',
+    wsUrl: 'ws://127.0.0.1:9999/devtools/page/ssh-box',
+    label: 'ssh-box',
+    stableHostKey: 'ssh-box-unit',
+  });
+
+  assert.equal(isTrueRemoteEndpoint(vscodeEp), false);
+  assert.equal(isTrueRemoteEndpoint(sshEp), true);
+  assert.equal(resolveEndpointContext(vscodeEp.id).isTrueRemote, false);
+  assert.equal(resolveEndpointContext(vscodeEp.id).isLocalVsCode, true);
+  assert.equal(resolveEndpointContext(sshEp.id).isTrueRemote, true);
+  assert.equal(getEndpointCacheStore(vscodeEp).endpointId, 'local');
+  assert.equal(getEndpointCacheStore(sshEp).endpointId, sshEp.id);
+  assert.notStrictEqual(getEndpointQuotaCache(vscodeEp), getEndpointQuotaCache(null));
+
+  // Seed local summary snapshot + matching cached trajectory
+  localSummaryMemo.available = true;
+  localSummaryMemo.sig = 'test-vscode-local-summary';
+  localSummaryMemo.refreshedAtMs = Date.now();
+  localSummaryMemo.summariesObj = {
+    [sampleCid]: {
+      summary: 'Existing Local Session',
+      stepCount: 2,
+      status: 'CASCADE_RUN_STATUS_IDLE',
+      lastModifiedTime: nowIso,
+      annotations: { title: 'Existing Local Session' },
+    },
+  };
+  localSummaryMemo.sideQuestionParents = {};
+  localSummaryMemo.byId.clear();
+  localSummaryMemo.byId.set(sampleCid, {
+    title: 'Existing Local Session',
+    stepCount: 2,
+    status: 'CASCADE_RUN_STATUS_IDLE',
+    lastModifiedTime: nowIso,
+    lastModifiedMs: Date.now(),
+  });
+  localStore.setCachedTrajectory(sampleCid, {
+    signature: `2:2:${nowIso}`,
+    title: 'Existing Local Session',
+    accountName: 'vsc-local@example.com',
+    appSource: 'standalone',
+    lastModifiedMs: Date.now(),
+    rawStepCount: 2,
+    subagentRefs: [],
+    turnRailTelemetry: true,
+    anomalyTelemetry: 2,
+    contextGroupsTelemetry: 3,
+    contextDetailsTelemetry: 1,
+    contextLimitTelemetry: true,
+    speedClearedTelemetry: true,
+    imageGenTelemetry: true,
+    steps: [
+      {
+        index: 1,
+        modelKey: 'MODEL_PLACEHOLDER_M535',
+        inputTokens: 1200,
+        cacheReadTokens: 800,
+        outputTokens: 150,
+        thinkingTokens: 50,
+        createdAtMs: Date.now(),
+      },
+    ],
+  });
+
+  resetQuotaReservationState();
+  resetExternalChannelBindingsState();
+  t.after(() => {
+    resetQuotaReservationState();
+    resetExternalChannelBindingsState();
+  });
+
+  // Pre-seed local reservation bucket & external channel binding under 'local' for the same account
+  updatePoolQuotaReservationEstimates({
+    endpointId: 'local',
+    accountScope: 'vsc-local@example.com',
+    planTier: 'pro',
+    quotaPoolsMap: new Map([
+      [
+        'Gemini',
+        {
+          poolKey: 'Gemini',
+          has5h: true,
+          hasWeekly: true,
+          usedPct: 0,
+          remainingFraction: 1,
+          resetTime: future5hIso,
+          weeklyUsedPct: 83.8,
+          weeklyRemainingFraction: 0.162,
+          weeklyResetTime: futureWeeklyIso,
+        },
+      ],
+    ]),
+    poolCycleStats: new Map(),
+    nowMs: Date.now() - 10_000,
+  });
+  resolveExternalChannelBindings({
+    endpointId: 'local',
+    detectedExternalCatalog: new Map([['external_custom', { sources: ['local-proxy'], models: ['proxy-1'] }]]),
+    hasAuthoritativeCatalog: true,
+    accountScope: 'vsc-local@example.com',
+  });
+
+  const payload = await buildTelemetryPayloadInternal('', false, {
+    endpoint: vscodeEp,
+    range: 'today',
+  });
+  assert.equal(payload.endpoint.id, vscodeEp.id);
+  assert.equal(payload.endpoint.isRemote, false);
+  assert.equal(payload.account.email, 'vsc-local@example.com');
+  assert.ok(
+    payload.conversations.some((c) => c.cascadeId === sampleCid),
+    'local VS Code endpoint must surface local summary conversations even when Hub GetAllCascadeTrajectories returns {}'
+  );
+  assert.equal(payload.activeConversation.cascadeId, sampleCid);
+  assert.equal(payload.activeConversation.stepCount, 1);
+
+  // Weekly Gemini quota pool must immediately reflect full local trajectory cost without clicking historical chats
+  const geminiPool = (payload.quotas?.pools || []).find((p) => p.family === 'Gemini');
+  assert.ok(geminiPool, 'Gemini quota pool should be present');
+  assert.ok(
+    Number(geminiPool.cycleWeekly?.tokens || 0) >= 2150,
+    'local VS Code weekly pool total must include shared local ledger steps'
+  );
+  assert.ok(
+    Number(geminiPool.cycleWeekly?.costUsd || 0) > 0,
+    'local VS Code weekly pool cost must be populated from shared local ledger'
+  );
+
+  // Reservation tracker must reuse local::<email> bucket instead of forking an ephemeral remote:vscode-local-* key
+  const resSnap = getQuotaReservationLogSnapshot();
+  const weeklyGeminiBuckets = (resSnap.buckets || []).filter(
+    (b) => b.pool === 'Gemini' && b.win === 'weekly'
+  );
+  assert.equal(
+    weeklyGeminiBuckets.length,
+    1,
+    'local VS Code must share local::<email> reservation bucket rather than creating an ephemeral port bucket'
+  );
+
+  // External channel bindings must also reuse 'local' instead of forking under vscodeEp.id
+  assert.ok(
+    String(
+      getCompletedTelemetrySnapshot(vscodeEp.id)?.aggContext?.modelInputs
+        ?.externalChannelBindingsSig || ''
+    ).includes('external_custom:1'),
+    'local VS Code must read shared local external_channel_bindings'
+  );
+  const afterBindingCheck = resolveExternalChannelBindings({
+    endpointId: vscodeEp.id,
+    detectedExternalCatalog: new Map(),
+    hasAuthoritativeCatalog: false,
+    accountScope: 'vsc-local@example.com',
+  });
+  assert.equal(
+    afterBindingCheck.bindings.external_custom?.active || false,
+    false,
+    'local VS Code telemetry must not create ephemeral external_channel_bindings entries under remote:vscode-local-*'
+  );
+
+  // Local VS Code must expose cacheRebuild progress and obey localRebuildGeneration stale-snapshot guard
+  assert.ok(payload.cacheRebuild && typeof payload.cacheRebuild === 'object');
+  const stalePollPromise = new Promise((resolve) => {
+    holdNextUserStatus = (finish) => {
+      resetLocalCacheRebuildState({ totalHint: 1, armed: true });
+      finish();
+    };
+    buildTelemetryPayloadInternal('', true, { endpoint: vscodeEp, range: 'today' }).then(resolve);
+  });
+  await stalePollPromise;
+  const cachedSnapAfterBump = getCompletedTelemetrySnapshot(vscodeEp.id);
+  assert.equal(
+    cachedSnapAfterBump?.basePayload?.endpoint?.id === vscodeEp.id &&
+      cachedSnapAfterBump?.deferredCascadeIds !== undefined &&
+      Boolean(cachedSnapAfterBump),
+    true
+  );
+  // Confirm a brand-new stale in-flight poll after clearing snapshot does NOT re-populate completed snapshot
+  const staleCheckEp = registerRemoteEndpoint({
+    id: `remote:vscode-local-http-${port}-stale`,
+    origin: `http://127.0.0.1:${port}`,
+    baseUrl: `http://127.0.0.1:${port}`,
+    csrfToken: 'vsc-token',
+    wsUrl: `ws://127.0.0.1:9999/devtools/page/vsc-${port}-stale`,
+    label: 'VS Code',
+    isLocalVsCode: true,
+    tier1Verified: true,
+  });
+  holdNextUserStatus = (finish) => {
+    resetLocalCacheRebuildState({ totalHint: 0, armed: false });
+    finish();
+  };
+  await buildTelemetryPayloadInternal('', true, { endpoint: staleCheckEp, range: 'today' });
+  assert.equal(
+    getCompletedTelemetrySnapshot(staleCheckEp.id),
+    undefined,
+    'stale in-flight local VS Code poll must not cache completed snapshot after localRebuildGeneration bumps'
+  );
+
+  // Local VS Code must NOT be blocked as unsupported_remote on local session search / account APIs
+  const vscSearchRes = executeSessionsSearchAction({ query: 'test' }, { endpointId: vscodeEp.id });
+  assert.notEqual(JSON.parse(vscSearchRes.body).error, 'unsupported_remote');
+  const sshSearchRes = executeSessionsSearchAction({ query: 'test' }, { endpointId: sshEp.id });
+  assert.equal(JSON.parse(sshSearchRes.body).error, 'unsupported_remote');
+
+  const vscAccRes = await executeAccountCredentialAction({ action: 'list' }, { endpointId: vscodeEp.id });
+  assert.notEqual(JSON.parse(vscAccRes.body).error, 'unsupported');
+  const sshAccRes = await executeAccountCredentialAction({ action: 'list' }, { endpointId: sshEp.id });
+  assert.equal(JSON.parse(sshAccRes.body).error, 'unsupported');
+});
+
+test('true remote SSH endpoint probes requestedConvId directly when GetAllCascadeTrajectories is empty and drops missing IDs cleanly', async (t) => {
+  const validCid = '12121212-3434-5656-7878-909090909090';
+  const missingCid = 'abababab-cdcd-efef-0101-232323232323';
+  const nowIso = new Date().toISOString();
+  t.after(() => {
+    clearRemoteEndpointRegistry();
+  });
+
+  const server = http.createServer((req, res) => {
+    const method = req.url.split('/').at(-1);
+    let rawBody = '';
+    req.on('data', (chunk) => { rawBody += chunk; });
+    req.on('end', () => {
+      const body = rawBody ? JSON.parse(rawBody) : {};
+      res.setHeader('Content-Type', 'application/json');
+      if (method === 'GetUserStatus') {
+        res.end(JSON.stringify({ userStatus: { name: 'SSH User', email: 'ssh@example.com' } }));
+        return;
+      }
+      if (method === 'GetAllCascadeTrajectories') {
+        res.end(JSON.stringify({}));
+        return;
+      }
+      if (method === 'GetCascadeTrajectory' && body.cascadeId === validCid) {
+        res.end(JSON.stringify({
+          trajectory: {
+            cascadeId: validCid,
+            steps: [
+              {
+                type: 'CORTEX_STEP_TYPE_USER_INPUT',
+                status: 'CORTEX_STEP_STATUS_DONE',
+                metadata: { createdAt: nowIso },
+                userInput: { items: [{ text: 'Remote live prompt' }] },
+              },
+              {
+                type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+                status: 'CORTEX_STEP_STATUS_DONE',
+                metadata: {
+                  createdAt: nowIso,
+                  modelUsage: {
+                    model: 'MODEL_PLACEHOLDER_M532',
+                    inputTokens: 500,
+                    outputTokens: 80,
+                  },
+                },
+              },
+            ],
+            generatorMetadata: [],
+          },
+        }));
+        return;
+      }
+      res.end(JSON.stringify({}));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const port = server.address().port;
+
+  const sshEp = registerRemoteEndpoint({
+    id: `remote:ssh-probe-${port}`,
+    origin: `http://127.0.0.1:${port}`,
+    baseUrl: `http://127.0.0.1:${port}`,
+    csrfToken: 'ssh-probe-tok',
+    wsUrl: `ws://127.0.0.1:9999/devtools/page/ssh-probe-${port}`,
+    label: 'ssh-probe',
+    stableHostKey: `ssh-probe-${port}`,
+    tier1Verified: true,
+    tier1Only: true,
+  });
+
+  const missingPayload = await buildTelemetryPayloadInternal(missingCid, false, {
+    endpoint: sshEp,
+    range: 'today',
+  });
+  assert.equal(missingPayload.conversations.length, 0, 'missing requestedConvId must not leave a phantom conversation');
+
+  const hitPayload = await buildTelemetryPayloadInternal(validCid, false, {
+    endpoint: sshEp,
+    range: 'today',
+  });
+  assert.equal(hitPayload.conversations.length, 1);
+  assert.equal(hitPayload.activeConversation.cascadeId, validCid);
+  assert.equal(hitPayload.activeConversation.stepCount, 1);
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(hitPayload, 'cacheRebuild'),
+    false,
+    'true remote SSH endpoint must not expose local cacheRebuild status'
+  );
+});
+
+test('discoverAntigravityLsEndpoint prioritizes alive current/static endpoint over newer hub_*.json and callLsRpc timeout never hijacks default Hub', async (t) => {
+  const tmpDaemon = mkdtempSync(join(tmpdir(), 'um-hub-prio-'));
+  const savedEndpoint = { ...lsRuntimeEndpoint };
+  t.after(() => {
+    Object.assign(lsRuntimeEndpoint, savedEndpoint);
+    rmSync(tmpDaemon, { recursive: true, force: true });
+  });
+
+  const desktopHubPath = join(tmpDaemon, 'hub_13361.json');
+  const vscodeHubPath = join(tmpDaemon, 'hub_25205.json');
+  writeFileSync(
+    desktopHubPath,
+    JSON.stringify({ pid: 19768, httpPort: 13361, httpsPort: 13360, csrfToken: 'desktop-tok' }),
+    'utf8'
+  );
+  writeFileSync(
+    vscodeHubPath,
+    JSON.stringify({ pid: 25792, httpPort: 25205, httpsPort: 25210, csrfToken: 'vscode-tok' }),
+    'utf8'
+  );
+  const olderSec = Math.floor(Date.now() / 1000) - 600;
+  const newerSec = Math.floor(Date.now() / 1000);
+  utimesSync(desktopHubPath, olderSec, olderSec);
+  utimesSync(vscodeHubPath, newerSec, newerSec);
+
+  // Without preferredEndpoints, newer hub_25205 wins
+  const newestHit = await discoverAntigravityLsEndpoint({
+    daemonDirs: [tmpDaemon],
+    isPidAliveFn: () => true,
+    fetchFn: async () => ({ ok: true }),
+  });
+  assert.equal(newestHit?.addr, '127.0.0.1:25205');
+
+  // With preferredEndpoints pinning Desktop 13361, alive Desktop hub wins with its real PID
+  const preferredHit = await discoverAntigravityLsEndpoint({
+    daemonDirs: [tmpDaemon],
+    preferredEndpoints: [{ addr: '127.0.0.1:13361', csrfToken: 'desktop-tok' }],
+    isPidAliveFn: () => true,
+    fetchFn: async () => ({ ok: true }),
+  });
+  assert.equal(preferredHit?.addr, '127.0.0.1:13361');
+  assert.equal(preferredHit?.pid, 19768);
+
+  // If preferred Desktop hub stops responding, cleanly fail over to alive 25205
+  const failoverHit = await discoverAntigravityLsEndpoint({
+    daemonDirs: [tmpDaemon],
+    preferredEndpoints: [{ addr: '127.0.0.1:13361', csrfToken: 'desktop-tok' }],
+    isPidAliveFn: () => true,
+    fetchFn: async (url) => ({ ok: String(url).includes(':25205/') }),
+  });
+  assert.equal(failoverHit?.addr, '127.0.0.1:25205');
+  assert.equal(failoverHit?.pid, 25792);
+
+  // callLsRpc timeout (e.g. slow RetrieveUserQuotaSummary) must NOT hijack lsRuntimeEndpoint
+  const slowServer = http.createServer((_req, res) => {
+    const timer = setTimeout(() => {
+      try {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end('{}');
+      } catch {}
+    }, 800);
+    timer.unref?.();
+  });
+  await new Promise((resolve) => slowServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => slowServer.close(resolve)));
+  const slowPort = slowServer.address().port;
+  const pinnedAddr = `127.0.0.1:${slowPort}`;
+  setLsRuntimeEndpoint(`http://${pinnedAddr}`, 'pinned-desktop-tok', { isDynamic: false });
+
+  await assert.rejects(() => callLsRpc('RetrieveUserQuotaSummary', {}, 120));
+  assert.equal(lsRuntimeEndpoint.addr, pinnedAddr, 'timeout must not overwrite active local Hub addr');
+  assert.equal(lsRuntimeEndpoint.csrfToken, 'pinned-desktop-tok');
 });

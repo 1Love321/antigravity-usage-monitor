@@ -465,7 +465,7 @@ test('UX polish invariants: 608px popover, embedded FX select with auto-refresh,
   );
   assert.equal(
     t('settings.oth.riskyFeaturesDesc'),
-    '显示「账号」凭证管理与「模型上下文设置」入口；关闭后立即停用并重锁'
+    '开启后可按需单独启用上下文覆写、自动压缩和账号凭证入口；关闭后立即全部停用并重锁'
   );
   assert.equal(t('settings.str.mountDual'), '顶部栏');
   assert.equal(t('settings.str.mountComposer'), '输入框');

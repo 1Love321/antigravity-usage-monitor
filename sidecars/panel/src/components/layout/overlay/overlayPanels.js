@@ -144,6 +144,9 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     if (slotKey === 'context' || slotKey === 'cache_ttl') return 'ctx';
     if (
       slotKey === 'quota_auto' ||
+      slotKey === 'quota_current' ||
+      slotKey === 'gemini_quota' ||
+      slotKey === 'claude_quota' ||
       slotKey === 'gemini_5h' ||
       slotKey === 'gemini_weekly' ||
       slotKey === 'argon_weekly' ||
@@ -156,8 +159,12 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   }
 
   function mapSlotToQuotaFamily(slotKey) {
-    if (slotKey === 'gemini_5h' || slotKey === 'gemini_weekly') return 'gemini';
-    if (slotKey === 'claude_5h' || slotKey === 'claude_weekly') return 'claude';
+    if (slotKey === 'gemini_quota' || slotKey === 'gemini_5h' || slotKey === 'gemini_weekly') {
+      return 'gemini';
+    }
+    if (slotKey === 'claude_quota' || slotKey === 'claude_5h' || slotKey === 'claude_weekly') {
+      return 'claude';
+    }
     if (slotKey === 'argon_weekly') return 'argon';
     return '';
   }

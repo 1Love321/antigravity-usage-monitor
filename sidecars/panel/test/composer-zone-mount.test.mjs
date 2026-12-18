@@ -17,7 +17,10 @@ import { normalizeFullSettings } from '../backend/settings/schema.mjs';
 import { computeNextZoneLayout } from '../src/components/widgets/capsuleBarZoneDrag.js';
 import { CapsuleBarWidget } from '../src/components/widgets/CapsuleBarWidget.js';
 import { MountSettingsSection } from '../src/features/settings/MountSettingsSection.js';
-import { resolveComposerZoneTargets } from '../src/components/layout/overlayHostAnchors.js';
+import {
+  computeCapsuleLayoutState,
+  resolveComposerZoneTargets,
+} from '../src/components/layout/overlayHostAnchors.js';
 import { mountWindowOverlay } from '../src/components/layout/WindowOverlayShell.js';
 import { telemetryStore } from '../src/store/telemetryState.js';
 import { setI18nLanguage } from '../src/i18n/index.js';
@@ -1102,5 +1105,352 @@ test('Dual-bar CapsuleBarWidget animates live intra-zone slot permutation, cross
     widget?.destroy?.();
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
+  }
+});
+
+test('computeCapsuleLayoutState collapses 5-slot compact capsules progressively by real width with hysteresis', () => {
+  // Compact 5-slot composer layout (e.g. ● 1 + ◔ | 88.1 | 52.9 t/s | 4.5s | ○)
+  const compactOpts = {
+    showMulti: true,
+    hasUpdate: false,
+    slotWidths: [16, 30, 56, 32, 16],
+    multiWidth: 34,
+    multiMinimalWidth: 28,
+    capsulePadWidth: 16,
+    sepStride: 13,
+    hostGap: 2,
+  };
+  // Required widths: 5 slots = 260, 4 slots = 231, 3 slots = 186, 2 slots = 117, minimal(1) = 68
+  let st = computeCapsuleLayoutState(270, 'wide', compactOpts);
+  assert.deepEqual(st, { mode: 'wide', maxSlots: null }, 'Compact 5 slots stay wide at 270px (vs legacy 372px cliff)');
+
+  // Dropping just below 260px hides ONLY slot 5 (keeps 4 slots instead of dropping 3 at once)
+  st = computeCapsuleLayoutState(245, st, compactOpts);
+  assert.deepEqual(st, { mode: 'compact', maxSlots: 4 });
+
+  // Inside 14px restore hysteresis band (260..273px): stays at 4 slots without flickering
+  st = computeCapsuleLayoutState(268, st, compactOpts);
+  assert.deepEqual(st, { mode: 'compact', maxSlots: 4 });
+
+  // Past restore threshold (>= 274px): returns cleanly to wide
+  st = computeCapsuleLayoutState(275, st, compactOpts);
+  assert.deepEqual(st, { mode: 'wide', maxSlots: null });
+
+  // Progressive tail-slot shrinking all the way down to ring-only
+  st = computeCapsuleLayoutState(200, st, compactOpts);
+  assert.deepEqual(st, { mode: 'compact', maxSlots: 3 });
+  st = computeCapsuleLayoutState(140, st, compactOpts);
+  assert.deepEqual(st, { mode: 'compact', maxSlots: 2 });
+  st = computeCapsuleLayoutState(80, st, compactOpts);
+  assert.deepEqual(st, { mode: 'minimal', maxSlots: 1 });
+  st = computeCapsuleLayoutState(50, st, compactOpts);
+  assert.deepEqual(st, { mode: 'ring-only', maxSlots: 1 });
+
+  // Restoring from ring-only respects hysteresis per tier
+  st = computeCapsuleLayoutState(75, st, compactOpts);
+  assert.deepEqual(st, { mode: 'ring-only', maxSlots: 1 });
+  st = computeCapsuleLayoutState(84, st, compactOpts);
+  assert.deepEqual(st, { mode: 'minimal', maxSlots: 1 });
+  st = computeCapsuleLayoutState(280, st, compactOpts);
+  assert.deepEqual(st, { mode: 'wide', maxSlots: null });
+});
+
+test('WindowOverlayShell composer capsule ignores empty flex-1 spacers, stays wide for compact 5-slot bars on narrow sidebars, and shrinks progressively', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevResizeObserver = globalThis.ResizeObserver;
+  const prevMutationObserver = globalThis.MutationObserver;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+
+  const { document } = createMockDom();
+  const resizeCbs = [];
+  class FakeResizeObserver {
+    constructor(cb) {
+      resizeCbs.push(cb);
+      this.observed = new Set();
+    }
+    observe(el) {
+      this.observed.add(el);
+    }
+    disconnect() {
+      this.observed.clear();
+    }
+  }
+  class FakeMutationObserver {
+    observe() {}
+    disconnect() {}
+  }
+
+  let footerWidth = 560;
+  const dom = createV239ComposerDom(document, {
+    includeContextIndicator: false,
+    includeSendButton: true,
+  });
+  // Remove modeBtn so rightGroup matches narrow VS Code composer footer ([mic] [stop] ~62px)
+  dom.modeBtn.remove();
+  const editorEl = dom.composerCard.querySelector('[contenteditable="true"]');
+  editorEl.getBoundingClientRect = () => ({
+    left: 4,
+    top: 670,
+    right: footerWidth - 4,
+    bottom: 722,
+    width: footerWidth - 8,
+    height: 52,
+  });
+  dom.addBtn.getBoundingClientRect = () => ({
+    left: 4,
+    top: 732,
+    right: 32,
+    bottom: 760,
+    width: 28,
+    height: 28,
+  });
+  dom.voiceBtn.getBoundingClientRect = () => ({
+    left: footerWidth - 62,
+    top: 732,
+    right: footerWidth - 34,
+    bottom: 760,
+    width: 28,
+    height: 28,
+  });
+  dom.voiceBtn.parentNode.getBoundingClientRect = () => ({
+    left: footerWidth - 62,
+    top: 732,
+    right: footerWidth - 34,
+    bottom: 760,
+    width: 28,
+    height: 28,
+  });
+  dom.sendBtn.getBoundingClientRect = () => ({
+    left: footerWidth - 30,
+    top: 732,
+    right: footerWidth - 2,
+    bottom: 760,
+    width: 28,
+    height: 28,
+  });
+  dom.actionCluster.getBoundingClientRect = () => ({
+    left: footerWidth - 64,
+    top: 732,
+    right: footerWidth - 2,
+    bottom: 760,
+    width: 62,
+    height: 28,
+  });
+  dom.rightGroup.getBoundingClientRect = () => ({
+    left: footerWidth - 64,
+    top: 732,
+    right: footerWidth - 2,
+    bottom: 760,
+    width: 62,
+    height: 28,
+  });
+  // Stretch modelWrapper via flex-1 and inject an empty flex-1 spacer between left & right groups
+  dom.modelWrapper.className = 'flex flex-1 items-center gap-0 min-w-0';
+  dom.modelWrapper.getBoundingClientRect = () => ({
+    left: 40,
+    top: 732,
+    right: 360,
+    bottom: 760,
+    width: 320,
+    height: 28,
+  });
+  dom.modelBtn.getBoundingClientRect = () => ({
+    left: 40,
+    top: 732,
+    right: 220,
+    bottom: 760,
+    width: 180,
+    height: 28,
+  });
+  const emptySpacer = document.createElement('div');
+  emptySpacer.className = 'flex-1';
+  emptySpacer.getBoundingClientRect = () => ({
+    left: 224,
+    top: 732,
+    right: footerWidth - 68,
+    bottom: 760,
+    width: Math.max(0, footerWidth - 292),
+    height: 28,
+  });
+  dom.footer.insertBefore(emptySpacer, dom.rightGroup);
+  dom.footer.getBoundingClientRect = () => ({
+    left: 0,
+    top: 730,
+    right: footerWidth,
+    bottom: 762,
+    width: footerWidth,
+    height: 32,
+  });
+  dom.composerCard.getBoundingClientRect = () => ({
+    left: 0,
+    top: 660,
+    right: footerWidth,
+    bottom: 770,
+    width: footerWidth,
+    height: 110,
+  });
+
+  const windowObj = {
+    innerWidth: footerWidth,
+    innerHeight: 800,
+    location: { pathname: '/c/11111111-2222-3333-4444-555555555555', search: '' },
+    __AGUsageMonitorBridge: {
+      port: 0,
+      token: '',
+      bundleVersion: '1.6.4-test',
+      stylesCss: '',
+    },
+    getComputedStyle: (el) => {
+      const cls = String(el?.className || '');
+      if (cls.includes('agy-composer-footer')) {
+        return { display: 'flex', flexDirection: 'row', justifyContent: 'space-between', paddingLeft: '2px', paddingRight: '2px' };
+      }
+      if (cls.includes('flex-1')) {
+        return { display: 'flex', flexDirection: 'row', flexGrow: '1' };
+      }
+      if (cls.includes('flex')) {
+        return { display: 'flex', flexDirection: 'row' };
+      }
+      return { display: 'block' };
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+
+  globalThis.document = document;
+  globalThis.window = windowObj;
+  globalThis.ResizeObserver = FakeResizeObserver;
+  globalThis.MutationObserver = FakeMutationObserver;
+  globalThis.requestAnimationFrame = (fn) => {
+    fn();
+    return 0;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+  setI18nLanguage('zh-CN');
+
+  const baseTelemetry = {
+    activeConversation: {
+      cascadeId: '11111111-2222-3333-4444-555555555555',
+      title: 'Narrow Sidebar Test',
+      tps: 82.6,
+      avgTps: 82.6,
+      ttftMs: 5500,
+      avgTtftMs: 5500,
+      cacheHitRate: 0.969,
+      cacheHitPct: 96.9,
+      context: { totalTokens: 64000, limitTokens: 256000 },
+      steps: [
+        {
+          step: 1,
+          tps: 82.6,
+          ttftMs: 5500,
+          cacheHitPct: 96.9,
+          promptTokens: 64000,
+          cachedTokens: 62016,
+          completionTokens: 240,
+        },
+      ],
+      isRunning: false,
+    },
+    runningConversations: [{ cascadeId: '11111111-2222-3333-4444-555555555555', isRunning: true }],
+    quotas: {
+      pools: [{ poolKey: 'Gemini', label: 'Gemini', remainingFraction: 0.85, resetTime: '' }],
+    },
+    settings: {
+      windowMountMode: 'composer',
+      enableWindowOverlay: true,
+      capsuleHoverMode: 'overview',
+      topbarMultiSessionMode: 'show',
+      showTopbarMultiSession: true,
+      multiSessionCapsuleStyle: 'compact_count',
+      topbarCapsuleSlots: ['context', 'cache_hit', 'tps', 'ttft', 'gemini_5h'],
+      capsuleSlotConfigs: {
+        context: { density: 'compact', graphic: 'ring' },
+        cache_hit: { density: 'compact', graphic: 'text' },
+        ttft: { density: 'compact', graphic: 'text' },
+        gemini_5h: { density: 'compact', graphic: 'ring' },
+      },
+      capsuleItemZones: {},
+    },
+    cloudStatus: { updateAvailable: false },
+  };
+  telemetryStore.setState({ telemetry: baseTelemetry, syncState: 'synced' }, { sync: true });
+
+  let ov = null;
+  try {
+    ov = mountWindowOverlay();
+    const capHost = document.getElementById('ag-usage-monitor-capsule');
+    assert.ok(capHost, 'Primary composer capsule mounted');
+
+    // Attach realistic measured DOM widths matching BoyLee's 5 compact slots + ● 1
+    const capBtn = capHost.shadowRoot.querySelector('.wm-capsule-btn');
+    const multiBtn = capHost.shadowRoot.querySelector('.wm-multi-btn');
+    const activeSlots = Array.from(capBtn.querySelectorAll('.wm-cap-slot')).filter(
+      (s) => !s.hasAttribute('hidden') && s.getAttribute('data-vis-rank')
+    );
+    assert.equal(activeSlots.length, 5);
+    const slotRealWidths = [16, 30, 56, 32, 16];
+    for (let i = 0; i < activeSlots.length; i += 1) {
+      const w = slotRealWidths[i];
+      activeSlots[i].getBoundingClientRect = () => ({ left: 0, top: 0, right: w, bottom: 16, width: w, height: 16 });
+    }
+    capBtn.offsetWidth = 218;
+    capBtn.getBoundingClientRect = () => {
+      const mode = capHost.getAttribute('data-layout') || 'wide';
+      const maxS = Number(capHost.getAttribute('data-max-slots') || 0);
+      const count = mode === 'wide' ? 5 : mode === 'compact' ? maxS || 2 : 1;
+      const sum = slotRealWidths.slice(0, count).reduce((a, b) => a + b, 0);
+      const w = 16 + sum + Math.max(0, count - 1) * 13;
+      return { left: 0, top: 0, right: w, bottom: 28, width: w, height: 28 };
+    };
+    multiBtn.getBoundingClientRect = () => ({ left: 0, top: 0, right: 34, bottom: 28, width: 34, height: 28 });
+
+    const triggerResize = () => {
+      for (const cb of resizeCbs) cb();
+    };
+    // Re-trigger responsive measurement with realistic DOM metrics at narrow footerWidth = 560px
+    // hostOccupied = 28 (add) + 180 (modelBtn, NOT stretched 320px wrapper, NOT emptySpacer!) + 56 (voiceWrap + sendBtn) = 264
+    // avail = 560 - 264 - 12 = 284px >= 260px -> stays wide!
+    triggerResize();
+    assert.equal(
+      capHost.getAttribute('data-layout'),
+      'wide',
+      'Narrow 560px composer footer keeps all 5 compact slots wide instead of collapsing at 372px'
+    );
+    assert.equal(capHost.getAttribute('data-max-slots'), null);
+
+    // Narrow to 520px -> avail = 244px (< 260, >= 231) -> collapses ONLY slot 5 (keeps 4 slots)
+    footerWidth = 520;
+    triggerResize();
+    assert.equal(capHost.getAttribute('data-layout'), 'compact');
+    assert.equal(capHost.getAttribute('data-max-slots'), '4');
+
+    // Narrow to 475px -> avail = 199px (< 231, >= 186) -> collapses slots 4 & 5 (keeps 3 slots)
+    footerWidth = 475;
+    triggerResize();
+    assert.equal(capHost.getAttribute('data-layout'), 'compact');
+    assert.equal(capHost.getAttribute('data-max-slots'), '3');
+
+    // Narrow to 415px -> avail = 139px (< 186, >= 117) -> keeps 2 slots
+    footerWidth = 415;
+    triggerResize();
+    assert.equal(capHost.getAttribute('data-layout'), 'compact');
+    assert.equal(capHost.getAttribute('data-max-slots'), '2');
+
+    // Widen back to 560px -> avail = 284px >= 260 + 14 -> restores all 5 slots cleanly
+    footerWidth = 560;
+    triggerResize();
+    assert.equal(capHost.getAttribute('data-layout'), 'wide');
+    assert.equal(capHost.getAttribute('data-max-slots'), null);
+  } finally {
+    ov?.dispose?.();
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.ResizeObserver = prevResizeObserver;
+    globalThis.MutationObserver = prevMutationObserver;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancelRaf;
   }
 });

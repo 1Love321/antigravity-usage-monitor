@@ -2033,3 +2033,120 @@
     transition: none !important;
   }
 }
+
+/* --- 6. 用量统计自定义布局与自适应指标矩阵 --- */
+.cons-modules-host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.cons-standalone-toolbar {
+  padding: 8px var(--space-4);
+  gap: 6px;
+}
+
+.cons-standalone-toolbar[hidden],
+.cons-overview-toolbar-slot[hidden],
+.cons-overview-standalone-head[hidden],
+.cons-row-tok[hidden],
+.cons-row-cost[hidden],
+.cons-calls-stat[hidden],
+.cons-source-bar-hit[hidden],
+.cons-source-hover-zone[hidden],
+.cons-ranking-sort-wrap[hidden],
+.month-cost[hidden],
+.month-tok[hidden] {
+  display: none !important;
+}
+
+.cons-toolbar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cons-overview-matrix-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cons-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cons-matrix-cols, 3), minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+@media (max-width: 350px) {
+  .cons-overview-grid:not(.is-single-row) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cons-hero-num.tone-good,
+.cons-hero-cache.tone-good {
+  color: var(--metric-ok);
+}
+
+.cons-hero-num.tone-info,
+.cons-hero-cache.tone-info {
+  color: var(--metric-info);
+}
+
+.cons-hero-num.tone-warn,
+.cons-hero-cache.tone-warn {
+  color: var(--metric-warn);
+}
+
+.cons-hero-num.tone-danger,
+.cons-hero-cache.tone-danger {
+  color: var(--metric-danger);
+}
+
+.cons-hero-num.tone-accent,
+.cons-hero-cache.tone-accent {
+  color: var(--accent-primary);
+}
+
+.cons-hero-num.tone-violet,
+.cons-hero-cache.tone-violet {
+  color: var(--metric-violet);
+}
+
+.cons-hero-num.tone-rose,
+.cons-hero-cache.tone-rose {
+  color: var(--metric-rose);
+}
+
+.cons-hero-num.tone-muted,
+.cons-hero-cache.tone-muted {
+  color: var(--text-muted);
+}
+
+.cons-hero-num[data-stage-custom="1"],
+.cons-hero-cache[data-stage-custom="1"] {
+  color: var(--stage-color);
+}
+
+.model-congestion-panel.is-hide-baseline .mcr-axis-row,
+.model-congestion-panel.is-hide-baseline .mcr-row {
+  grid-template-columns: minmax(108px, 148px) minmax(0, 1fr);
+}
+
+.model-congestion-panel.is-hide-baseline .mcr-baseline,
+.model-congestion-panel.is-hide-baseline .mcr-col-base {
+  display: none;
+}
+
+@media (max-width: 400px) {
+  .model-congestion-panel.is-hide-baseline .mcr-axis-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .model-congestion-panel.is-hide-baseline .mcr-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

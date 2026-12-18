@@ -5,10 +5,14 @@ import { isSameList, hasUnusedOption, createCanvasAddSlot } from './structurePre
 import { h, patchAttr, patchClasses, patchText } from '../../core/domPatch.js';
 import { resolvePopupBoundaryRect } from '../../core/geometry.js';
 import { t } from '../../i18n/index.js';
-import { getCapsuleMetricOptions } from '../../registries/metricRegistry.js';
+import {
+  getCapsuleMetricOptions,
+  resolveQuotaSlotWindowCapabilities,
+} from '../../registries/metricRegistry.js';
 import { createDynamicWidgetHost } from '../../registries/widgetRegistry.js';
 import {
   CAPSULE_PCT_SLOT_KEYS,
+  CAPSULE_QUOTA_WINDOW_SLOT_KEYS,
   DEFAULT_CAPSULE_CLICK_ACTION,
   DEFAULT_CAPSULE_HOVER_MODE,
   DEFAULT_CONTEXT_AGENT_MODE as DEFAULT_CLIENT_CONTEXT_AGENT_MODE,
@@ -143,8 +147,12 @@ function mapCapsuleSlotToMetricKey(slotKey) {
 }
 
 function mapCapsuleSlotToQuotaFamily(slotKey) {
-  if (slotKey === 'gemini_5h' || slotKey === 'gemini_weekly') return 'gemini';
-  if (slotKey === 'claude_5h' || slotKey === 'claude_weekly') return 'claude';
+  if (slotKey === 'gemini_quota' || slotKey === 'gemini_5h' || slotKey === 'gemini_weekly') {
+    return 'gemini';
+  }
+  if (slotKey === 'claude_quota' || slotKey === 'claude_5h' || slotKey === 'claude_weekly') {
+    return 'claude';
+  }
   if (slotKey === 'argon_weekly') return 'argon';
   return '';
 }
@@ -345,6 +353,40 @@ export function MountSettingsSection({
           graphicSeg.el,
         ])
       );
+    }
+
+    if (CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)) {
+      const windowCaps = resolveQuotaSlotWindowCapabilities(slotKey, latestQuotas);
+      if (windowCaps.hasMultipleWindows) {
+        const quotaWindowSeg = SegmentedControl({
+          ariaLabel: t('settings.str.slotQuotaWindowLabel'),
+          modelValue: slotCfg.quotaWindow || 'both',
+          options: [
+            { value: 'both', label: t('settings.str.quotaWindowBoth') },
+            { value: '5h', label: t('settings.str.quotaWindow5h') },
+            { value: 'weekly', label: t('settings.str.quotaWindowWeekly') },
+          ],
+          onUpdateModelValue: (val) => {
+            hoverOptionPreview = null;
+            commitCapsuleSlotConfig(slotKey, { quotaWindow: val });
+          },
+        });
+        disposers.push(
+          bindSegmentHoverPreview(quotaWindowSeg.el, (val) =>
+            applyHoverOptionPreview(val ? { configPartial: { quotaWindow: val } } : null)
+          ),
+          () => quotaWindowSeg.destroy()
+        );
+        styleRows.push(
+          h('div', { className: 'canvas-menu-section-row' }, [
+            h('span', {
+              className: 'canvas-menu-section-label',
+              text: t('settings.str.slotQuotaWindowLabel'),
+            }),
+            quotaWindowSeg.el,
+          ])
+        );
+      }
     }
 
     if (slotKey === 'context') {
@@ -744,6 +786,9 @@ export function MountSettingsSection({
     const isCtx = slotKey === 'context' || slotKey === 'cache_ttl';
     const isQuota =
       slotKey === 'quota_auto' ||
+      slotKey === 'quota_current' ||
+      slotKey === 'gemini_quota' ||
+      slotKey === 'claude_quota' ||
       slotKey === 'gemini_5h' ||
       slotKey === 'gemini_weekly' ||
       slotKey === 'argon_weekly' ||

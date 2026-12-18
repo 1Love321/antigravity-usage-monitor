@@ -732,7 +732,8 @@ export function createStandaloneWebServer(options = {}) {
     if (
       (pathname === '/api/network-proxy' ||
         pathname === '/api/bridge/relaunch' ||
-        pathname === '/api/developer-radar') &&
+        pathname === '/api/developer-radar' ||
+        pathname === '/api/prompt-cache/auto-compact') &&
       !isLoopbackClient
     ) {
       sendResponse(

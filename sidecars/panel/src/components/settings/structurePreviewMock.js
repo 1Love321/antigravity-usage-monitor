@@ -5,12 +5,19 @@
  * multi-pool quotas, live running task + subagent, and 12 step table columns.
  */
 
-import { t } from '../../i18n/index.js';
+import { computeModelHourlyCongestionScore } from '../../../shared/telemetry-display-rules.mjs';
+import { getEffectiveLocale, t } from '../../i18n/index.js';
 
 export function buildStructurePreviewTelemetry(
   baseSettings = {},
   draftOverrides = {},
-  { includeArgonPool = false } = {}
+  {
+    includeArgonPool = false,
+    previewRange = null,
+    previewCyclePool = 'all',
+    customStartMs = 0,
+    customEndMs = 0,
+  } = {}
 ) {
   const anchorMinMs = Math.floor(Date.now() / 60000) * 60000;
   const reset5hIso = new Date(anchorMinMs + (2 * 60 + 42) * 60000).toISOString();
@@ -129,7 +136,7 @@ export function buildStructurePreviewTelemetry(
       agentLabel: t('fmt.mainAgent'),
       modelLabel: 'Gemini 4 Carbon (High)',
       modelShort: 'carbon-4-high',
-      rawModel: 'MODEL_PLACEHOLDER_M37',
+      rawModel: 'MODEL_PLACEHOLDER_M429',
       modelUpstream: 'gemini-4-carbon-high',
       upstreamModel: 'gemini-4-carbon-high',
       tokPerSec: 68.4,
@@ -199,11 +206,11 @@ export function buildStructurePreviewTelemetry(
       agentBadge: subBadge1,
       agentRole: subRole,
       agentLabel: subRole,
-      modelLabel: 'Gemini 3.8 Flash',
-      modelShort: 'flash-3.8',
-      rawModel: 'MODEL_PLACEHOLDER_M42',
-      modelUpstream: 'gemini-3.8-flash-n',
-      upstreamModel: 'gemini-3.8-flash-n',
+      modelLabel: 'Gemini 3.8 Flash (High)',
+      modelShort: 'flash-3.8-high',
+      rawModel: 'MODEL_PLACEHOLDER_M318',
+      modelUpstream: 'gemini-3.8-flash-high',
+      upstreamModel: 'gemini-3.8-flash-high',
       tokPerSec: 96.2,
       streamTokPerSec: 149.2,
       ttftSec: 0.68,
@@ -247,7 +254,7 @@ export function buildStructurePreviewTelemetry(
       baseModelUpstream: 'gemini-4-carbon-high',
       modelLabel: `Gemini 4 Carbon (High)${compactionSuffix}`,
       modelShort: `carbon-4-high${compactionSuffix}`,
-      rawModel: 'MODEL_PLACEHOLDER_M37',
+      rawModel: 'MODEL_PLACEHOLDER_M429',
       modelUpstream: `gemini-4-carbon-high${compactionSuffix}`,
       upstreamModel: 'gemini-4-carbon-high',
       tokPerSec: 46.5,
@@ -429,7 +436,7 @@ export function buildStructurePreviewTelemetry(
     totalTokens: 1434500,
     latestModelLabel: 'Gemini 4 Carbon (High)',
     latestModelShort: 'carbon-4-high',
-    latestRawModel: 'MODEL_PLACEHOLDER_M37',
+    latestRawModel: 'MODEL_PLACEHOLDER_M429',
     latestUpstreamModel: 'gemini-4-carbon-high',
     activeModelLabel: 'Gemini 4 Carbon (High)',
     activeModelShort: 'carbon-4-high',
@@ -437,7 +444,7 @@ export function buildStructurePreviewTelemetry(
     sessionUnpricedCalls: 0,
     modelBreakdown: [
       {
-        modelKey: 'MODEL_PLACEHOLDER_M37',
+        modelKey: 'MODEL_PLACEHOLDER_M429',
         modelShort: 'carbon-4-high',
         modelLabel: 'Gemini 4 Carbon (High)',
         modelUpstream: 'gemini-4-carbon-high',
@@ -489,21 +496,21 @@ export function buildStructurePreviewTelemetry(
     cacheReadTokens: 280000,
     outputTokens: 6300,
     totalTokens: 320300,
-    latestModelLabel: 'Gemini 3.8 Flash',
-    latestModelShort: 'flash-3.8',
-    latestRawModel: 'MODEL_PLACEHOLDER_M42',
-    latestUpstreamModel: 'gemini-3.8-flash-n',
-    activeModelLabel: 'Gemini 3.8 Flash',
-    activeModelShort: 'flash-3.8',
-    activeModelUpstream: 'gemini-3.8-flash-n',
+    latestModelLabel: 'Gemini 3.8 Flash (High)',
+    latestModelShort: 'flash-3.8-high',
+    latestRawModel: 'MODEL_PLACEHOLDER_M318',
+    latestUpstreamModel: 'gemini-3.8-flash-high',
+    activeModelLabel: 'Gemini 3.8 Flash (High)',
+    activeModelShort: 'flash-3.8-high',
+    activeModelUpstream: 'gemini-3.8-flash-high',
     sessionUnpricedCalls: 0,
     modelBreakdown: [
       {
-        modelKey: 'MODEL_PLACEHOLDER_M42',
-        modelShort: 'flash-3.8',
-        modelLabel: 'Gemini 3.8 Flash',
-        modelUpstream: 'gemini-3.8-flash-n',
-        upstreamModel: 'gemini-3.8-flash-n',
+        modelKey: 'MODEL_PLACEHOLDER_M318',
+        modelShort: 'flash-3.8-high',
+        modelLabel: 'Gemini 3.8 Flash (High)',
+        modelUpstream: 'gemini-3.8-flash-high',
+        upstreamModel: 'gemini-3.8-flash-high',
         calls: 8,
         inputTokens: 34000,
         cacheReadTokens: 280000,
@@ -547,8 +554,1243 @@ export function buildStructurePreviewTelemetry(
     sparklineSteps: mockSparklineSteps,
   };
 
+  const mockDayMs = 86_400_000;
+  const mockHourMs = 3_600_000;
+  const isZhLocale = String(getEffectiveLocale() || '').toLowerCase().startsWith('zh');
+  const rawMockDefaultRange = String(mergedSettings.consumptionDefaultRange || 'last');
+  const rawMockRanges = Array.isArray(mergedSettings.consumptionTimeRanges) && mergedSettings.consumptionTimeRanges.length > 0
+    ? mergedSettings.consumptionTimeRanges
+    : ['cycle', 'today', '24h', '7d', '14d', '30d', 'all', 'custom'];
+  const explicitPreviewRange =
+    typeof previewRange === 'string' && rawMockRanges.includes(previewRange) ? previewRange : '';
+  const previewRangeKey =
+    explicitPreviewRange ||
+    (rawMockDefaultRange !== 'last' && rawMockRanges.includes(rawMockDefaultRange)
+      ? rawMockDefaultRange
+      : rawMockRanges.includes('14d')
+        ? '14d'
+        : rawMockRanges[0] || '14d');
+
+  const rawCustomStart = Number(customStartMs || 0);
+  const rawCustomEnd = Number(customEndMs || 0);
+  const resolvedCustomEndMs =
+    previewRangeKey === 'custom' && rawCustomEnd > 0 ? rawCustomEnd : anchorMinMs;
+  const resolvedCustomStartMs =
+    previewRangeKey === 'custom' && rawCustomStart > 0 && rawCustomStart < resolvedCustomEndMs
+      ? rawCustomStart
+      : resolvedCustomEndMs - 6 * mockDayMs;
+  const customSpanHours = Math.max(
+    1,
+    Math.round((resolvedCustomEndMs - resolvedCustomStartMs) / mockHourMs)
+  );
+  const customSpanDays = Math.max(1, Math.ceil(customSpanHours / 24));
+
+  const rangeScaleByKey = {
+    today: 0.045,
+    '24h': 0.062,
+    cycle: 0.48,
+    '7d': 0.47,
+    '14d': 1.0,
+    '30d': 2.1,
+    all: 3.95,
+    custom: Math.max(0.03, Math.min(4.5, customSpanDays / 14)),
+  };
+  const activeRangeScale = rangeScaleByKey[previewRangeKey] ?? 1.0;
+
+  // Calibrated from real heavy-agent usage profiles (14d baseline ≈ 1.43B tokens / ~5,950 calls):
+  // - Strong power-law head (top 2 models ≈ 84%, realistic sparse tail across remaining catalog models);
+  // - Real agent prompt-cache structure (cacheRead 91–96.7%, fresh input 3–8%, output 0.6–1.2%);
+  // - Exact USD cost & cache savings computed from pricing-catalog.json rates (per 1M tokens).
+  const buildCatalogConsModel = ({
+    modelKey,
+    label,
+    shortName,
+    rawModel,
+    upstreamModel,
+    calls,
+    totalTokens,
+    cacheReadShare,
+    outputShare,
+    thinkOfOutput = 0.42,
+    rates,
+    avgTokPerSec,
+    avgTtftSec,
+    baselineTtftSec,
+    baselineP90TtftSec,
+    radarPattern,
+    minRangeTier = 0,
+  }) => {
+    const cacheReadTokens = Math.round(totalTokens * cacheReadShare);
+    const outputTokens = Math.max(400, Math.round(totalTokens * outputShare));
+    const inputTokens = Math.max(1000, totalTokens - cacheReadTokens - outputTokens);
+    const thinkingTokens = Math.round(outputTokens * thinkOfOutput);
+    const responseTokens = Math.max(0, outputTokens - thinkingTokens);
+    const promptTokens = inputTokens + cacheReadTokens;
+    const cacheHitPct = promptTokens > 0 ? +((cacheReadTokens / promptTokens) * 100).toFixed(1) : 0;
+    const costUsd = +(
+      (inputTokens * rates.input + cacheReadTokens * rates.cache + outputTokens * rates.output) /
+      1_000_000
+    ).toFixed(2);
+    const savedCostUsd = +(
+      (cacheReadTokens * Math.max(0, rates.input - rates.cache)) /
+      1_000_000
+    ).toFixed(2);
+    return {
+      modelKey,
+      label,
+      shortName,
+      rawModel,
+      upstreamModel,
+      calls,
+      inputTokens,
+      cacheReadTokens,
+      thinkingTokens,
+      responseTokens,
+      outputTokens,
+      totalTokens,
+      costUsd,
+      savedCostUsd,
+      cacheHitPct,
+      avgTokPerSec,
+      avgTtftSec,
+      baselineTtftSec,
+      baselineP90TtftSec,
+      radarPattern,
+      minRangeTier,
+      speedSamples: Math.max(1, Math.round(calls * 0.985)),
+      ttftSamples: Math.max(1, Math.round(calls * 0.985)),
+      unpricedCalls: 0,
+      _rates: rates,
+    };
+  };
+
+  // Independent per-model 24h congestion fingerprints (00..23):
+  // '.' = no samples (sleep 05-08 or unused hour), 'g' = smooth, 'y' = mild, 'o' = slow, 'r' = congested.
+  // No diagonal phase-shifting across rows; head models are dense, long-tail models are naturally sparse.
+  const baseMockConsModels = [
+    buildCatalogConsModel({
+      modelKey: 'MODEL_PLACEHOLDER_M535',
+      label: 'Gemini 4 Neon (XHigh)',
+      shortName: 'neon-4-xhigh',
+      rawModel: 'MODEL_PLACEHOLDER_M535',
+      upstreamModel: 'gemini-4-neon-xhigh',
+      calls: 3640,
+      totalTokens: 912_600_000,
+      cacheReadShare: 0.959,
+      outputShare: 0.0062,
+      thinkOfOutput: 0.41,
+      rates: { input: 3, cache: 0.15, output: 15 },
+      avgTokPerSec: 70.4,
+      avgTtftSec: 10.8,
+      baselineTtftSec: 7.8,
+      baselineP90TtftSec: 18.6,
+      radarPattern: 'gygggy...oyyyogygyoygggy',
+      minRangeTier: 0,
+    }),
+    buildCatalogConsModel({
+      modelKey: 'MODEL_PLACEHOLDER_M429',
+      label: 'Gemini 4 Carbon (High)',
+      shortName: 'carbon-4-high',
+      rawModel: 'MODEL_PLACEHOLDER_M429',
+      upstreamModel: 'gemini-4-carbon-high',
+      calls: 1180,
+      totalTokens: 286_400_000,
+      cacheReadShare: 0.951,
+      outputShare: 0.0068,
+      thinkOfOutput: 0.44,
+      rates: { input: 4, cache: 0.2, output: 20 },
+      avgTokPerSec: 51.6,
+      avgTtftSec: 15.4,
+      baselineTtftSec: 11.2,
+      baselineP90TtftSec: 36.4,
+      radarPattern: 'oygggy...yyorrrroyoyyroo',
+      minRangeTier: 0,
+    }),
+    buildCatalogConsModel({
+      modelKey: 'MODEL_PLACEHOLDER_M525',
+      label: 'Gemini 4 Hydrogen (High)',
+      shortName: 'hydrogen-4-high',
+      rawModel: 'MODEL_PLACEHOLDER_M525',
+      upstreamModel: 'gemini-4-hydrogen-high',
+      calls: 412,
+      totalTokens: 82_500_000,
+      cacheReadShare: 0.922,
+      outputShare: 0.0095,
+      thinkOfOutput: 0.34,
+      rates: { input: 1.5, cache: 0.075, output: 7.5 },
+      avgTokPerSec: 94.2,
+      avgTtftSec: 5.1,
+      baselineTtftSec: 4.0,
+      baselineP90TtftSec: 9.2,
+      radarPattern: 'ggg........or.g.....gg.g',
+      minRangeTier: 0,
+    }),
+    buildCatalogConsModel({
+      modelKey: 'MODEL_PLACEHOLDER_M318',
+      label: 'Gemini 3.8 Flash (High)',
+      shortName: 'flash-3.8-high',
+      rawModel: 'MODEL_PLACEHOLDER_M318',
+      upstreamModel: 'gemini-3.8-flash-high',
+      calls: 318,
+      totalTokens: 56_800_000,
+      cacheReadShare: 0.902,
+      outputShare: 0.011,
+      thinkOfOutput: 0.32,
+      rates: { input: 0.75, cache: 0.075, output: 3.75 },
+      avgTokPerSec: 84.6,
+      avgTtftSec: 6.4,
+      baselineTtftSec: 4.8,
+      baselineP90TtftSec: 11.4,
+      radarPattern: '.g........ggy.gyog...gg.',
+      minRangeTier: 1,
+    }),
+    buildCatalogConsModel({
+      modelKey: 'MODEL_PLACEHOLDER_M402',
+      label: 'Claude Opus 5.5 (High)',
+      shortName: 'opus-5.5-high',
+      rawModel: 'MODEL_PLACEHOLDER_M402',
+      upstreamModel: 'claude-opus-5-5-high',
+      calls: 146,
+      totalTokens: 36_400_000,
+      cacheReadShare: 0.931,
+      outputShare: 0.0085,
+      thinkOfOutput: 0.48,
+      rates: { input: 4, cache: 0.2, output: 20 },
+      avgTokPerSec: 68.5,
+      avgTtftSec: 2.8,
+      baselineTtftSec: 2.4,
+      baselineP90TtftSec: 4.1,
+      radarPattern: '.g........g...gy....g.g.',
+      minRangeTier: 1,
+    }),
+    buildCatalogConsModel({
+      modelKey: 'MODEL_PLACEHOLDER_M417',
+      label: 'Gemini 4 Argon (High)',
+      shortName: 'argon-4-high',
+      rawModel: 'MODEL_PLACEHOLDER_M417',
+      upstreamModel: 'gemini-4-argon-high',
+      calls: 108,
+      totalTokens: 24_800_000,
+      cacheReadShare: 0.916,
+      outputShare: 0.008,
+      thinkOfOutput: 0.45,
+      rates: { input: 4, cache: 0.2, output: 20 },
+      avgTokPerSec: 48.2,
+      avgTtftSec: 16.8,
+      baselineTtftSec: 12.6,
+      baselineP90TtftSec: 34.0,
+      radarPattern: '.............or.o....yoy',
+      minRangeTier: 1,
+    }),
+    buildCatalogConsModel({
+      modelKey: 'MODEL_PLACEHOLDER_M405',
+      label: 'Claude Sonnet 5.5 (High)',
+      shortName: 'sonnet-5.5-high',
+      rawModel: 'MODEL_PLACEHOLDER_M405',
+      upstreamModel: 'claude-sonnet-5-5-high',
+      calls: 78,
+      totalTokens: 16_200_000,
+      cacheReadShare: 0.918,
+      outputShare: 0.0095,
+      thinkOfOutput: 0.38,
+      rates: { input: 2, cache: 0.1, output: 10 },
+      avgTokPerSec: 74.3,
+      avgTtftSec: 2.6,
+      baselineTtftSec: 2.3,
+      baselineP90TtftSec: 3.8,
+      radarPattern: '...........g...g...g..g.',
+      minRangeTier: 2,
+    }),
+    buildCatalogConsModel({
+      modelKey: 'MODEL_PLACEHOLDER_M26',
+      label: 'Claude Opus 4.6 (Thinking)',
+      shortName: 'opus-4.6',
+      rawModel: 'MODEL_PLACEHOLDER_M26',
+      upstreamModel: 'claude-opus-4-6-thinking',
+      calls: 36,
+      totalTokens: 8_400_000,
+      cacheReadShare: 0.905,
+      outputShare: 0.0105,
+      thinkOfOutput: 0.5,
+      rates: { input: 5, cache: 0.5, output: 25 },
+      avgTokPerSec: 54.8,
+      avgTtftSec: 3.1,
+      baselineTtftSec: 2.5,
+      baselineP90TtftSec: 4.4,
+      radarPattern: '..............gg.......g',
+      minRangeTier: 2,
+    }),
+    buildCatalogConsModel({
+      modelKey: 'gpt-5.4',
+      label: 'GPT-5.4',
+      shortName: 'gpt-5.4',
+      rawModel: 'gpt-5.4',
+      upstreamModel: 'gpt-5.4',
+      calls: 24,
+      totalTokens: 4_100_000,
+      cacheReadShare: 0.872,
+      outputShare: 0.013,
+      thinkOfOutput: 0.36,
+      rates: { input: 2.5, cache: 0.25, output: 15 },
+      avgTokPerSec: 64.2,
+      avgTtftSec: 3.4,
+      baselineTtftSec: 2.8,
+      baselineP90TtftSec: 5.2,
+      radarPattern: '..........g......y...g..',
+      minRangeTier: 2,
+    }),
+    buildCatalogConsModel({
+      modelKey: 'gpt-6.2-astra',
+      label: 'GPT-6.2 Astra',
+      shortName: 'gpt-6.2-astra',
+      rawModel: 'gpt-6.2-astra',
+      upstreamModel: 'gpt-6.2-astra',
+      calls: 12,
+      totalTokens: 2_200_000,
+      cacheReadShare: 0.858,
+      outputShare: 0.015,
+      thinkOfOutput: 0.44,
+      rates: { input: 8, cache: 0.4, output: 40 },
+      avgTokPerSec: 58.9,
+      avgTtftSec: 4.2,
+      baselineTtftSec: 3.5,
+      baselineP90TtftSec: 6.4,
+      radarPattern: '................g.....y.',
+      minRangeTier: 2,
+    }),
+  ];
+
+  // Shorter windows naturally use fewer distinct models (e.g., today/24h only touch active primary models)
+  const rangeModelTier =
+    previewRangeKey === 'today' || previewRangeKey === '24h'
+      ? 0
+      : previewRangeKey === '7d' || previewRangeKey === 'cycle'
+        ? 1
+        : previewRangeKey === 'custom' && customSpanDays <= 2
+          ? 0
+          : previewRangeKey === 'custom' && customSpanDays <= 7
+            ? 1
+            : 2;
+
+  const rangeEligibleModels =
+    previewRangeKey === 'cycle' && previewCyclePool && previewCyclePool !== 'all'
+      ? baseMockConsModels.filter((m) => {
+          const isGemini = /^gemini/i.test(m.upstreamModel || m.label);
+          if (previewCyclePool === 'Gemini') return isGemini;
+          if (previewCyclePool === 'Claude & GPT') return !isGemini;
+          if (previewCyclePool === 'Argon') return /argon/i.test(m.upstreamModel || m.label);
+          return true;
+        })
+      : baseMockConsModels.filter((m) => m.minRangeTier <= rangeModelTier);
+  const activeBaseModels = rangeEligibleModels.length > 0 ? rangeEligibleModels : baseMockConsModels;
+
+  const stripInternalModelMeta = (m) => {
+    const { _rates, radarPattern, minRangeTier, baselineTtftSec, baselineP90TtftSec, ...pub } = m;
+    return pub;
+  };
+
+  const scaledInternalModels =
+    activeRangeScale === 1
+      ? activeBaseModels
+      : activeBaseModels.map((m) => {
+          const inputTokens = Math.max(1000, Math.round(m.inputTokens * activeRangeScale));
+          const cacheReadTokens = Math.max(0, Math.round(m.cacheReadTokens * activeRangeScale));
+          const thinkingTokens = Math.max(0, Math.round(m.thinkingTokens * activeRangeScale));
+          const responseTokens = Math.max(200, Math.round(m.responseTokens * activeRangeScale));
+          const outputTokens = thinkingTokens + responseTokens;
+          const totalTokens = inputTokens + cacheReadTokens + outputTokens;
+          const calls = Math.max(1, Math.round(m.calls * activeRangeScale));
+          const rates = m._rates;
+          const costUsd = +(
+            (inputTokens * rates.input + cacheReadTokens * rates.cache + outputTokens * rates.output) /
+            1_000_000
+          ).toFixed(2);
+          const savedCostUsd = +(
+            (cacheReadTokens * Math.max(0, rates.input - rates.cache)) /
+            1_000_000
+          ).toFixed(2);
+          const pTok = inputTokens + cacheReadTokens;
+          return {
+            ...m,
+            calls,
+            inputTokens,
+            cacheReadTokens,
+            thinkingTokens,
+            responseTokens,
+            outputTokens,
+            totalTokens,
+            costUsd,
+            savedCostUsd,
+            cacheHitPct: pTok > 0 ? +((cacheReadTokens / pTok) * 100).toFixed(1) : 0,
+            speedSamples: Math.max(1, Math.round(m.speedSamples * activeRangeScale)),
+            ttftSamples: Math.max(1, Math.round(m.ttftSamples * activeRangeScale)),
+          };
+        });
+
+  const mockConsModels = scaledInternalModels.map(stripInternalModelMeta);
+
+  const pickConsModel = (idx) => mockConsModels[idx % mockConsModels.length] || mockConsModels[0];
+
+  const mockAcctTotals = mockConsModels.reduce(
+    (acc, m) => {
+      acc.totalTokens += m.totalTokens;
+      acc.inputTokens += m.inputTokens;
+      acc.cacheReadTokens += m.cacheReadTokens;
+      acc.outputTokens += m.outputTokens;
+      acc.thinkingTokens += m.thinkingTokens;
+      acc.responseTokens += m.responseTokens;
+      acc.costUsd += m.costUsd;
+      acc.savedCostUsd += m.savedCostUsd;
+      acc.calls += m.calls;
+      return acc;
+    },
+    {
+      totalTokens: 0,
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 0,
+      thinkingTokens: 0,
+      responseTokens: 0,
+      costUsd: 0,
+      savedCostUsd: 0,
+      calls: 0,
+    }
+  );
+  mockAcctTotals.costUsd = +mockAcctTotals.costUsd.toFixed(2);
+  mockAcctTotals.savedCostUsd = +mockAcctTotals.savedCostUsd.toFixed(2);
+  const mockPromptTot = mockAcctTotals.inputTokens + mockAcctTotals.cacheReadTokens;
+  mockAcctTotals.cacheHitPct =
+    mockPromptTot > 0 ? +((mockAcctTotals.cacheReadTokens / mockPromptTot) * 100).toFixed(1) : 0;
+
+  const isHourlyPreviewRange =
+    previewRangeKey === 'today' ||
+    previewRangeKey === '24h' ||
+    (previewRangeKey === 'custom' && customSpanHours <= 48);
+  const todayStartDate = new Date(anchorMinMs);
+  todayStartDate.setHours(0, 0, 0, 0);
+  const todayStartMs = todayStartDate.getTime();
+  const todayCurrentHour = new Date(anchorMinMs).getHours();
+  const previewHourlyCount =
+    previewRangeKey === 'today'
+      ? Math.max(1, todayCurrentHour + 1)
+      : previewRangeKey === 'custom'
+        ? Math.min(48, Math.max(4, customSpanHours))
+        : 24;
+  const previewDayCount =
+    previewRangeKey === 'custom'
+      ? Math.min(365, Math.max(2, customSpanDays))
+      : previewRangeKey === 'all'
+        ? 120
+        : previewRangeKey === '30d'
+          ? 30
+          : previewRangeKey === '7d' || previewRangeKey === 'cycle'
+            ? 7
+            : 14;
+  const mockConsEndMs = previewRangeKey === 'custom' ? resolvedCustomEndMs : anchorMinMs;
+  const mockConsStartMs =
+    previewRangeKey === 'custom'
+      ? resolvedCustomStartMs
+      : previewRangeKey === 'today'
+        ? todayStartMs
+        : isHourlyPreviewRange
+          ? anchorMinMs - (previewHourlyCount - 1) * mockHourMs
+          : anchorMinMs - (previewDayCount - 1) * mockDayMs;
+
+  const buildBucketModels = (bucketTokens, bucketCalls, weightedModels) => {
+    const safeTotal = Math.max(0, Math.round(Number(bucketTokens) || 0));
+    const safeCalls = Math.max(0, Math.round(Number(bucketCalls) || 0));
+    if (!Array.isArray(weightedModels) || weightedModels.length === 0 || safeTotal <= 0) return [];
+    const seen = new Set();
+    const unique = [];
+    for (const entry of weightedModels) {
+      if (!entry?.model || seen.has(entry.model.modelKey)) continue;
+      seen.add(entry.model.modelKey);
+      unique.push(entry);
+    }
+    if (unique.length === 0) return [];
+    const weightSum = unique.reduce((s, x) => s + Math.max(0, Number(x.weight) || 0), 0) || 1;
+    let remTok = safeTotal;
+    let remCalls = safeCalls;
+    return unique.map((entry, idx) => {
+      const m = entry.model;
+      const isLast = idx === unique.length - 1;
+      const share = Math.max(0, Number(entry.weight) || 0) / weightSum;
+      const mTok = isLast ? Math.max(0, remTok) : Math.max(0, Math.round(safeTotal * share));
+      remTok -= mTok;
+      const mCalls = isLast
+        ? Math.max(1, remCalls)
+        : Math.max(1, Math.min(Math.max(1, remCalls - (unique.length - 1 - idx)), Math.round(safeCalls * share)));
+      remCalls -= mCalls;
+      const baseTok = Math.max(1, Number(m.totalTokens) || 1);
+      const inRatio = Number(m.inputTokens || 0) / baseTok;
+      const cacheRatio = Number(m.cacheReadTokens || 0) / baseTok;
+      const thinkRatio = Number(m.thinkingTokens || 0) / baseTok;
+      const iTok = Math.round(mTok * inRatio);
+      const cTok = Math.round(mTok * cacheRatio);
+      const oTok = Math.max(0, mTok - iTok - cTok);
+      const tTok = Math.min(oTok, Math.round(mTok * thinkRatio));
+      const rTok = Math.max(0, oTok - tTok);
+      return {
+        ...m,
+        totalTokens: mTok,
+        inputTokens: iTok,
+        cacheReadTokens: cTok,
+        thinkingTokens: tTok,
+        responseTokens: rTok,
+        outputTokens: oTok,
+        calls: mCalls,
+      };
+    });
+  };
+
+  // Real developer circadian rhythm: late-night finish, 04-08 sleep gap, morning/afternoon/evening bursts
+  const hourlyActivityWeights = [
+    0.18, 0.42, 0.95, 1.38, 0, 0, 0, 0,
+    0, 0.88, 1.24, 2.05, 0.34, 0.48, 1.12, 1.56,
+    1.84, 0.92, 0.26, 0.45, 0.78, 1.44, 0.52, 0.24,
+  ];
+  // Real non-uniform daily intensity profile (sprint days, normal days, quiet rest days, occasional zero day)
+  const dailyActivityWeights = [
+    1.08, 0.66, 0.48, 0.96, 1.38, 0.64, 0.98, 1.46, 0.92, 0.47, 1.86, 0.29, 0.09, 0.08, 0.58,
+    1.28, 1.14, 1.65, 1.32, 0.84, 0.54, 0.19, 0.1, 0, 1.12, 0.72, 1.44, 0.86, 0.34, 1.18,
+  ];
+
+  const trendRawWeights = isHourlyPreviewRange
+    ? Array.from({ length: previewHourlyCount }, (_, idx) => {
+        const startMs = mockConsStartMs + idx * mockHourMs;
+        const h = new Date(startMs).getHours();
+        return hourlyActivityWeights[h] ?? 0;
+      })
+    : Array.from({ length: previewDayCount }, (_, idx) => {
+        // Align the tail of the sequence to recent real-like sprint/rest cadence
+        const tailOffset = dailyActivityWeights.length - (previewDayCount - idx);
+        if (tailOffset >= 0 && tailOffset < dailyActivityWeights.length) {
+          return dailyActivityWeights[tailOffset];
+        }
+        const cycleIdx = ((idx * 7 + 3) % dailyActivityWeights.length);
+        return idx % 19 === 6 ? 0 : dailyActivityWeights[cycleIdx];
+      });
+  const trendWeightSum = trendRawWeights.reduce((s, w) => s + w, 0) || 1;
+  const lastActiveTrendIdx = (() => {
+    for (let i = trendRawWeights.length - 1; i >= 0; i -= 1) {
+      if (trendRawWeights[i] > 0) return i;
+    }
+    return trendRawWeights.length - 1;
+  })();
+
+  const acctInRatio = mockAcctTotals.totalTokens > 0 ? mockAcctTotals.inputTokens / mockAcctTotals.totalTokens : 0.036;
+  const acctCacheRatio = mockAcctTotals.totalTokens > 0 ? mockAcctTotals.cacheReadTokens / mockAcctTotals.totalTokens : 0.957;
+  const acctThinkRatio = mockAcctTotals.outputTokens > 0 ? mockAcctTotals.thinkingTokens / mockAcctTotals.outputTokens : 0.42;
+
+  let remTrendTok = mockAcctTotals.totalTokens;
+  let remTrendCost = mockAcctTotals.costUsd;
+  let remTrendCalls = mockAcctTotals.calls;
+  const pad2 = (n) => String(n).padStart(2, '0');
+
+  const mockTrendSeries = trendRawWeights.map((w, idx) => {
+    const startMs = isHourlyPreviewRange
+      ? mockConsStartMs + idx * mockHourMs
+      : mockConsStartMs + idx * mockDayMs;
+    const d = new Date(startMs);
+    const label = isHourlyPreviewRange
+      ? `${pad2(d.getHours())}:00`
+      : `${d.getMonth() + 1}/${d.getDate()}`;
+    const endMs = startMs + (isHourlyPreviewRange ? mockHourMs : mockDayMs) - 1;
+    if (!(w > 0)) {
+      return {
+        label,
+        startMs,
+        endMs,
+        granularity: isHourlyPreviewRange ? 'hour' : 'day',
+        tokens: 0,
+        inputTokens: 0,
+        cacheReadTokens: 0,
+        thinkingTokens: 0,
+        responseTokens: 0,
+        outputTokens: 0,
+        costUsd: 0,
+        calls: 0,
+        models: [],
+      };
+    }
+    const isLastActive = idx === lastActiveTrendIdx;
+    const share = w / trendWeightSum;
+    const tok = isLastActive ? Math.max(0, remTrendTok) : Math.max(1000, Math.round(mockAcctTotals.totalTokens * share));
+    const costUsd = isLastActive ? Math.max(0, +remTrendCost.toFixed(2)) : +(mockAcctTotals.costUsd * share).toFixed(2);
+    const calls = isLastActive ? Math.max(1, remTrendCalls) : Math.max(1, Math.round(mockAcctTotals.calls * share));
+    remTrendTok = Math.max(0, remTrendTok - tok);
+    remTrendCost = Math.max(0, remTrendCost - costUsd);
+    remTrendCalls = Math.max(0, remTrendCalls - calls);
+    const cTok = Math.round(tok * acctCacheRatio);
+    const iTok = Math.round(tok * acctInRatio);
+    const oTok = Math.max(200, tok - cTok - iTok);
+    const tTok = Math.round(oTok * acctThinkRatio);
+    const rTok = Math.max(0, oTok - tTok);
+    const bucketModelWeights = [
+      { model: pickConsModel(0), weight: 0.64 },
+      { model: pickConsModel(1), weight: 0.21 },
+      { model: pickConsModel(2), weight: 0.09 },
+      ...(mockConsModels.length > 3 ? [{ model: pickConsModel(3), weight: 0.06 }] : []),
+    ];
+    return {
+      label,
+      startMs,
+      endMs,
+      granularity: isHourlyPreviewRange ? 'hour' : 'day',
+      tokens: tok,
+      inputTokens: iTok,
+      cacheReadTokens: cTok,
+      thinkingTokens: tTok,
+      responseTokens: rTok,
+      outputTokens: oTok,
+      costUsd,
+      calls,
+      models: buildBucketModels(tok, calls, bucketModelWeights),
+    };
+  });
+
+  // Per-model 24h congestion radar built from independent real-world sparsity & latency patterns.
+  // Each active hour is scored through the exact shared `computeModelHourlyCongestionScore()` formula.
+  const mockModelCongestion = scaledInternalModels.map((m, mIdx) => {
+    let totalRl = 0;
+    let totalSevere = 0;
+    const baselineTtftSec = m.baselineTtftSec || m.avgTtftSec;
+    const baselineP90TtftSec = m.baselineP90TtftSec || +(baselineTtftSec * 2.1).toFixed(2);
+    const baselineSamples = m.ttftSamples;
+    const pattern = String(m.radarPattern || '........................').padEnd(24, '.');
+    const activeHours = [];
+    for (let h = 0; h < 24; h += 1) {
+      if (previewRangeKey === 'today' && h > todayCurrentHour) continue;
+      if (pattern[h] !== '.') activeHours.push(h);
+    }
+    const activeCount = Math.max(1, activeHours.length);
+    const hourWeightSum =
+      activeHours.reduce((s, h) => s + (hourlyActivityWeights[h] || 0.35), 0) || activeCount;
+
+    const hourly = Array.from({ length: 24 }, (_, hour) => {
+      const code = previewRangeKey === 'today' && hour > todayCurrentHour ? '.' : pattern[hour];
+      if (!code || code === '.') {
+        return {
+          hour,
+          calls: 0,
+          ttftSamples: 0,
+          p50TtftSec: null,
+          p90TtftSec: null,
+          avgTtftSec: null,
+          avgTps: null,
+          speedTokens: 0,
+          speedSeconds: 0,
+          rateLimitCount: 0,
+          severeAnomalyCount: 0,
+          anomalyRatePct: 0,
+          congestionScore: null,
+        };
+      }
+      const hWeight = hourlyActivityWeights[hour] || 0.35;
+      const calls = Math.max(3, Math.round((m.calls * hWeight) / hourWeightSum));
+      // Target realistic p50/p90 latency around the model's real baseline so score lands cleanly in each tier
+      const isSlowBaseline = baselineTtftSec >= 7;
+      let p50TtftSec;
+      let p90TtftSec;
+      let rl = 0;
+      let sev = 0;
+      let tpsMult = 1.02;
+      if (code === 'g') {
+        p50TtftSec = +(Math.min(baselineTtftSec * 0.88, 7.6)).toFixed(2);
+        p90TtftSec = +(Math.min(baselineTtftSec * 1.18, 12.2)).toFixed(2);
+        tpsMult = 1.04;
+      } else if (code === 'y') {
+        p50TtftSec = +(isSlowBaseline ? Math.max(baselineTtftSec * 1.18, 11.8) : baselineTtftSec * 1.48).toFixed(2);
+        p90TtftSec = +(isSlowBaseline ? Math.max(baselineTtftSec * 1.75, 19.4) : baselineTtftSec * 2.15).toFixed(2);
+        tpsMult = 0.91;
+      } else if (code === 'o') {
+        p50TtftSec = +(isSlowBaseline ? Math.max(baselineTtftSec * 1.55, 17.5) : baselineTtftSec * 2.25).toFixed(2);
+        p90TtftSec = +(isSlowBaseline ? Math.max(baselineTtftSec * 2.45, 31.0) : baselineTtftSec * 3.15).toFixed(2);
+        sev = calls >= 40 ? Math.max(1, Math.round(calls * 0.02)) : 1;
+        tpsMult = 0.78;
+      } else {
+        // 'r' congested peak
+        p50TtftSec = +(isSlowBaseline ? Math.max(baselineTtftSec * 2.25, 24.8) : baselineTtftSec * 3.45).toFixed(2);
+        p90TtftSec = +(isSlowBaseline ? Math.max(baselineTtftSec * 3.55, 44.5) : baselineTtftSec * 4.85).toFixed(2);
+        rl = mIdx === 1 || mIdx === 5 ? 1 : 0;
+        sev = Math.max(2, Math.round(calls * 0.045));
+        tpsMult = 0.61;
+      }
+      totalRl += rl;
+      totalSevere += sev;
+      const ttftSamples = Math.max(3, calls - rl);
+      const avgTtftSec = +((p50TtftSec * 0.72 + p90TtftSec * 0.28)).toFixed(2);
+      const avgTps = +(m.avgTokPerSec * tpsMult).toFixed(1);
+      const speedSeconds = +(calls * 7.8).toFixed(1);
+      const speedTokens = Math.round(avgTps * speedSeconds);
+      const anomalyRatePct = calls > 0 ? +((sev / calls) * 100).toFixed(1) : 0;
+      const congestionScore = computeModelHourlyCongestionScore({
+        calls,
+        ttftSamples,
+        p50TtftSec,
+        avgTtftSec,
+        p90TtftSec,
+        baselineTtftSec,
+        baselineSamples,
+        rateLimitCount: rl,
+        severeAnomalyCount: sev,
+      });
+      return {
+        hour,
+        calls,
+        ttftSamples,
+        p50TtftSec,
+        p90TtftSec,
+        avgTtftSec,
+        avgTps,
+        speedTokens,
+        speedSeconds,
+        rateLimitCount: rl,
+        severeAnomalyCount: sev,
+        anomalyRatePct,
+        congestionScore,
+      };
+    });
+    return {
+      label: m.label,
+      shortName: m.shortName,
+      rawModel: m.rawModel,
+      upstreamModel: m.upstreamModel,
+      calls: m.calls,
+      baselineTtftSec,
+      baselineP90TtftSec,
+      baselineSamples,
+      rateLimitCount: totalRl,
+      severeAnomalyCount: totalSevere,
+      hourly,
+    };
+  });
+
+  // Annual monthly series stays anchored to the real year scale (never shrinks when switching to Today/24h!)
+  const curMonth = new Date(anchorMinMs).getMonth();
+  const baseAnnual14dTotals = baseMockConsModels.reduce(
+    (acc, m) => {
+      acc.totalTokens += m.totalTokens;
+      acc.costUsd += m.costUsd;
+      acc.calls += m.calls;
+      return acc;
+    },
+    { totalTokens: 0, costUsd: 0, calls: 0 }
+  );
+  // Real-world annual trajectory: empty before adoption, gradual ramp, quiet dip, autumn/winter sprint peaks
+  const annualMonthMultipliers = [0, 0, 0.045, 0.015, 0.29, 0.38, 0.12, 1.14, 0.41, 0.92, 2.74, 1.92];
+  const annualBasePublicModels = baseMockConsModels.map(stripInternalModelMeta);
+  const mockMonthlySeries = Array.from({ length: 12 }, (_, idx) => {
+    const monthLabel = t('cons.monthLabel', { m: idx + 1 });
+    const factor = annualMonthMultipliers[idx] || 0;
+    if (idx > curMonth || !(factor > 0)) {
+      return { month: idx + 1, label: monthLabel, totalTokens: 0, costUsd: 0, calls: 0, unpricedCalls: 0, models: [] };
+    }
+    const tot = Math.round(baseAnnual14dTotals.totalTokens * factor);
+    const cacheTok = Math.round(tot * 0.946);
+    const inTok = Math.round(tot * 0.046);
+    const outTok = Math.max(1000, tot - inTok - cacheTok);
+    const calls = Math.max(8, Math.round(baseAnnual14dTotals.calls * factor));
+    return {
+      month: idx + 1,
+      label: monthLabel,
+      totalTokens: tot,
+      inputTokens: inTok,
+      cacheReadTokens: cacheTok,
+      thinkingTokens: Math.round(outTok * 0.42),
+      responseTokens: Math.round(outTok * 0.58),
+      outputTokens: outTok,
+      costUsd: +(baseAnnual14dTotals.costUsd * factor).toFixed(2),
+      calls,
+      unpricedCalls: 0,
+      models: buildBucketModels(tot, calls, [
+        { model: annualBasePublicModels[0], weight: 0.62 },
+        { model: annualBasePublicModels[1], weight: 0.21 },
+        { model: annualBasePublicModels[2], weight: 0.08 },
+        { model: annualBasePublicModels[3], weight: 0.05 },
+        { model: annualBasePublicModels[4], weight: 0.04 },
+      ]),
+    };
+  });
+
+  const rangeLabelKeyMap = {
+    cycle: 'cons.rangeCycle',
+    today: 'cons.rangeToday',
+    '24h': 'cons.range24h',
+    '7d': 'cons.range7d',
+    '14d': 'cons.range14d',
+    '30d': 'cons.range30d',
+    all: 'cons.rangeAll',
+    custom: 'cons.rangeCustom',
+  };
+
+  const base14dFullTotals = baseMockConsModels.reduce(
+    (acc, m) => {
+      acc.totalTokens += m.totalTokens;
+      acc.inputTokens += m.inputTokens;
+      acc.cacheReadTokens += m.cacheReadTokens;
+      acc.outputTokens += m.outputTokens;
+      acc.thinkingTokens += m.thinkingTokens;
+      acc.responseTokens += m.responseTokens;
+      acc.costUsd += m.costUsd;
+      acc.savedCostUsd += m.savedCostUsd;
+      acc.calls += m.calls;
+      return acc;
+    },
+    {
+      totalTokens: 0,
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 0,
+      thinkingTokens: 0,
+      responseTokens: 0,
+      costUsd: 0,
+      savedCostUsd: 0,
+      calls: 0,
+    }
+  );
+  const base14dPrompt = base14dFullTotals.inputTokens + base14dFullTotals.cacheReadTokens;
+  const base14dCacheHit =
+    base14dPrompt > 0 ? +((base14dFullTotals.cacheReadTokens / base14dPrompt) * 100).toFixed(1) : 0;
+
+  const scaleAccountTotals = (factor) => {
+    const totalTokens = Math.round(base14dFullTotals.totalTokens * factor);
+    const inputTokens = Math.round(base14dFullTotals.inputTokens * factor);
+    const cacheReadTokens = Math.round(base14dFullTotals.cacheReadTokens * factor);
+    const outputTokens = Math.max(0, totalTokens - inputTokens - cacheReadTokens);
+    const thinkingTokens = Math.round(outputTokens * 0.42);
+    const responseTokens = Math.max(0, outputTokens - thinkingTokens);
+    return {
+      totalTokens,
+      inputTokens,
+      cacheReadTokens,
+      outputTokens,
+      thinkingTokens,
+      responseTokens,
+      costUsd: +(base14dFullTotals.costUsd * factor).toFixed(2),
+      savedCostUsd: +(base14dFullTotals.savedCostUsd * factor).toFixed(2),
+      calls: Math.max(1, Math.round(base14dFullTotals.calls * factor)),
+      cacheHitPct: base14dCacheHit,
+    };
+  };
+
+  const mockPresets = {
+    cycle: { label: t('cons.rangeCycle'), account: scaleAccountTotals(rangeScaleByKey.cycle) },
+    today: { label: t('cons.rangeToday'), account: scaleAccountTotals(rangeScaleByKey.today) },
+    '24h': { label: t('cons.range24h'), account: scaleAccountTotals(rangeScaleByKey['24h']) },
+    '7d': { label: t('cons.range7d'), account: scaleAccountTotals(rangeScaleByKey['7d']) },
+    '14d': { label: t('cons.range14d'), account: scaleAccountTotals(1.0) },
+    '30d': { label: t('cons.range30d'), account: scaleAccountTotals(rangeScaleByKey['30d']) },
+    all: { label: t('cons.rangeAll'), account: scaleAccountTotals(rangeScaleByKey.all) },
+  };
+  mockPresets[previewRangeKey] = {
+    label: t(rangeLabelKeyMap[previewRangeKey] || 'cons.range14d'),
+    account: { ...mockAcctTotals },
+  };
+
+  const buildExactBreakdownRows = (specs) => {
+    const wSum = specs.reduce((s, sp) => s + sp.weight, 0) || 1;
+    let remTok = mockAcctTotals.totalTokens;
+    let remIn = mockAcctTotals.inputTokens;
+    let remCache = mockAcctTotals.cacheReadTokens;
+    let remThink = mockAcctTotals.thinkingTokens;
+    let remResp = mockAcctTotals.responseTokens;
+    let remCost = mockAcctTotals.costUsd;
+    let remCalls = mockAcctTotals.calls;
+    return specs.map((sp, idx) => {
+      const isLast = idx === specs.length - 1;
+      const ratio = sp.weight / wSum;
+      const totalTokens = isLast ? remTok : Math.round(mockAcctTotals.totalTokens * ratio);
+      const inputTokens = isLast ? remIn : Math.round(mockAcctTotals.inputTokens * ratio);
+      const cacheReadTokens = isLast ? remCache : Math.round(mockAcctTotals.cacheReadTokens * ratio);
+      const thinkingTokens = isLast ? remThink : Math.round(mockAcctTotals.thinkingTokens * ratio);
+      const responseTokens = isLast ? remResp : Math.round(mockAcctTotals.responseTokens * ratio);
+      const outputTokens = Math.max(0, totalTokens - inputTokens - cacheReadTokens);
+      const costUsd = isLast ? +remCost.toFixed(2) : +(mockAcctTotals.costUsd * ratio).toFixed(2);
+      const calls = isLast ? Math.max(1, remCalls) : Math.max(1, Math.round(mockAcctTotals.calls * ratio));
+      remTok -= totalTokens;
+      remIn -= inputTokens;
+      remCache -= cacheReadTokens;
+      remThink -= thinkingTokens;
+      remResp -= responseTokens;
+      remCost -= costUsd;
+      remCalls -= calls;
+      const pTok = inputTokens + cacheReadTokens;
+      const cacheHitPct = pTok > 0 ? +((cacheReadTokens / pTok) * 100).toFixed(1) : 0;
+      const { weight: _w, modelWeights, ...meta } = sp;
+      return {
+        ...meta,
+        totalTokens,
+        inputTokens,
+        cacheReadTokens,
+        thinkingTokens,
+        responseTokens,
+        outputTokens,
+        costUsd,
+        calls,
+        cacheHitPct,
+        unpricedCalls: 0,
+        models: buildBucketModels(totalTokens, calls, modelWeights),
+      };
+    });
+  };
+
+  // Real Pareto workspace concentration: main repo dominates (~63%), secondary active repos tail off sharply
+  const allWorkspaceSpecs = [
+    {
+      weight: 62.8,
+      workspaceKey: 'ws-usage-monitor',
+      label: 'antigravity-usage-monitor',
+      workspacePath: 'f:/projects/antigravity-usage-monitor',
+      sessionCount: Math.max(2, Math.round(42 * activeRangeScale)),
+      latestCascadeId: 'mock-conv-1',
+      canJump: false,
+      lastActiveMs: anchorMinMs - 12 * 60000,
+      modelWeights: [
+        { model: pickConsModel(0), weight: 0.68 },
+        { model: pickConsModel(1), weight: 0.24 },
+        { model: pickConsModel(2), weight: 0.08 },
+      ],
+    },
+    {
+      weight: 21.4,
+      workspaceKey: 'ws-api-gateway',
+      label: 'cloud-api-gateway',
+      workspacePath: 'f:/projects/cloud-api-gateway',
+      sessionCount: Math.max(1, Math.round(16 * activeRangeScale)),
+      latestCascadeId: 'mock-conv-2',
+      canJump: false,
+      lastActiveMs: anchorMinMs - 95 * 60000,
+      modelWeights: [
+        { model: pickConsModel(0), weight: 0.56 },
+        { model: pickConsModel(1), weight: 0.34 },
+        { model: pickConsModel(3), weight: 0.1 },
+      ],
+    },
+    {
+      weight: 8.6,
+      workspaceKey: 'ws-design-system',
+      label: 'ui-design-tokens',
+      workspacePath: 'f:/projects/ui-design-tokens',
+      sessionCount: Math.max(1, Math.round(9 * activeRangeScale)),
+      latestCascadeId: 'mock-conv-3',
+      canJump: false,
+      lastActiveMs: anchorMinMs - 4 * mockHourMs,
+      modelWeights: [
+        { model: pickConsModel(1), weight: 0.52 },
+        { model: pickConsModel(2), weight: 0.32 },
+        { model: pickConsModel(4), weight: 0.16 },
+      ],
+    },
+    {
+      weight: 3.9,
+      workspaceKey: 'ws-agent-runtime',
+      label: 'agent-sandbox-runtime',
+      workspacePath: 'f:/projects/agent-sandbox-runtime',
+      sessionCount: Math.max(1, Math.round(5 * activeRangeScale)),
+      latestCascadeId: 'mock-conv-4',
+      canJump: false,
+      lastActiveMs: anchorMinMs - 9 * mockHourMs,
+      modelWeights: [
+        { model: pickConsModel(0), weight: 0.58 },
+        { model: pickConsModel(4), weight: 0.42 },
+      ],
+    },
+    {
+      weight: 2.1,
+      workspaceKey: 'ws-data-pipeline',
+      label: 'telemetry-etl-worker',
+      workspacePath: 'f:/projects/telemetry-etl-worker',
+      sessionCount: Math.max(1, Math.round(4 * activeRangeScale)),
+      latestCascadeId: 'mock-conv-5',
+      canJump: false,
+      lastActiveMs: anchorMinMs - mockDayMs,
+      modelWeights: [
+        { model: pickConsModel(2), weight: 0.62 },
+        { model: pickConsModel(3), weight: 0.38 },
+      ],
+    },
+    {
+      weight: 1.2,
+      workspaceKey: 'ws-docs-portal',
+      label: 'developer-docs-site',
+      workspacePath: 'f:/projects/developer-docs-site',
+      sessionCount: Math.max(1, Math.round(3 * activeRangeScale)),
+      latestCascadeId: 'mock-conv-6',
+      canJump: false,
+      lastActiveMs: anchorMinMs - 2 * mockDayMs,
+      modelWeights: [
+        { model: pickConsModel(2), weight: 0.68 },
+        { model: pickConsModel(3), weight: 0.32 },
+      ],
+    },
+  ];
+  const mockTopWorkspaces = buildExactBreakdownRows(
+    isHourlyPreviewRange ? allWorkspaceSpecs.slice(0, 3) : allWorkspaceSpecs
+  );
+
+  // Exact backend USAGE_SOURCE_LABELS (`Antigravity App`, `Antigravity IDE`, `Antigravity CLI`)
+  const mockSourcesBreakdown = buildExactBreakdownRows([
+    {
+      weight: 68.4,
+      name: 'Antigravity App',
+      modelWeights: [
+        { model: pickConsModel(0), weight: 0.66 },
+        { model: pickConsModel(1), weight: 0.22 },
+        { model: pickConsModel(2), weight: 0.08 },
+        { model: pickConsModel(3), weight: 0.04 },
+      ],
+    },
+    {
+      weight: 29.2,
+      name: 'Antigravity IDE',
+      modelWeights: [
+        { model: pickConsModel(0), weight: 0.54 },
+        { model: pickConsModel(1), weight: 0.28 },
+        { model: pickConsModel(4), weight: 0.11 },
+        { model: pickConsModel(3), weight: 0.07 },
+      ],
+    },
+    {
+      weight: 2.4,
+      name: 'Antigravity CLI',
+      modelWeights: [
+        { model: pickConsModel(2), weight: 0.52 },
+        { model: pickConsModel(3), weight: 0.34 },
+        { model: pickConsModel(0), weight: 0.14 },
+      ],
+    },
+  ]);
+
+  const scaleConvRow = (base, modelWeights) => {
+    const totalTokens = Math.max(2000, Math.round(base.totalTokens * activeRangeScale));
+    const inputTokens = Math.max(400, Math.round(base.inputTokens * activeRangeScale));
+    const cacheReadTokens = Math.max(0, Math.round(base.cacheReadTokens * activeRangeScale));
+    const outputTokens = Math.max(200, totalTokens - inputTokens - cacheReadTokens);
+    const thinkingTokens = Math.round(outputTokens * 0.42);
+    const responseTokens = Math.max(0, outputTokens - thinkingTokens);
+    const calls = Math.max(1, Math.round(base.calls * activeRangeScale));
+    return {
+      ...base,
+      totalTokens,
+      inputTokens,
+      cacheReadTokens,
+      thinkingTokens,
+      responseTokens,
+      outputTokens,
+      costUsd: +(base.costUsd * activeRangeScale).toFixed(2),
+      calls,
+      models: buildBucketModels(totalTokens, calls, modelWeights),
+    };
+  };
+
+  // Real long-lived agent sessions: top thread reaches hundreds of millions of cached tokens, steep tail decay
+  const allTopConversations = [
+    scaleConvRow(
+      {
+        cascadeId: 'mock-conv-1',
+        title: sessionTitle,
+        totalTokens: 438_000_000,
+        inputTokens: 12_260_000,
+        cacheReadTokens: 423_080_000,
+        costUsd: 146.8,
+        calls: 1720,
+        cacheHitPct: 97.2,
+        unpricedCalls: 0,
+        lastActiveMs: anchorMinMs - 10 * 60000,
+        sourceName: 'Antigravity App',
+        canJump: false,
+      },
+      [
+        { model: pickConsModel(0), weight: 0.78 },
+        { model: pickConsModel(1), weight: 0.22 },
+      ]
+    ),
+    scaleConvRow(
+      {
+        cascadeId: 'mock-conv-2',
+        title: isZhLocale ? '网关鉴权和重试策略排查' : 'API Gateway Auth & Retry Audit',
+        totalTokens: 286_000_000,
+        inputTokens: 9_840_000,
+        cacheReadTokens: 274_320_000,
+        costUsd: 102.4,
+        calls: 1140,
+        cacheHitPct: 96.5,
+        unpricedCalls: 0,
+        lastActiveMs: anchorMinMs - 75 * 60000,
+        sourceName: 'Antigravity IDE',
+        canJump: false,
+      },
+      [
+        { model: pickConsModel(0), weight: 0.62 },
+        { model: pickConsModel(1), weight: 0.38 },
+      ]
+    ),
+    scaleConvRow(
+      {
+        cascadeId: 'mock-conv-3',
+        title: isZhLocale ? 'SQLite FTS5 索引构建和查询优化' : 'SQLite FTS5 Index & Query Tuning',
+        totalTokens: 148_000_000,
+        inputTokens: 6_620_000,
+        cacheReadTokens: 140_340_000,
+        costUsd: 64.2,
+        calls: 612,
+        cacheHitPct: 95.5,
+        unpricedCalls: 0,
+        lastActiveMs: anchorMinMs - 3 * mockHourMs,
+        sourceName: 'Antigravity App',
+        canJump: false,
+      },
+      [
+        { model: pickConsModel(1), weight: 0.68 },
+        { model: pickConsModel(2), weight: 0.32 },
+      ]
+    ),
+    scaleConvRow(
+      {
+        cascadeId: 'mock-conv-4',
+        title: isZhLocale ? '悬浮窗窄侧边栏自适应布局调整' : 'Narrow Sidebar Capsule Responsive Fix',
+        totalTokens: 82_400_000,
+        inputTokens: 3_180_000,
+        cacheReadTokens: 78_640_000,
+        costUsd: 29.8,
+        calls: 342,
+        cacheHitPct: 96.1,
+        unpricedCalls: 0,
+        lastActiveMs: anchorMinMs - 7 * mockHourMs,
+        sourceName: 'Antigravity App',
+        canJump: false,
+      },
+      [
+        { model: pickConsModel(0), weight: 0.72 },
+        { model: pickConsModel(3), weight: 0.28 },
+      ]
+    ),
+    scaleConvRow(
+      {
+        cascadeId: 'mock-conv-5',
+        title: isZhLocale ? '多账号配额预占状态机边界测试' : 'Quota Reservation State Machine Tests',
+        totalTokens: 39_600_000,
+        inputTokens: 2_120_000,
+        cacheReadTokens: 37_140_000,
+        costUsd: 16.4,
+        calls: 178,
+        cacheHitPct: 94.6,
+        unpricedCalls: 0,
+        lastActiveMs: anchorMinMs - mockDayMs,
+        sourceName: 'Antigravity IDE',
+        canJump: false,
+      },
+      [
+        { model: pickConsModel(4), weight: 0.58 },
+        { model: pickConsModel(2), weight: 0.42 },
+      ]
+    ),
+    scaleConvRow(
+      {
+        cascadeId: 'mock-conv-6',
+        title: isZhLocale ? '多语种词典对齐和发版脚本检查' : 'Locale Sync & Release Packaging Audit',
+        totalTokens: 18_200_000,
+        inputTokens: 1_160_000,
+        cacheReadTokens: 16_860_000,
+        costUsd: 6.1,
+        calls: 94,
+        cacheHitPct: 93.6,
+        unpricedCalls: 0,
+        lastActiveMs: anchorMinMs - 2 * mockDayMs,
+        sourceName: 'Antigravity CLI',
+        canJump: false,
+      },
+      [
+        { model: pickConsModel(2), weight: 0.56 },
+        { model: pickConsModel(3), weight: 0.44 },
+      ]
+    ),
+  ];
+  const mockTopConversations = isHourlyPreviewRange
+    ? allTopConversations.slice(0, 3)
+    : allTopConversations;
+
+  const mockSafetyMonitor = {
+    scannedAtMs: anchorMinMs,
+    sourceCount: 3,
+    retentionDays: 7,
+    lastHeavyEventAtMs: anchorMinMs - 3 * mockHourMs,
+    lastFallbackAtMs: 0,
+    last429AtMs: anchorMinMs - 14 * mockHourMs,
+    alerts: {
+      has429Fallback: false,
+      hasHeavyBurst: true,
+      nearFlashLiteLimit: false,
+    },
+    window5h: {
+      flashLiteCalls: 6,
+      heavyCalls: 0,
+      totalStreamGen: 264,
+      hiddenStreamGen: 6,
+      estInputTokensLower: 18400,
+      estInputTokensUpper: 25600,
+      blockedMs: 1420,
+      rateLimit429Count: 0,
+      fallbackCount: 0,
+    },
+    window24h: {
+      flashLiteCalls: 14,
+      heavyCalls: 1,
+      totalStreamGen: 512,
+      hiddenStreamGen: 15,
+      estInputTokensLower: 46000,
+      estInputTokensUpper: 64200,
+      blockedMs: 4860,
+      rateLimit429Count: 0,
+      fallbackCount: 0,
+    },
+    window7d: {
+      flashLiteCalls: 78,
+      heavyCalls: 4,
+      totalStreamGen: 3120,
+      hiddenStreamGen: 82,
+      estInputTokensLower: 248000,
+      estInputTokensUpper: 342000,
+      blockedMs: 21400,
+      rateLimit429Count: 1,
+      fallbackCount: 0,
+    },
+  };
+
+  const activeSafetyBase = isHourlyPreviewRange ? mockSafetyMonitor.window24h : mockSafetyMonitor.window7d;
+
+  const mockConsumption = {
+    revision: 1,
+    monthlyYear: new Date(anchorMinMs).getFullYear(),
+    selectedRange: {
+      key: previewRangeKey,
+      pool: previewRangeKey === 'cycle' ? previewCyclePool || 'all' : 'all',
+      label: t(rangeLabelKeyMap[previewRangeKey] || 'cons.range14d'),
+      startMs: mockConsStartMs,
+      endMs: mockConsEndMs,
+    },
+    account: { ...mockAcctTotals },
+    presets: mockPresets,
+    trendSeries: mockTrendSeries,
+    topWorkspaces: mockTopWorkspaces,
+    topConversations: mockTopConversations,
+    sourcesBreakdown: mockSourcesBreakdown,
+    modelCongestion: mockModelCongestion,
+    monthlySeries: mockMonthlySeries,
+    safetyRange: {
+      rangeKey: previewRangeKey,
+      ...activeSafetyBase,
+      retentionDays: 7,
+      isRetentionCapped: !isHourlyPreviewRange && previewDayCount > 7,
+    },
+  };
+
   return {
     settings: mergedSettings,
+    modelBreakdown: mockConsModels,
+    consumption: mockConsumption,
+    safetyMonitor: mockSafetyMonitor,
     account: {
       tierId: 'g1-ultra-lite-tier',
       tierName: 'Google AI Ultra',

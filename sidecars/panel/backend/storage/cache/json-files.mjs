@@ -240,23 +240,36 @@ function setCliSnapshotPersistCache(filePath, entry) {
   cliSnapshotPersistCache.set(filePath, entry);
 }
 
+function normalizeSnapshotQuotasForSig(quotas) {
+  if (!isPlainObject(quotas)) return quotas ?? null;
+  if (!isPlainObject(quotas.meta) || !Object.prototype.hasOwnProperty.call(quotas.meta, 'fetchedAtMs')) {
+    return quotas;
+  }
+  const { fetchedAtMs: _ignoredFetchedAtMs, ...stableMeta } = quotas.meta;
+  return {
+    ...quotas,
+    meta: stableMeta,
+  };
+}
+
 function buildCliSnapshotSignatures(snapshot) {
   const s = snapshot && typeof snapshot === 'object' ? snapshot : {};
   const ac = s.activeConversation && typeof s.activeConversation === 'object' ? s.activeConversation : {};
+  const stableQuotas = normalizeSnapshotQuotasForSig(s.quotas);
   return {
-    quotasSig: JSON.stringify(s.quotas ?? null),
+    quotasSig: JSON.stringify(stableQuotas),
     structuralSig: JSON.stringify({
       runningCount: Number(s.runningCount) || 0,
       runningSubCount: Number(s.runningSubCount) || 0,
       hasWaiting: Boolean(s.hasWaiting),
       waitingCascadeIds: Array.isArray(s.waitingCascadeIds) ? s.waitingCascadeIds : [],
-      quotas: s.quotas ?? null,
+      quotas: stableQuotas,
       cascadeId: ac.cascadeId || '',
       isRunning: Boolean(ac.isRunning),
       latestAnomaly: ac.latestAnomaly || null,
       sessionAnomalyCount: Number(ac.sessionAnomalyCount) || 0,
     }),
-    fullBodySig: JSON.stringify({ ...s, updatedAtMs: 0 }),
+    fullBodySig: JSON.stringify({ ...s, quotas: stableQuotas, updatedAtMs: 0 }),
   };
 }
 

@@ -15,6 +15,11 @@ import {
   normalizeCapsuleSlotConfigs,
   normalizeCliSlotConfigs,
   normalizeCliStatusLineSlots,
+  normalizeConsumptionDefaultRange,
+  normalizeConsumptionModuleConfigs,
+  normalizeConsumptionModules,
+  normalizeConsumptionOverviewMetrics,
+  normalizeConsumptionTimeRanges,
   normalizeContextAgentMode,
   normalizeContextChannelColors,
   normalizeEnableRemoteSshTelemetry,
@@ -52,6 +57,7 @@ import {
   normalizePromptCacheMinContextPct,
   normalizePromptCacheModelTtlSec,
   normalizePromptCacheOverlayAlert,
+  normalizePromptCacheOverlayGlow,
   normalizePromptCacheWarnBeforeSec,
   normalizeQuotaDisplayMode,
   normalizeQuotaPaceMarker,
@@ -192,7 +198,30 @@ const PORTABLE_SETTING_DESCRIPTORS = Object.freeze([
   normField('promptCacheAlertEnabled', normalizePromptCacheAlertEnabled),
   normField('promptCacheMinContextPct', normalizePromptCacheMinContextPct),
   normField('promptCacheWarnBeforeSec', normalizePromptCacheWarnBeforeSec),
-  normField('promptCacheOverlayAlert', normalizePromptCacheOverlayAlert),
+  {
+    exportTo: (src, out) => {
+      const alertEnabled = normalizePromptCacheOverlayAlert(src.promptCacheOverlayAlert);
+      out.promptCacheOverlayAlert = alertEnabled;
+      out.promptCacheOverlayGlow = normalizePromptCacheOverlayGlow(
+        src.promptCacheOverlayGlow,
+        alertEnabled
+      );
+    },
+    importTo: (src, hasKey, patch) => {
+      const hasAlert = hasKey('promptCacheOverlayAlert');
+      const hasGlow = hasKey('promptCacheOverlayGlow');
+      if (hasAlert) {
+        patch.promptCacheOverlayAlert = normalizePromptCacheOverlayAlert(
+          src.promptCacheOverlayAlert
+        );
+      }
+      if (hasGlow) {
+        patch.promptCacheOverlayGlow = normalizePromptCacheOverlayGlow(src.promptCacheOverlayGlow);
+      } else if (hasAlert && src.promptCacheOverlayAlert === false) {
+        patch.promptCacheOverlayGlow = false;
+      }
+    },
+  },
   normField('promptCacheDesktopNotify', normalizePromptCacheDesktopNotify),
   normField('promptCacheFamilyTtlSec', normalizePromptCacheFamilyTtlSec),
   normField('promptCacheModelTtlSec', normalizePromptCacheModelTtlSec),
@@ -352,6 +381,11 @@ const PORTABLE_SETTING_DESCRIPTORS = Object.freeze([
   normField('quotaDisplayMode', normalizeQuotaDisplayMode),
   normField('quotaResetTimeFormat', normalizeQuotaResetTimeFormat),
   normField('quotaPaceMarker', normalizeQuotaPaceMarker),
+  arrayField('consumptionModules', normalizeConsumptionModules),
+  arrayField('consumptionOverviewMetrics', normalizeConsumptionOverviewMetrics),
+  arrayField('consumptionTimeRanges', normalizeConsumptionTimeRanges),
+  normField('consumptionDefaultRange', normalizeConsumptionDefaultRange),
+  normField('consumptionModuleConfigs', normalizeConsumptionModuleConfigs),
   boolField('showStepTurnRail', false),
   boolField('showStepAgentBadge', true),
   boolField('showStepSpeedColor', false),

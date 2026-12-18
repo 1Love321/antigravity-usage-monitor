@@ -1,5 +1,6 @@
 /** @fileoverview 选定窗口、会话家族与预设用量编排，复用原条目和时钟。 */
 
+import { ALL_CONSUMPTION_COMPUTE_FLAGS } from '../../shared/settings-normalization.mjs';
 import { sameStableDynamicModelMap } from '../pricing/model-pricing.mjs';
 import {
   COMPACTION_QUOTA_SETTLE_MAX_MS,
@@ -46,7 +47,7 @@ import {
   sortedUsageTimestamps,
   usageSnapshotRevisionSeq,
 } from './snapshots.mjs';
-import { getEndpointCacheStore } from '../upstream/endpoints.mjs';
+import { getEndpointCacheStore, isTrueRemoteEndpoint } from '../upstream/endpoints.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 /**
@@ -127,6 +128,8 @@ export function aggregateSelectedWindowUsage({
         ]
       : [selectedWindow];
 
+  const cf = modelInputs?.consumptionFlags || ALL_CONSUMPTION_COMPUTE_FLAGS;
+  const consumptionFlagsSig = String(cf.sig || '');
   const endpointInstanceId = endpoint?.isRemote ? Number(endpoint.instanceId || 0) : 0;
   const snapshot = lastUsageSnapshotsByEndpoint.get(endpointKey) || null;
   const sameSnapshot = Boolean(
@@ -145,6 +148,7 @@ export function aggregateSelectedWindowUsage({
         (snapshot.modelInputs.externalChannelBindingsSig || '') &&
       Boolean(modelInputs.hasOfficialSubscriptionBuckets !== false) ===
         Boolean(snapshot.modelInputs.hasOfficialSubscriptionBuckets !== false) &&
+      consumptionFlagsSig === String(snapshot.consumptionFlagsSig || '') &&
       sameStableDynamicModelMap(modelInputs.dynamicModelMap, snapshot.modelInputs.dynamicModelMap) &&
       sameUsageEntries(snapshot.entries, allEntriesToAggregate)
   );
@@ -295,29 +299,48 @@ export function aggregateSelectedWindowUsage({
     earliestSelectedStepMs,
   });
 
-  const { trend, trendStartMs, trendEndMs, trendSeries } = buildUsageTrendSeries(
-    selectedWindow,
-    effectiveSelectedWindow,
-    selectedWindowSteps,
-    nowMs,
-    earliestSelectedStepMs,
-    latestSelectedStepMs
-  );
+  const { trend, trendStartMs, trendEndMs, trendSeries } = cf.trend
+    ? buildUsageTrendSeries(
+        selectedWindow,
+        effectiveSelectedWindow,
+        selectedWindowSteps,
+        nowMs,
+        earliestSelectedStepMs,
+        latestSelectedStepMs
+      )
+    : (() => {
+        const planned = planUsageTrend(
+          effectiveSelectedWindow,
+          nowMs,
+          earliestSelectedStepMs,
+          latestSelectedStepMs
+        );
+        return {
+          trend: planned,
+          trendStartMs: planned.start,
+          trendEndMs: planned.end,
+          trendSeries: [],
+        };
+      })();
 
   const finalizedSelectedSession = finalizeUsageBucket(selectedSessionBucket);
   const finalizedSelectedAccount = finalizeUsageBucket(selectedAccountBucket);
-  const sourcesBreakdown = Array.from(perSourceStats.values())
-    .filter((s) => s.totalTokens > 0 || s.calls > 0)
-    .map(({ perModelStats: sourceModelMap, ...s }) => ({
-      ...s,
-      costUsd: +s.costUsd.toFixed(2),
-      models: finalizeModelBreakdownMap(sourceModelMap),
-    }))
-    .sort((a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls);
-  const modelBreakdown = finalizeModelBreakdownMap(perModelStats);
-  const topConversations = finalizeTopConversationsMap(perConvStats);
-  const topWorkspaces = finalizeTopWorkspacesMap(perWorkspaceStats);
-  const { modelCongestion } = finalizeModelCongestion(congestionAcc);
+  const sourcesBreakdown = cf.sources
+    ? Array.from(perSourceStats.values())
+        .filter((s) => s.totalTokens > 0 || s.calls > 0)
+        .map(({ perModelStats: sourceModelMap, ...s }) => ({
+          ...s,
+          costUsd: +s.costUsd.toFixed(2),
+          models: finalizeModelBreakdownMap(sourceModelMap),
+        }))
+        .sort((a, b) => b.totalTokens - a.totalTokens || b.calls - a.calls)
+    : [];
+  const modelBreakdown = cf.modelBreakdown ? finalizeModelBreakdownMap(perModelStats) : [];
+  const topConversations = cf.topConversations ? finalizeTopConversationsMap(perConvStats) : [];
+  const topWorkspaces = cf.topWorkspaces ? finalizeTopWorkspacesMap(perWorkspaceStats) : [];
+  const { modelCongestion } = cf.congestion
+    ? finalizeModelCongestion(congestionAcc)
+    : { modelCongestion: [] };
 
   const sliceResult = {
     usageRevision: sameSnapshot ? snapshot.revision : usageSnapshotRevisionSeq,
@@ -375,33 +398,35 @@ export function aggregateSelectedWindowUsage({
         const st = steps[sIdx];
         if (!st || typeof st !== 'object') continue;
         if (st.isFailedAttemptStep) {
-          accumulateFailedAttemptIntoCongestionIfInWindow({
-            congestionAcc,
-            st,
-            entryOwner,
-            selectedWindow,
-            weekStartMs,
-            cycleStartFallbackMs: selectedWindow.startMs,
-            effectiveCyclePool,
-            isCustomWeeklyMode,
-            normalizedQuotaAccount,
-            nowMs,
-            resolveStepModel,
-            poolCycleBuckets,
-            poolByModel,
-            hasDedicatedCarbonPool,
-            hasDedicatedArgonPool,
-            entryBillingCtx: modelInputs
-              ? {
-                  dynamicModelMap: modelInputs.dynamicModelMap || null,
-                  runtimeBillingMode: modelInputs.runtimeBillingMode || '',
-                  cliBillingMode: modelInputs.cliBillingMode || '',
-                  hasOfficialSubscriptionBuckets:
-                    modelInputs.hasOfficialSubscriptionBuckets !== false,
-                  entryAppSource: srcKey,
-                }
-              : { entryAppSource: srcKey },
-          });
+          if (cf.congestion) {
+            accumulateFailedAttemptIntoCongestionIfInWindow({
+              congestionAcc,
+              st,
+              entryOwner,
+              selectedWindow,
+              weekStartMs,
+              cycleStartFallbackMs: selectedWindow.startMs,
+              effectiveCyclePool,
+              isCustomWeeklyMode,
+              normalizedQuotaAccount,
+              nowMs,
+              resolveStepModel,
+              poolCycleBuckets,
+              poolByModel,
+              hasDedicatedCarbonPool,
+              hasDedicatedArgonPool,
+              entryBillingCtx: modelInputs
+                ? {
+                    dynamicModelMap: modelInputs.dynamicModelMap || null,
+                    runtimeBillingMode: modelInputs.runtimeBillingMode || '',
+                    cliBillingMode: modelInputs.cliBillingMode || '',
+                    hasOfficialSubscriptionBuckets:
+                      modelInputs.hasOfficialSubscriptionBuckets !== false,
+                    entryAppSource: srcKey,
+                  }
+                : { entryAppSource: srcKey },
+            });
+          }
           continue;
         }
         const nextSt = steps[sIdx + 1] || null;
@@ -499,69 +524,81 @@ export function aggregateSelectedWindowUsage({
         if (tMs > 0) {
           if (tMs < earliestSelectedStepMs) earliestSelectedStepMs = tMs;
           if (tMs > latestSelectedStepMs && tMs <= MAX_TREND_TIMESTAMP_MS) latestSelectedStepMs = tMs;
-          selectedWindowSteps.push({
+          if (cf.trend) {
+            selectedWindowSteps.push({
+              tMs,
+              tokens: stepTotalTokens,
+              inputTokens: inTok,
+              cacheReadTokens: cacheTok,
+              outputTokens: outTok,
+              thinkingTokens: thinkTok,
+              responseTokens: respTok,
+              costUsd: resolvedCost,
+              unpricedCalls: unpriced,
+              mInfo,
+              modelKey: st.modelKey || '',
+              responseModel: st.responseModel || '',
+            });
+          }
+        }
+
+        if (cf.sources) {
+          if (!perSourceStats.has(srcKey)) {
+            perSourceStats.set(srcKey, {
+              name: srcName,
+              calls: 0,
+              inputTokens: 0,
+              cacheReadTokens: 0,
+              responseTokens: 0,
+              thinkingTokens: 0,
+              totalTokens: 0,
+              costUsd: 0,
+              perModelStats: new Map(),
+            });
+          }
+          const sAgg = perSourceStats.get(srcKey);
+          sAgg.calls += 1;
+          sAgg.inputTokens += inTok;
+          sAgg.cacheReadTokens += cacheTok;
+          sAgg.responseTokens += respTok;
+          sAgg.thinkingTokens += thinkTok;
+          sAgg.totalTokens += stepTotalTokens;
+          sAgg.costUsd += resolvedCost;
+          sAgg.unpricedCalls = (sAgg.unpricedCalls || 0) + unpriced;
+          accumulateStepIntoModelMap(sAgg.perModelStats, st, mInfo, stepCost);
+        }
+
+        if (cf.modelBreakdown) {
+          accumulateStepIntoModelMap(perModelStats, st, mInfo, stepCost);
+        }
+        if (cf.congestion) {
+          accumulateStepIntoCongestion(congestionAcc, st, mInfo, tMs);
+        }
+        if (cf.topConversations) {
+          accumulateStepIntoConversationMap(
+            perConvStats,
+            entry,
+            srcKey,
+            srcName,
+            stepUsage,
             tMs,
-            tokens: stepTotalTokens,
-            inputTokens: inTok,
-            cacheReadTokens: cacheTok,
-            outputTokens: outTok,
-            thinkingTokens: thinkTok,
-            responseTokens: respTok,
-            costUsd: resolvedCost,
-            unpricedCalls: unpriced,
+            st,
             mInfo,
-            modelKey: st.modelKey || '',
-            responseModel: st.responseModel || '',
-          });
+            stepCost
+          );
         }
-
-        if (!perSourceStats.has(srcKey)) {
-          perSourceStats.set(srcKey, {
-            name: srcName,
-            calls: 0,
-            inputTokens: 0,
-            cacheReadTokens: 0,
-            responseTokens: 0,
-            thinkingTokens: 0,
-            totalTokens: 0,
-            costUsd: 0,
-            perModelStats: new Map(),
-          });
+        if (cf.topWorkspaces) {
+          accumulateStepIntoWorkspaceMap(
+            perWorkspaceStats,
+            entry,
+            workspace,
+            stepUsage,
+            tMs,
+            st,
+            mInfo,
+            stepCost
+          );
         }
-        const sAgg = perSourceStats.get(srcKey);
-        sAgg.calls += 1;
-        sAgg.inputTokens += inTok;
-        sAgg.cacheReadTokens += cacheTok;
-        sAgg.responseTokens += respTok;
-        sAgg.thinkingTokens += thinkTok;
-        sAgg.totalTokens += stepTotalTokens;
-        sAgg.costUsd += resolvedCost;
-        sAgg.unpricedCalls = (sAgg.unpricedCalls || 0) + unpriced;
-        accumulateStepIntoModelMap(sAgg.perModelStats, st, mInfo, stepCost);
-
-        accumulateStepIntoModelMap(perModelStats, st, mInfo, stepCost);
-        accumulateStepIntoCongestion(congestionAcc, st, mInfo, tMs);
-        accumulateStepIntoConversationMap(
-          perConvStats,
-          entry,
-          srcKey,
-          srcName,
-          stepUsage,
-          tMs,
-          st,
-          mInfo,
-          stepCost
-        );
-        accumulateStepIntoWorkspaceMap(
-          perWorkspaceStats,
-          entry,
-          workspace,
-          stepUsage,
-          tMs,
-          st,
-          mInfo,
-          stepCost
-        );
       }
     }
   }
@@ -583,7 +620,7 @@ export function aggregateSessionUsageForFamily({
   modelInputs = null,
   endpoint = null,
 }) {
-  const isRemote = Boolean(endpoint && endpoint.isRemote);
+  const isRemote = isTrueRemoteEndpoint(endpoint);
   const cacheStore = getEndpointCacheStore(endpoint);
   const rawFamilyIds =
     activeFamilyCascadeIds instanceof Set
@@ -663,6 +700,10 @@ export function aggregateSessionUsageForFamily({
  * 批量预聚合全部 7 个用量页预设区间及各配额池独立周期（复用同一次条目收集和时间剪枝），供前端进入「用量统计」时静默预取实现 0ms 瞬切。
  */
 export function aggregateConsumptionPresetBundle(params) {
+  const cf = params?.modelInputs?.consumptionFlags || ALL_CONSUMPTION_COMPUTE_FLAGS;
+  if (!cf.any) {
+    return { usageRevision: usageSnapshotRevisionSeq, ranges: {} };
+  }
   const { activeCascadeId = null, activeFamilyCascadeIds = null, endpoint = null } = params || {};
   const rawFamilyIds =
     activeFamilyCascadeIds instanceof Set
@@ -696,7 +737,11 @@ export function aggregateConsumptionPresetBundle(params) {
     modelCongestion: agg.modelCongestion || [],
   });
 
-  for (const rangeKey of CONSUMPTION_PRESET_RANGE_KEYS) {
+  const targetPresetKeys = Array.isArray(cf.presetRanges)
+    ? CONSUMPTION_PRESET_RANGE_KEYS.filter((k) => cf.presetRanges.includes(k))
+    : CONSUMPTION_PRESET_RANGE_KEYS;
+
+  for (const rangeKey of targetPresetKeys) {
     const agg = aggregateSelectedWindowUsage({
       ...params,
       nowMs: bundleNowMs,
@@ -707,7 +752,7 @@ export function aggregateConsumptionPresetBundle(params) {
     ranges[rangeKey] = packSlice(agg);
   }
 
-  if (params?.quotaPoolsMap instanceof Map) {
+  if (targetPresetKeys.includes('cycle') && params?.quotaPoolsMap instanceof Map) {
     for (const poolKey of params.quotaPoolsMap.keys()) {
       if (!poolKey || poolKey === 'all') continue;
       const agg = aggregateSelectedWindowUsage({
