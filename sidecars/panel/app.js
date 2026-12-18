@@ -2,7 +2,7 @@
 'use strict';
 
 // --- shared/settings-normalization.mjs ---
-const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, CONSUMPTION_MODULE_KEYS, DEFAULT_CONSUMPTION_MODULES, CONSUMPTION_OVERVIEW_METRIC_KEYS, DEFAULT_CONSUMPTION_OVERVIEW_METRICS, MIN_CONSUMPTION_OVERVIEW_METRICS, MAX_CONSUMPTION_OVERVIEW_METRICS, CONSUMPTION_TIME_RANGE_KEYS, DEFAULT_CONSUMPTION_TIME_RANGES, CONSUMPTION_DEFAULT_RANGE_KEYS, DEFAULT_CONSUMPTION_DEFAULT_RANGE, CONSUMPTION_RANKING_TAB_KEYS, CONSUMPTION_MODELS_SORT_KEYS, CONSUMPTION_OTHER_SORT_KEYS, CONSUMPTION_HEATMAP_MODES, CONSUMPTION_TREND_THRESHOLD_MODES, CONSUMPTION_LIST_LIMIT_OPTIONS, DEFAULT_CONSUMPTION_MODULE_CONFIGS, normalizeConsumptionModules, normalizeConsumptionOverviewMetrics, normalizeConsumptionTimeRanges, normalizeConsumptionDefaultRange, normalizeConsumptionModuleConfigs, resolveEffectiveConsumptionModuleConfigs, ALL_CONSUMPTION_COMPUTE_FLAGS, resolveConsumptionComputeFlags, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
+const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled, isRiskyFeaturesGateOpen, isRiskyAccountEntryOpen, isRiskyContextWindowEntryOpen, isRiskyAutoCompactEntryOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, CONSUMPTION_MODULE_KEYS, DEFAULT_CONSUMPTION_MODULES, CONSUMPTION_OVERVIEW_METRIC_KEYS, DEFAULT_CONSUMPTION_OVERVIEW_METRICS, MIN_CONSUMPTION_OVERVIEW_METRICS, MAX_CONSUMPTION_OVERVIEW_METRICS, CONSUMPTION_TIME_RANGE_KEYS, DEFAULT_CONSUMPTION_TIME_RANGES, CONSUMPTION_DEFAULT_RANGE_KEYS, DEFAULT_CONSUMPTION_DEFAULT_RANGE, CONSUMPTION_RANKING_TAB_KEYS, CONSUMPTION_MODELS_SORT_KEYS, CONSUMPTION_OTHER_SORT_KEYS, CONSUMPTION_HEATMAP_MODES, CONSUMPTION_TREND_THRESHOLD_MODES, CONSUMPTION_LIST_LIMIT_OPTIONS, DEFAULT_CONSUMPTION_MODULE_CONFIGS, normalizeConsumptionModules, normalizeConsumptionOverviewMetrics, normalizeConsumptionTimeRanges, normalizeConsumptionDefaultRange, normalizeConsumptionModuleConfigs, resolveEffectiveConsumptionModuleConfigs, ALL_CONSUMPTION_COMPUTE_FLAGS, resolveConsumptionComputeFlags, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_OVERLAY_GLOW, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT, PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC, PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheOverlayGlow, normalizePromptCacheDesktopNotify, normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct, normalizePromptCacheAutoCompactBeforeSec, isPromptCacheAutoCompactGateOpen, isPromptCacheAutoCompactActive, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
 const SUPPORTED_LOCALE_ENTRIES = Object.freeze([
 Object.freeze({
 locale: 'zh-CN',
@@ -1320,6 +1320,16 @@ function normalizeRiskyFeaturesEnabled(val,developerModeEnabled = false){
 return developerModeEnabled === true && val === true;
 }
 
+function normalizeRiskySubFeatureEnabled(
+val,
+riskyFeaturesEnabled = false,
+legacyRiskAccepted = false
+){
+if(riskyFeaturesEnabled !== true)return false;
+if(val === undefined)return legacyRiskAccepted === true;
+return val === true;
+}
+
 function isRiskyFeaturesGateOpen(settings){
 return Boolean(
 settings &&
@@ -1328,15 +1338,41 @@ settings.riskyFeaturesEnabled === true
 );
 }
 
+function isRiskyAccountEntryOpen(settings){
+return Boolean(
+isRiskyFeaturesGateOpen(settings)&&
+(settings.riskyAccountEnabled === true ||
+(settings.riskyAccountEnabled === undefined && settings.accountSwitchRiskAccepted === true))
+);
+}
+
+function isRiskyContextWindowEntryOpen(settings){
+return Boolean(
+isRiskyFeaturesGateOpen(settings)&&
+(settings.riskyContextWindowEnabled === true ||
+(settings.riskyContextWindowEnabled === undefined &&
+settings.contextWindowRiskAccepted === true))
+);
+}
+
+function isRiskyAutoCompactEntryOpen(settings){
+return Boolean(
+isRiskyFeaturesGateOpen(settings)&&
+(settings.riskyAutoCompactEnabled === true ||
+(settings.riskyAutoCompactEnabled === undefined &&
+settings.promptCacheAutoCompactRiskAccepted === true))
+);
+}
+
 function isContextWindowFeatureActive(settings){
 return Boolean(
-isRiskyFeaturesGateOpen(settings)&& settings.contextWindowRiskAccepted === true
+isRiskyContextWindowEntryOpen(settings)&& settings.contextWindowRiskAccepted === true
 );
 }
 
 function isAccountSwitchFeatureActive(settings){
 return Boolean(
-isRiskyFeaturesGateOpen(settings)&& settings.accountSwitchRiskAccepted === true
+isRiskyAccountEntryOpen(settings)&& settings.accountSwitchRiskAccepted === true
 );
 }
 
@@ -2871,7 +2907,29 @@ const PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS = Object.freeze([
 const DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC = 60;
 const PROMPT_CACHE_WARN_BEFORE_PRESETS = Object.freeze([30,60,90,120,180]);
 const DEFAULT_PROMPT_CACHE_OVERLAY_ALERT = true;
+const DEFAULT_PROMPT_CACHE_OVERLAY_GLOW = true;
 const DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY = false;
+const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED = false;
+const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT = 60;
+const PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS = Object.freeze([
+30,
+40,
+50,
+60,
+70,
+80,
+90,
+]);
+const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC = 30;
+const PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS = Object.freeze([
+15,
+20,
+30,
+45,
+60,
+90,
+120,
+]);
 const PROMPT_CACHE_FAMILIES = Object.freeze(['Claude','Gemini','GPT','Other']);
 const DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC = Object.freeze({
 Claude: 300,
@@ -2918,8 +2976,44 @@ return Math.max(15,Math.min(600,Math.round(num)));
 function normalizePromptCacheOverlayAlert(val){
 return val !== false;
 }
+function normalizePromptCacheOverlayGlow(val,fallback = DEFAULT_PROMPT_CACHE_OVERLAY_GLOW){
+if(val === undefined || val === null){
+return fallback !== false;
+}
+return val !== false;
+}
 function normalizePromptCacheDesktopNotify(val){
 return val === true;
+}
+function normalizePromptCacheAutoCompactEnabled(val){
+return val === true;
+}
+function normalizePromptCacheAutoCompactMinContextPct(val){
+if(val === undefined || val === null || val === ''){
+return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT;
+}
+const num = Number(val);
+if(!Number.isFinite(num)|| num < 0)return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT;
+return Math.min(100,Math.round(num));
+}
+function normalizePromptCacheAutoCompactBeforeSec(val){
+if(val === undefined || val === null || val === ''){
+return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC;
+}
+const num = Number(val);
+if(!Number.isFinite(num)|| num <= 0)return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC;
+return Math.max(15,Math.min(300,Math.round(num)));
+}
+function isPromptCacheAutoCompactGateOpen(settings){
+return Boolean(
+isRiskyAutoCompactEntryOpen(settings)&& settings.promptCacheAutoCompactRiskAccepted === true
+);
+}
+function isPromptCacheAutoCompactActive(settings){
+return(
+isPromptCacheAutoCompactGateOpen(settings)&&
+normalizePromptCacheAutoCompactEnabled(settings?.promptCacheAutoCompactEnabled)
+);
 }
 function normalizePromptCacheTtlSeconds(val,fallback = null){
 if(val === undefined || val === null || val === '')return fallback;
@@ -3042,7 +3136,7 @@ family,
 familyDefaultSec,
 };
 }
-return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, CONSUMPTION_MODULE_KEYS, DEFAULT_CONSUMPTION_MODULES, CONSUMPTION_OVERVIEW_METRIC_KEYS, DEFAULT_CONSUMPTION_OVERVIEW_METRICS, MIN_CONSUMPTION_OVERVIEW_METRICS, MAX_CONSUMPTION_OVERVIEW_METRICS, CONSUMPTION_TIME_RANGE_KEYS, DEFAULT_CONSUMPTION_TIME_RANGES, CONSUMPTION_DEFAULT_RANGE_KEYS, DEFAULT_CONSUMPTION_DEFAULT_RANGE, CONSUMPTION_RANKING_TAB_KEYS, CONSUMPTION_MODELS_SORT_KEYS, CONSUMPTION_OTHER_SORT_KEYS, CONSUMPTION_HEATMAP_MODES, CONSUMPTION_TREND_THRESHOLD_MODES, CONSUMPTION_LIST_LIMIT_OPTIONS, DEFAULT_CONSUMPTION_MODULE_CONFIGS, normalizeConsumptionModules, normalizeConsumptionOverviewMetrics, normalizeConsumptionTimeRanges, normalizeConsumptionDefaultRange, normalizeConsumptionModuleConfigs, resolveEffectiveConsumptionModuleConfigs, ALL_CONSUMPTION_COMPUTE_FLAGS, resolveConsumptionComputeFlags, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
+return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled, isRiskyFeaturesGateOpen, isRiskyAccountEntryOpen, isRiskyContextWindowEntryOpen, isRiskyAutoCompactEntryOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, CONSUMPTION_MODULE_KEYS, DEFAULT_CONSUMPTION_MODULES, CONSUMPTION_OVERVIEW_METRIC_KEYS, DEFAULT_CONSUMPTION_OVERVIEW_METRICS, MIN_CONSUMPTION_OVERVIEW_METRICS, MAX_CONSUMPTION_OVERVIEW_METRICS, CONSUMPTION_TIME_RANGE_KEYS, DEFAULT_CONSUMPTION_TIME_RANGES, CONSUMPTION_DEFAULT_RANGE_KEYS, DEFAULT_CONSUMPTION_DEFAULT_RANGE, CONSUMPTION_RANKING_TAB_KEYS, CONSUMPTION_MODELS_SORT_KEYS, CONSUMPTION_OTHER_SORT_KEYS, CONSUMPTION_HEATMAP_MODES, CONSUMPTION_TREND_THRESHOLD_MODES, CONSUMPTION_LIST_LIMIT_OPTIONS, DEFAULT_CONSUMPTION_MODULE_CONFIGS, normalizeConsumptionModules, normalizeConsumptionOverviewMetrics, normalizeConsumptionTimeRanges, normalizeConsumptionDefaultRange, normalizeConsumptionModuleConfigs, resolveEffectiveConsumptionModuleConfigs, ALL_CONSUMPTION_COMPUTE_FLAGS, resolveConsumptionComputeFlags, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_OVERLAY_GLOW, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT, PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC, PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheOverlayGlow, normalizePromptCacheDesktopNotify, normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct, normalizePromptCacheAutoCompactBeforeSec, isPromptCacheAutoCompactGateOpen, isPromptCacheAutoCompactActive, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
 })();
 
 // --- shared/currency-catalog.mjs ---
@@ -3195,7 +3289,7 @@ return { DEFAULT_DISPLAY_CURRENCY, LOCALE_DEFAULT_CURRENCY, CURRENCY_CATALOG, SU
 })();
 
 // --- shared/telemetry-display-rules.mjs ---
-const { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier } = (() => {
+const { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, evaluatePromptCacheAutoCompactStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier } = (() => {
 const THIRD_PARTY_POOL_RE =
 /3p|claude|anthropic|fable|gpt|openai|oss|sonnet|opus|haiku|third[-_\s]?party/i;
 
@@ -3733,6 +3827,118 @@ remainingSec,
 shouldAlert: false,
 };
 }
+
+function evaluatePromptCacheAutoCompactStatus(promptCache,settings = null,nowMs = Date.now()){
+const gateOpen = isPromptCacheAutoCompactGateOpen(settings);
+const enabled = normalizePromptCacheAutoCompactEnabled(settings?.promptCacheAutoCompactEnabled);
+const active = isPromptCacheAutoCompactActive(settings);
+const minContextPct = normalizePromptCacheAutoCompactMinContextPct(
+settings?.promptCacheAutoCompactMinContextPct
+);
+const configuredBeforeSec = normalizePromptCacheAutoCompactBeforeSec(
+settings?.promptCacheAutoCompactBeforeSec
+);
+const contextTokens = Math.max(0,Number(promptCache?.contextTokens || 0));
+const contextLimitTokens = Math.max(0,Number(promptCache?.contextLimitTokens || 0));
+const rawPct = Number(promptCache?.contextPct);
+const contextPct =
+Number.isFinite(rawPct)&& rawPct > 0
+? Math.round(rawPct * 10)/ 10
+: contextLimitTokens > 0 && contextTokens > 0
+? Math.round((contextTokens / contextLimitTokens)* 1000)/ 10
+: 0;
+const base ={
+gateOpen,
+enabled,
+active,
+state: 'disabled',
+ttlSec: 0,
+ttlSource: 'disabled',
+minContextPct,
+beforeSec: configuredBeforeSec,
+elapsedSec: 0,
+remainingSec: 0,
+remainingToTriggerSec: 0,
+triggerAtMs: 0,
+shouldTriggerNow: false,
+cycleKey: '',
+lastTouchMs: 0,
+cascadeId: String(promptCache?.cascadeId || ''),
+title: String(promptCache?.title || ''),
+hasRunningSubagents: Boolean(promptCache?.hasRunningSubagents),
+waitingApproval: Boolean(promptCache?.waitingApproval),
+contextTokens,
+contextPct,
+modelLabel: String(promptCache?.modelLabel || ''),
+modelFamily: String(promptCache?.modelFamily || 'Other'),
+modelGroupId: String(promptCache?.modelGroupId || ''),
+};
+if(!active)return base;
+if(!promptCache || typeof promptCache !== 'object'){
+return{...base,state: 'idle_empty'};
+}
+const lastTouchMs = Number(promptCache.lastTouchMs || 0);
+const resolvedTtl = resolvePromptCacheTtlSec(promptCache,settings);
+const ttlSec = resolvedTtl.ttlSec;
+const effectiveBeforeSec =
+ttlSec > 0 ? Math.min(configuredBeforeSec,Math.max(15,ttlSec - 10)): configuredBeforeSec;
+const common ={
+...base,
+ttlSec,
+ttlSource: resolvedTtl.source,
+beforeSec: effectiveBeforeSec,
+lastTouchMs: lastTouchMs > 0 ? Math.floor(lastTouchMs): 0,
+modelFamily: resolvedTtl.family,
+cycleKey:
+promptCache.cascadeId && lastTouchMs > 0
+? `${String(promptCache.cascadeId).toLowerCase()}:${Math.floor(lastTouchMs)}`
+: '',
+};
+if(ttlSec <= 0)return{...common,state: 'model_disabled'};
+if(promptCache.isMainRunning === true)return{...common,state: 'running'};
+if(!(lastTouchMs > 0))return{...common,state: 'idle_empty'};
+if(promptCache.lastStepIsCompaction === true)return{...common,state: 'compacted'};
+if(minContextPct > 0 && common.contextPct < minContextPct){
+return{...common,state: 'below_threshold'};
+}
+if(common.hasRunningSubagents)return{...common,state: 'busy_subagents'};
+if(common.waitingApproval)return{...common,state: 'waiting_approval'};
+const safeNow = Number.isFinite(Number(nowMs))? Number(nowMs): Date.now();
+const elapsedSec = Math.max(0,Math.floor((safeNow - lastTouchMs)/ 1000));
+const remainingSec = ttlSec - elapsedSec;
+const triggerAtMs = common.lastTouchMs + Math.max(0,ttlSec - effectiveBeforeSec)* 1000;
+if(remainingSec <= 0){
+return{
+...common,
+state: 'expired',
+elapsedSec,
+remainingSec: 0,
+remainingToTriggerSec: 0,
+triggerAtMs,
+shouldTriggerNow: false,
+};
+}
+if(remainingSec <= effectiveBeforeSec){
+return{
+...common,
+state: 'due',
+elapsedSec,
+remainingSec,
+remainingToTriggerSec: 0,
+triggerAtMs,
+shouldTriggerNow: true,
+};
+}
+return{
+...common,
+state: 'scheduled',
+elapsedSec,
+remainingSec,
+remainingToTriggerSec: Math.max(1,remainingSec - effectiveBeforeSec),
+triggerAtMs,
+shouldTriggerNow: false,
+};
+}
 const CONGESTION_MIN_HOUR_CALLS = 2;
 const CONGESTION_MIN_BASELINE_SAMPLES = 4;
 const CONGESTION_RELATIVE_BASELINE_FLOOR_SEC = 0.6;
@@ -3849,7 +4055,7 @@ if(v < 50)return 'moderate';
 if(v < 75)return 'warn';
 return 'danger';
 }
-return { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier };
+return { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, evaluatePromptCacheAutoCompactStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier };
 })();
 
 // --- shared/window-bridge-protocol.mjs ---
@@ -3923,6 +4129,11 @@ method: 'POST',
 action: 'sessions_redact_ledger',
 }),
 Object.freeze({path: '/api/sessions/reveal',method: 'POST',action: 'sessions_reveal'}),
+Object.freeze({
+path: '/api/prompt-cache/auto-compact',
+method: 'POST',
+action: 'prompt_cache_auto_compact',
+}),
 ]);
 const BRIDGE_API_PATHS = Object.freeze(BRIDGE_API_ROUTE_DEFS.map((r)=> r.path));
 function readInjectedWindowBridge(){
@@ -5784,7 +5995,7 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'settings.oth.devTitle': '开发者选项',
 'settings.oth.devModeLabel': '开发者模式',
 'settings.oth.riskyFeaturesLabel': '高风险功能',
-'settings.oth.riskyFeaturesDesc': '显示「账号」凭证管理与「模型上下文设置」入口；关闭后立即停用并重锁',
+'settings.oth.riskyFeaturesDesc': "开启后可按需单独启用上下文覆写、自动压缩和账号凭证入口；关闭后立即全部停用并重锁",
 'settings.oth.proxyTitle': '插件代理',
 'settings.oth.proxyModeLabel': '代理模式',
 'settings.oth.proxyModeOff': '关闭',
@@ -6262,6 +6473,34 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 "promptCache.copyCompactBtn": "复制 /compact",
 "promptCache.copiedCompactBtn": "已复制",
 "promptCache.copiedCompactToast": "已复制 /compact，可直接粘贴到主会话输入框",
+"settings.oth.autoCompactTitle": "缓存临期自动 /compact",
+"settings.oth.autoCompactEnableDesc": "主会话空闲且临近失效时原地执行 /compact，趁热缓存完成减负",
+"settings.oth.autoCompactMinCtxLabel": "最小触发上下文占比",
+"settings.oth.autoCompactBeforeLabel": "过期前触发时间",
+"settings.oth.autoCompactRiskTitle": "高风险扩展：主动下发 /compact 指令",
+"settings.oth.autoCompactRiskBody": "开启后，插件会在主会话缓存即将过期前向本机 Language Server 主动提交原生 /compact 压缩指令（不修改 app.asar、不覆盖输入框草稿）。虽然会实时复核主会话空闲且无子代理运行，但仍会触发一次模型摘要调用并改写对话检查点。关闭「开发者模式」或「高风险功能」后会立即停用并重锁。",
+"settings.oth.autoCompactRiskAcceptBtn": "我已知晓风险并解锁自动 /compact",
+"settings.oth.autoCompactStatusTriggered": "已触发本轮自动 /compact",
+"settings.oth.autoCompactStatusSkipped": "条件变化，已跳过本轮自动 /compact",
+"settings.oth.autoCompactStatusSkippedUser": "已按你的选择跳过本轮自动 /compact",
+"settings.oth.autoCompactStatusUnsupported": "当前环境不支持自动 /compact，已降级为仅预警",
+"settings.oth.autoCompactStatusFailed": "自动 /compact 下发失败，请稍后手动执行",
+"settings.oth.autoCompactStatusScheduled": "约 {time} 后自动执行 /compact",
+"settings.oth.autoCompactStatusModelDisabled": "当前模型已关闭参考时长，自动 /compact 已暂停",
+"promptCache.skipAutoCompactBtn": "跳过本次",
+"promptCache.skippedAutoCompactBtn": "已跳过本轮自动压缩",
+"promptCache.skippedAutoCompactToast": "已跳过本轮自动 /compact",
+"promptCache.autoCompactCountdown": "{time} 后自动 /compact",
+"promptCache.autoCompactTriggeredShort": "已自动执行 /compact",
+"settings.oth.riskyContextLabel": "模型上下文覆写",
+"settings.oth.riskyContextDesc": "显示「模型上下文设置」卡片，按模型覆写主代理或蜂群上下文上限",
+"settings.oth.riskyAutoCompactLabel": "缓存临期自动 /compact",
+"settings.oth.riskyAutoCompactDesc": "在上方「运行设置 → 主会话缓存临期预警」内显示自动压缩配置",
+"settings.oth.riskyAccountLabel": "多账号和凭证管理",
+"settings.oth.riskyAccountDesc": "在顶栏显示「账号」页签，管理多账号登录凭据和切号",
+"settings.oth.promptCacheAutoCompactReadySummary": "临期预警已关闭 · 自动 /compact 已解锁，展开可配置",
+"settings.oth.promptCacheAutoCompactOnlySummary": "临期预警已关闭 · 自动 /compact 已开启（{pct} · 提前 {before}）",
+"settings.oth.promptCacheAutoCompactActiveTag": "自动 /compact 提前 {before}",
 "promptCache.dismissAlert": "关闭提醒",
 "settings.oth.promptCacheAlertLabel": "主会话缓存临期预警",
 "settings.oth.promptCacheAlertDesc": "追踪空闲主会话的 Prompt Cache 参考剩余时间，临期时主动提醒",
@@ -6272,8 +6511,10 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "不限上下文大小",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "临期提前提醒",
-"settings.oth.promptCacheOverlayAlertLabel": "聊天区红光与输入框上方提醒",
-"settings.oth.promptCacheOverlayAlertDesc": "临期时在聊天框边缘泛起淡红光影，并在输入框上方弹出提醒",
+"settings.oth.promptCacheOverlayGlowLabel": "聊天区边缘光影",
+"settings.oth.promptCacheOverlayGlowDesc": "临期时在聊天区边缘泛起主题色柔和光影",
+"settings.oth.promptCacheOverlayAlertLabel": "输入框上方提醒",
+"settings.oth.promptCacheOverlayAlertDesc": "临期时在输入框上方弹出倒计时提醒条",
 "settings.oth.promptCacheDesktopNotifyLabel": "系统桌面通知",
 "settings.oth.promptCacheDesktopNotifyDesc": "切出宿主窗口或最小化时通过系统通知提醒",
 "settings.oth.promptCacheModelTargetLabel": "配置对象（家族 / 模型）",
@@ -7752,7 +7993,7 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "settings.oth.devTitle": "開發者選項",
 "settings.oth.devModeLabel": "開發者模式",
 "settings.oth.riskyFeaturesLabel": "高風險功能",
-"settings.oth.riskyFeaturesDesc": "顯示「帳號」憑證管理與「模型上下文設定」入口；關閉後立即停用並重新鎖定",
+"settings.oth.riskyFeaturesDesc": "開啟後可依需求單獨啟用上下文覆寫、自動壓縮與帳號憑證入口；關閉後立即全部停用並重鎖",
 "settings.oth.proxyTitle": "外掛代理",
 "settings.oth.proxyModeLabel": "代理模式",
 "settings.oth.proxyModeOff": "關閉",
@@ -8226,6 +8467,34 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "promptCache.copyCompactBtn": "複製 /compact",
 "promptCache.copiedCompactBtn": "已複製",
 "promptCache.copiedCompactToast": "已複製 /compact，可直接貼到主會話輸入框",
+"settings.oth.autoCompactTitle": "快取臨期自動 /compact",
+"settings.oth.autoCompactEnableDesc": "主工作階段閒置且臨近失效時原地執行 /compact，趁熱快取完成減負",
+"settings.oth.autoCompactMinCtxLabel": "最小觸發上下文佔比",
+"settings.oth.autoCompactBeforeLabel": "過期前觸發時間",
+"settings.oth.autoCompactRiskTitle": "高風險擴充：主動下發 /compact 指令",
+"settings.oth.autoCompactRiskBody": "開啟後，外掛會在主會話快取即將過期前向本機 Language Server 主動送出原生 /compact 壓縮指令（不修改 app.asar、不覆寫輸入框草稿）。雖然會即時複核主會話閒置且無子代理執行，但仍會觸發一次模型摘要呼叫並建立對話檢查點。關閉「開發者模式」或「高風險功能」後會立即停用並重鎖。",
+"settings.oth.autoCompactRiskAcceptBtn": "我已知曉風險並解鎖自動 /compact",
+"settings.oth.autoCompactStatusTriggered": "已觸發本輪自動 /compact",
+"settings.oth.autoCompactStatusSkipped": "條件變化，已略過本輪自動 /compact",
+"settings.oth.autoCompactStatusSkippedUser": "已依你的選擇略過本輪自動 /compact",
+"settings.oth.autoCompactStatusUnsupported": "目前環境不支援自動 /compact，已降級為僅預警",
+"settings.oth.autoCompactStatusFailed": "自動 /compact 派發失敗，請稍後手動執行",
+"settings.oth.autoCompactStatusScheduled": "約 {time} 後自動執行 /compact",
+"settings.oth.autoCompactStatusModelDisabled": "目前模型已關閉參考時長，自動 /compact 已暫停",
+"promptCache.skipAutoCompactBtn": "略過本次",
+"promptCache.skippedAutoCompactBtn": "已略過本輪自動壓縮",
+"promptCache.skippedAutoCompactToast": "已略過本輪自動 /compact",
+"promptCache.autoCompactCountdown": "{time} 後自動 /compact",
+"promptCache.autoCompactTriggeredShort": "已自動執行 /compact",
+"settings.oth.riskyContextLabel": "模型上下文覆寫",
+"settings.oth.riskyContextDesc": "顯示「模型上下文設定」卡片，依模型覆寫主代理或蜂群上下文上限",
+"settings.oth.riskyAutoCompactLabel": "快取臨期自動 /compact",
+"settings.oth.riskyAutoCompactDesc": "在上方「執行設定 → 主會話快取臨期預警」內顯示自動壓縮設定",
+"settings.oth.riskyAccountLabel": "多帳號與憑證管理",
+"settings.oth.riskyAccountDesc": "在頂列顯示「帳號」分頁，管理多帳號登入憑證與切換",
+"settings.oth.promptCacheAutoCompactReadySummary": "臨期預警已關閉 · 自動 /compact 已解鎖，展開可設定",
+"settings.oth.promptCacheAutoCompactOnlySummary": "臨期預警已關閉 · 自動 /compact 已開啟（{pct} · 提前 {before}）",
+"settings.oth.promptCacheAutoCompactActiveTag": "自動 /compact 提前 {before}",
 "promptCache.dismissAlert": "關閉提醒",
 "settings.oth.promptCacheAlertLabel": "主會話快取臨期預警",
 "settings.oth.promptCacheAlertDesc": "追蹤空閒主會話的 Prompt Cache 參考剩餘時間，臨期時主動提醒",
@@ -8236,8 +8505,10 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "不限上下文大小",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "臨期提前提醒",
-"settings.oth.promptCacheOverlayAlertLabel": "聊天區紅光與輸入框上方提醒",
-"settings.oth.promptCacheOverlayAlertDesc": "臨期時在聊天框邊緣泛起淡紅光影，並在輸入框上方彈出提醒",
+"settings.oth.promptCacheOverlayGlowLabel": "聊天區邊緣光影",
+"settings.oth.promptCacheOverlayGlowDesc": "臨期時在聊天區邊緣泛起主題色柔和光影",
+"settings.oth.promptCacheOverlayAlertLabel": "輸入框上方提醒",
+"settings.oth.promptCacheOverlayAlertDesc": "臨期時在輸入框上方彈出倒數提醒列",
 "settings.oth.promptCacheDesktopNotifyLabel": "系統桌面通知",
 "settings.oth.promptCacheDesktopNotifyDesc": "切出宿主視窗或最小化時透過系統通知提醒",
 "settings.oth.promptCacheModelTargetLabel": "設定對象（家族 / 模型）",
@@ -9736,7 +10007,7 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'settings.oth.devTitle': 'Developer Options',
 'settings.oth.devModeLabel': 'Developer Mode',
 'settings.oth.riskyFeaturesLabel': 'High-Risk Features',
-'settings.oth.riskyFeaturesDesc': 'Shows Account credentials & Model Context Settings; turning off immediately disables and re-locks them',
+'settings.oth.riskyFeaturesDesc': "Reveals per-feature switches for context override, auto-compact, and account credentials; turning off immediately disables and re-locks all",
 'settings.oth.proxyTitle': 'Plugin Proxy',
 'settings.oth.proxyModeLabel': 'Proxy Mode',
 'settings.oth.proxyModeOff': 'Off',
@@ -10214,6 +10485,34 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 "promptCache.copyCompactBtn": "Copy /compact",
 "promptCache.copiedCompactBtn": "Copied",
 "promptCache.copiedCompactToast": "Copied /compact — paste into your main chat input",
+"settings.oth.autoCompactTitle": "Auto /compact Before Cache Expiry",
+"settings.oth.autoCompactEnableDesc": "Run /compact in-place while the idle main session cache is still warm",
+"settings.oth.autoCompactMinCtxLabel": "Minimum context threshold",
+"settings.oth.autoCompactBeforeLabel": "Trigger lead time",
+"settings.oth.autoCompactRiskTitle": "High-Risk Extension: Automated /compact Dispatch",
+"settings.oth.autoCompactRiskBody": "When enabled, the plugin sends a native /compact command to your local Language Server right before main-session cache expiry (without modifying app.asar or touching composer drafts). Although idle and subagent states are re-verified right before dispatch, it still runs a model compaction turn and creates a checkpoint. Disabling Developer Mode or High-Risk Features locks and stops it immediately.",
+"settings.oth.autoCompactRiskAcceptBtn": "I understand the risks — unlock Auto /compact",
+"settings.oth.autoCompactStatusTriggered": "Auto /compact triggered for this idle cycle",
+"settings.oth.autoCompactStatusSkipped": "Auto /compact skipped (session state changed)",
+"settings.oth.autoCompactStatusSkippedUser": "Skipped auto /compact for this cycle",
+"settings.oth.autoCompactStatusUnsupported": "Host does not support auto /compact — alerts only",
+"settings.oth.autoCompactStatusFailed": "Auto /compact dispatch failed — run manually if needed",
+"settings.oth.autoCompactStatusScheduled": "Auto /compact in ~{time}",
+"settings.oth.autoCompactStatusModelDisabled": "TTL disabled for current model — auto /compact paused",
+"promptCache.skipAutoCompactBtn": "Skip once",
+"promptCache.skippedAutoCompactBtn": "Auto-compact skipped",
+"promptCache.skippedAutoCompactToast": "Skipped auto /compact for this idle cycle",
+"promptCache.autoCompactCountdown": "Auto /compact in {time}",
+"promptCache.autoCompactTriggeredShort": "Auto /compact triggered",
+"settings.oth.riskyContextLabel": "Model Context Override",
+"settings.oth.riskyContextDesc": "Shows the Model Context Settings card to override main or swarm context limits",
+"settings.oth.riskyAutoCompactLabel": "Prompt Cache Auto /compact",
+"settings.oth.riskyAutoCompactDesc": "Shows auto /compact controls inside Runtime Settings → Main-Session Cache Expiry Alert",
+"settings.oth.riskyAccountLabel": "Multi-Account & Credentials",
+"settings.oth.riskyAccountDesc": "Shows the Accounts tab in the top bar for multi-account credentials and switching",
+"settings.oth.promptCacheAutoCompactReadySummary": "Alert off · Auto /compact unlocked — expand to configure",
+"settings.oth.promptCacheAutoCompactOnlySummary": "Alert off · Auto /compact on ({pct} · {before} before expiry)",
+"settings.oth.promptCacheAutoCompactActiveTag": "Auto /compact {before} before",
 "promptCache.dismissAlert": "Dismiss alert",
 "settings.oth.promptCacheAlertLabel": "Main Session Cache Expiry Alert",
 "settings.oth.promptCacheAlertDesc": "Tracks estimated Prompt Cache lifetime on idle main sessions and alerts before expiry",
@@ -10224,8 +10523,10 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Any context size",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Warn Before Expiry",
-"settings.oth.promptCacheOverlayAlertLabel": "Chat glow & composer alert",
-"settings.oth.promptCacheOverlayAlertDesc": "Show a soft red edge glow around the chat pane and an alert above the input box",
+"settings.oth.promptCacheOverlayGlowLabel": "Chat edge glow",
+"settings.oth.promptCacheOverlayGlowDesc": "Show a soft theme-colored glow along the chat pane edges before expiry",
+"settings.oth.promptCacheOverlayAlertLabel": "Composer alert banner",
+"settings.oth.promptCacheOverlayAlertDesc": "Show a countdown alert bar above the composer before expiry",
 "settings.oth.promptCacheDesktopNotifyLabel": "OS Desktop Notification",
 "settings.oth.promptCacheDesktopNotifyDesc": "Notifies via native desktop alert when away from the host window",
 "settings.oth.promptCacheModelTargetLabel": "Target (Family / Model)",
@@ -11703,7 +12004,7 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "settings.oth.devTitle": "開発者向けオプション",
 "settings.oth.devModeLabel": "開発者モード",
 "settings.oth.riskyFeaturesLabel": "高リスク機能",
-"settings.oth.riskyFeaturesDesc": "「アカウント」管理と「モデルコンテキスト設定」の入口を表示します。オフにすると即座に無効化・再ロックされます",
+"settings.oth.riskyFeaturesDesc": "有効にするとコンテキスト上書き・自動圧縮・アカウント認証の個別スイッチを表示します。オフにするとすべて即座に無効化・再ロックされます",
 "settings.oth.proxyTitle": "プラグインプロキシ",
 "settings.oth.proxyModeLabel": "プロキシモード",
 "settings.oth.proxyModeOff": "オフ",
@@ -12177,6 +12478,34 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "promptCache.copyCompactBtn": "/compact をコピー",
 "promptCache.copiedCompactBtn": "コピー済み",
 "promptCache.copiedCompactToast": "/compact をコピーしました。メイン入力欄に貼り付けて実行できます",
+"settings.oth.autoCompactTitle": "キャッシュ期限前の自動 /compact",
+"settings.oth.autoCompactEnableDesc": "アイドル中のメインセッションでキャッシュ失効前に /compact を自動実行します",
+"settings.oth.autoCompactMinCtxLabel": "最小コンテキスト閾値",
+"settings.oth.autoCompactBeforeLabel": "期限前の実行タイミング",
+"settings.oth.autoCompactRiskTitle": "高リスク拡張：/compact の自動送信",
+"settings.oth.autoCompactRiskBody": "有効にすると、メインセッションのキャッシュ失効直前にローカル Language Server へネイティブ /compact コマンドを自動送信します（app.asar 未変更、入力下書きも保持）。直前にアイドル状態とサブエージェント稼働を再検証しますが、要約ターンが1回実行されチェックポイントが作成されます。開発者モードまたは高リスク機能をオフにすると即座に停止・再ロックされます。",
+"settings.oth.autoCompactRiskAcceptBtn": "リスクを理解して自動 /compact を解除",
+"settings.oth.autoCompactStatusTriggered": "このサイクルで自動 /compact を実行しました",
+"settings.oth.autoCompactStatusSkipped": "状態変化のため自動 /compact をスキップしました",
+"settings.oth.autoCompactStatusSkippedUser": "このサイクルの自動 /compact をスキップしました",
+"settings.oth.autoCompactStatusUnsupported": "この環境は自動 /compact 非対応のため警告のみ動作します",
+"settings.oth.autoCompactStatusFailed": "自動 /compact の送信に失敗しました（手動実行してください）",
+"settings.oth.autoCompactStatusScheduled": "約 {time} 後に自動 /compact を実行予定",
+"settings.oth.autoCompactStatusModelDisabled": "現在のモデルは TTL 無効のため自動 /compact 一時停止中",
+"promptCache.skipAutoCompactBtn": "今回はスキップ",
+"promptCache.skippedAutoCompactBtn": "自動圧縮をスキップ済み",
+"promptCache.skippedAutoCompactToast": "今回の自動 /compact をスキップしました",
+"promptCache.autoCompactCountdown": "{time} 後に自動 /compact",
+"promptCache.autoCompactTriggeredShort": "自動 /compact 実行済み",
+"settings.oth.riskyContextLabel": "モデルコンテキスト上書き",
+"settings.oth.riskyContextDesc": "「モデルコンテキスト設定」カードを表示し、主エージェントやスウォームの上限を上書きします",
+"settings.oth.riskyAutoCompactLabel": "キャッシュ期限前の自動 /compact",
+"settings.oth.riskyAutoCompactDesc": "上の「実行設定 → メインセッションキャッシュ期限警告」内に自動圧縮設定を表示します",
+"settings.oth.riskyAccountLabel": "マルチアカウントと認証情報",
+"settings.oth.riskyAccountDesc": "上部バーに「アカウント」タブを表示し、複数アカウントの認証情報や切替を管理します",
+"settings.oth.promptCacheAutoCompactReadySummary": "警告オフ · 自動 /compact 解放済み（展開して設定）",
+"settings.oth.promptCacheAutoCompactOnlySummary": "警告オフ · 自動 /compact オン（{pct} · {before}前）",
+"settings.oth.promptCacheAutoCompactActiveTag": "自動 /compact {before}前",
 "promptCache.dismissAlert": "通知を閉じる",
 "settings.oth.promptCacheAlertLabel": "メインセッションキャッシュ期限警告",
 "settings.oth.promptCacheAlertDesc": "待機中のメインセッションの Prompt Cache 残り時間を推定し、期限前に通知します",
@@ -12187,8 +12516,10 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "制限なし",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "事前警告タイミング",
-"settings.oth.promptCacheOverlayAlertLabel": "チャット枠の赤発光と入力欄上の通知",
-"settings.oth.promptCacheOverlayAlertDesc": "期限間近にチャット領域の縁を淡い赤で光らせ、入力欄の上に通知を表示します",
+"settings.oth.promptCacheOverlayGlowLabel": "チャット枠の縁発光",
+"settings.oth.promptCacheOverlayGlowDesc": "期限間近にチャット領域の縁をテーマカラーで淡く発光させます",
+"settings.oth.promptCacheOverlayAlertLabel": "入力欄上の通知バー",
+"settings.oth.promptCacheOverlayAlertDesc": "期限間近に入力欄の上へカウントダウン通知バーを表示します",
 "settings.oth.promptCacheDesktopNotifyLabel": "OS デスクトップ通知",
 "settings.oth.promptCacheDesktopNotifyDesc": "ウィンドウを離れた際にシステムのデスクトップ通知でお知らせします",
 "settings.oth.promptCacheModelTargetLabel": "設定対象（ファミリー / モデル）",
@@ -13666,7 +13997,7 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "settings.oth.devTitle": "개발자 옵션",
 "settings.oth.devModeLabel": "개발자 모드",
 "settings.oth.riskyFeaturesLabel": "고위험 기능",
-"settings.oth.riskyFeaturesDesc": "「계정」 자격 증명 관리와 「모델 컨텍스트 설정」 진입점을 표시합니다. 끄면 즉시 비활성화 및 재잠금됩니다",
+"settings.oth.riskyFeaturesDesc": "활성화하면 컨텍스트 재정의, 자동 압축, 계정 자격 증명의 개별 스위치가 표시됩니다. 끄면 모두 즉시 비활성화되고 다시 잠깁니다",
 "settings.oth.proxyTitle": "플러그인 프록시",
 "settings.oth.proxyModeLabel": "프록시 모드",
 "settings.oth.proxyModeOff": "끄기",
@@ -14140,6 +14471,34 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "promptCache.copyCompactBtn": "/compact 복사",
 "promptCache.copiedCompactBtn": "복사됨",
 "promptCache.copiedCompactToast": "/compact 복사됨 — 메인 입력창에 붙여넣어 실행하세요",
+"settings.oth.autoCompactTitle": "캐시 만료 전 자동 /compact",
+"settings.oth.autoCompactEnableDesc": "유휴 메인 세션 캐시가 만료되기 전에 /compact 를 자동으로 실행합니다",
+"settings.oth.autoCompactMinCtxLabel": "최소 컨텍스트 비율 임계값",
+"settings.oth.autoCompactBeforeLabel": "만료 전 실행 시점",
+"settings.oth.autoCompactRiskTitle": "고위험 확장: /compact 자동 전송",
+"settings.oth.autoCompactRiskBody": "활성화하면 메인 세션 캐시 만료 직전에 로컬 Language Server로 네이티브 /compact 명령을 자동 전송합니다(app.asar 수정 없음, 입력 초안 유지). 전송 직전 유휴 상태와 서브에이전트 실행 여부를 재확인하지만, 요약 턴이 1회 실행되고 체크포인트가 생성됩니다. 개발자 모드나 고위험 기능을 끄면 즉시 중지 및 재잠금됩니다.",
+"settings.oth.autoCompactRiskAcceptBtn": "위험을 이해했으며 자동 /compact 잠금 해제",
+"settings.oth.autoCompactStatusTriggered": "이번 유휴 주기에 자동 /compact 실행됨",
+"settings.oth.autoCompactStatusSkipped": "상태 변경으로 자동 /compact 건너뜀",
+"settings.oth.autoCompactStatusSkippedUser": "이번 주기 자동 /compact 건너뜀",
+"settings.oth.autoCompactStatusUnsupported": "현재 환경은 자동 /compact 미지원 (경고만 동작)",
+"settings.oth.autoCompactStatusFailed": "자동 /compact 전송 실패 — 필요 시 수동 실행하세요",
+"settings.oth.autoCompactStatusScheduled": "약 {time} 후 자동 /compact 예정",
+"settings.oth.autoCompactStatusModelDisabled": "현재 모델 TTL 꺼짐 — 자동 /compact 일시 중지",
+"promptCache.skipAutoCompactBtn": "이번만 건너뛰기",
+"promptCache.skippedAutoCompactBtn": "자동 압축 건너뜀",
+"promptCache.skippedAutoCompactToast": "이번 유휴 주기의 자동 /compact를 건너뛰었습니다",
+"promptCache.autoCompactCountdown": "{time} 후 자동 /compact",
+"promptCache.autoCompactTriggeredShort": "자동 /compact 실행됨",
+"settings.oth.riskyContextLabel": "모델 컨텍스트 재정의",
+"settings.oth.riskyContextDesc": "「모델 컨텍스트 설정」 카드를 표시하여 메인/스웜 컨텍스트 한도를 재정의합니다",
+"settings.oth.riskyAutoCompactLabel": "캐시 만료 전 자동 /compact",
+"settings.oth.riskyAutoCompactDesc": "위의 「실행 설정 → 메인 세션 캐시 만료 알림」 안에 자동 압축 설정을 표시합니다",
+"settings.oth.riskyAccountLabel": "다중 계정 및 자격 증명",
+"settings.oth.riskyAccountDesc": "상단 바에 「계정」 탭을 표시하여 다중 계정 자격 증명 및 전환을 관리합니다",
+"settings.oth.promptCacheAutoCompactReadySummary": "알림 꺼짐 · 자동 /compact 잠금 해제됨 (펼쳐서 설정)",
+"settings.oth.promptCacheAutoCompactOnlySummary": "알림 꺼짐 · 자동 /compact 켜짐 ({pct} · 만료 {before} 전)",
+"settings.oth.promptCacheAutoCompactActiveTag": "자동 /compact {before} 전",
 "promptCache.dismissAlert": "알림 닫기",
 "settings.oth.promptCacheAlertLabel": "메인 세션 캐시 만료 경고",
 "settings.oth.promptCacheAlertDesc": "유휴 메인 세션의 Prompt Cache 예상 잔여 시간을 추적해 만료 전 알려줍니다",
@@ -14150,8 +14509,10 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "제한 없음",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "만료 사전 알림",
-"settings.oth.promptCacheOverlayAlertLabel": "채팅 테두리 붉은 빛 및 입력창 상단 알림",
-"settings.oth.promptCacheOverlayAlertDesc": "만료 임박 시 채팅 영역 테두리에 은은한 붉은 빛을 띄우고 입력창 위에 알림을 표시합니다",
+"settings.oth.promptCacheOverlayGlowLabel": "채팅 테두리 광원",
+"settings.oth.promptCacheOverlayGlowDesc": "만료 임박 시 채팅 영역 테두리에 테마 색상의 부드러운 빛을 표시합니다",
+"settings.oth.promptCacheOverlayAlertLabel": "입력창 상단 알림",
+"settings.oth.promptCacheOverlayAlertDesc": "만료 임박 시 입력창 위에 카운트다운 알림 바를 띄웁니다",
 "settings.oth.promptCacheDesktopNotifyLabel": "OS 데스크톱 알림",
 "settings.oth.promptCacheDesktopNotifyDesc": "호스트 창을 벗어나거나 최소화했을 때 시스템 알림으로 알려줍니다",
 "settings.oth.promptCacheModelTargetLabel": "대상 (패밀리 / 모델)",
@@ -15629,7 +15990,7 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "settings.oth.devTitle": "Entwickleroptionen",
 "settings.oth.devModeLabel": "Entwicklermodus",
 "settings.oth.riskyFeaturesLabel": "Hochrisiko-Funktionen",
-"settings.oth.riskyFeaturesDesc": "Zeigt „Konto“-Verwaltung und „Modell-Kontexteinstellungen“ an; beim Ausschalten sofort deaktiviert und neu gesperrt",
+"settings.oth.riskyFeaturesDesc": "Zeigt Einzelschalter für Kontext-Überschreibung, Auto-Compact und Kontozugangsdaten; Deaktivieren sperrt sofort alle Funktionen",
 "settings.oth.proxyTitle": "Plugin-Proxy",
 "settings.oth.proxyModeLabel": "Proxy-Modus",
 "settings.oth.proxyModeOff": "Aus",
@@ -16103,6 +16464,34 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "promptCache.copyCompactBtn": "/compact kopieren",
 "promptCache.copiedCompactBtn": "Kopiert",
 "promptCache.copiedCompactToast": "/compact kopiert – einfach im Hauptchat einfügen",
+"settings.oth.autoCompactTitle": "Automatisches /compact vor Cache-Ablauf",
+"settings.oth.autoCompactEnableDesc": "Führt /compact direkt aus, solange der Cache der inaktiven Hauptsitzung noch warm ist",
+"settings.oth.autoCompactMinCtxLabel": "Mindest-Kontextschwelle",
+"settings.oth.autoCompactBeforeLabel": "Auslösevorlauf vor Ablauf",
+"settings.oth.autoCompactRiskTitle": "Hochrisiko-Erweiterung: Automatisches /compact",
+"settings.oth.autoCompactRiskBody": "Wenn aktiviert, sendet das Plugin kurz vor Ablauf des Caches ein natives /compact an den lokalen Language Server (ohne app.asar zu ändern oder Eingabeentwürfe zu überschreiben). Leerlauf- und Subagenten-Status werden direkt vor dem Versand erneut geprüft, dennoch wird ein Modell-Komprimierungsschritt ausgeführt. Beim Deaktivieren von Entwicklermodus oder Hochrisiko-Funktionen wird es sofort gesperrt.",
+"settings.oth.autoCompactRiskAcceptBtn": "Risiken verstanden — Autom. /compact freischalten",
+"settings.oth.autoCompactStatusTriggered": "Auto-/compact für diesen Zyklus ausgelöst",
+"settings.oth.autoCompactStatusSkipped": "Auto-/compact übersprungen (Status geändert)",
+"settings.oth.autoCompactStatusSkippedUser": "Auto-/compact für diesen Zyklus übersprungen",
+"settings.oth.autoCompactStatusUnsupported": "Host unterstützt Auto-/compact nicht — nur Warnung",
+"settings.oth.autoCompactStatusFailed": "Auto-/compact fehlgeschlagen — bei Bedarf manuell ausführen",
+"settings.oth.autoCompactStatusScheduled": "Auto-/compact in ca. {time}",
+"settings.oth.autoCompactStatusModelDisabled": "TTL für aktuelles Modell aus — Auto-/compact pausiert",
+"promptCache.skipAutoCompactBtn": "Diesmal überspringen",
+"promptCache.skippedAutoCompactBtn": "Auto-Compact übersprungen",
+"promptCache.skippedAutoCompactToast": "Automatisches /compact für diesen Zyklus übersprungen",
+"promptCache.autoCompactCountdown": "Auto-/compact in {time}",
+"promptCache.autoCompactTriggeredShort": "Auto-/compact ausgelöst",
+"settings.oth.riskyContextLabel": "Modellkontext-Überschreibung",
+"settings.oth.riskyContextDesc": "Zeigt die Karte „Modellkontext-Einstellungen“ zum Überschreiben der Kontextlimits",
+"settings.oth.riskyAutoCompactLabel": "Automatisches /compact vor Ablauf",
+"settings.oth.riskyAutoCompactDesc": "Zeigt die Auto-/compact-Optionen oben unter Laufzeiteinstellungen → Cache-Ablaufwarnung",
+"settings.oth.riskyAccountLabel": "Mehrere Konten & Zugangsdaten",
+"settings.oth.riskyAccountDesc": "Zeigt den Tab „Konten“ in der oberen Leiste für Kontoverwaltung und Wechsel",
+"settings.oth.promptCacheAutoCompactReadySummary": "Warnung aus · Auto-/compact entsperrt – zum Konfigurieren aufklappen",
+"settings.oth.promptCacheAutoCompactOnlySummary": "Warnung aus · Auto-/compact aktiv ({pct} · {before} vorher)",
+"settings.oth.promptCacheAutoCompactActiveTag": "Auto-/compact {before} vorher",
 "promptCache.dismissAlert": "Hinweis schließen",
 "settings.oth.promptCacheAlertLabel": "Cache-Ablaufwarnung (Hauptsitzung)",
 "settings.oth.promptCacheAlertDesc": "Verfolgt die geschätzte Prompt-Cache-Laufzeit inaktiver Hauptsitzungen und warnt vor Ablauf",
@@ -16113,8 +16502,10 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Beliebige Größe",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Vorwarnzeit",
-"settings.oth.promptCacheOverlayAlertLabel": "Chat-Randleuchten & Hinweis über Eingabefeld",
-"settings.oth.promptCacheOverlayAlertDesc": "Zeigt ein sanft rotes Leuchten am Chat-Rand und einen Hinweis direkt über dem Eingabefeld",
+"settings.oth.promptCacheOverlayGlowLabel": "Chat-Randleuchten",
+"settings.oth.promptCacheOverlayGlowDesc": "Zeigt vor Ablauf ein sanftes Leuchten in der Themenfarbe am Chat-Rand",
+"settings.oth.promptCacheOverlayAlertLabel": "Hinweis über dem Eingabefeld",
+"settings.oth.promptCacheOverlayAlertDesc": "Zeigt vor Ablauf einen Countdown-Hinweis über dem Eingabefeld an",
 "settings.oth.promptCacheDesktopNotifyLabel": "System-Desktopbenachrichtigung",
 "settings.oth.promptCacheDesktopNotifyDesc": "Sendet eine native Desktop-Benachrichtigung, wenn das Host-Fenster im Hintergrund ist",
 "settings.oth.promptCacheModelTargetLabel": "Ziel (Familie / Modell)",
@@ -17592,7 +17983,7 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "settings.oth.devTitle": "Options développeur",
 "settings.oth.devModeLabel": "Mode développeur",
 "settings.oth.riskyFeaturesLabel": "Fonctions à haut risque",
-"settings.oth.riskyFeaturesDesc": "Affiche la gestion « Compte » et les « Paramètres de contexte » ; la désactivation les coupe et les reverrouille immédiatement",
+"settings.oth.riskyFeaturesDesc": "Affiche les interrupteurs individuels pour le contexte, /compact automatique et les comptes ; désactiver verrouille tout immédiatement",
 "settings.oth.proxyTitle": "Proxy du plugin",
 "settings.oth.proxyModeLabel": "Mode proxy",
 "settings.oth.proxyModeOff": "Désactivé",
@@ -18066,6 +18457,34 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "promptCache.copyCompactBtn": "Copier /compact",
 "promptCache.copiedCompactBtn": "Copié",
 "promptCache.copiedCompactToast": "/compact copié — collez-le dans la saisie principale",
+"settings.oth.autoCompactTitle": "/compact automatique avant expiration du cache",
+"settings.oth.autoCompactEnableDesc": "Exécute /compact sur place tant que le cache de la session principale inactive est chaud",
+"settings.oth.autoCompactMinCtxLabel": "Seuil minimal de contexte",
+"settings.oth.autoCompactBeforeLabel": "Déclenchement avant expiration",
+"settings.oth.autoCompactRiskTitle": "Extension à haut risque : envoi automatique de /compact",
+"settings.oth.autoCompactRiskBody": "Une fois activé, le plugin envoie une commande native /compact au Language Server local juste avant l’expiration du cache (sans modifier app.asar ni toucher aux brouillons). L’inactivité et les sous-agents sont revérifiés en temps réel avant envoi, mais un tour de résumé modèle est tout de même exécuté. Désactiver le mode développeur ou les fonctions à haut risque verrouille immédiatement cette option.",
+"settings.oth.autoCompactRiskAcceptBtn": "J’ai compris les risques — déverrouiller /compact auto",
+"settings.oth.autoCompactStatusTriggered": "/compact automatique déclenché pour ce cycle",
+"settings.oth.autoCompactStatusSkipped": "/compact automatique ignoré (état modifié)",
+"settings.oth.autoCompactStatusSkippedUser": "/compact automatique ignoré pour ce cycle",
+"settings.oth.autoCompactStatusUnsupported": "Hôte incompatible avec /compact auto — alerte seule",
+"settings.oth.autoCompactStatusFailed": "Échec de l’envoi /compact — exécutez-le manuellement",
+"settings.oth.autoCompactStatusScheduled": "/compact auto dans ~{time}",
+"settings.oth.autoCompactStatusModelDisabled": "TTL désactivée pour ce modèle — /compact en pause",
+"promptCache.skipAutoCompactBtn": "Ignorer cette fois",
+"promptCache.skippedAutoCompactBtn": "Auto-compact ignoré",
+"promptCache.skippedAutoCompactToast": "/compact automatique ignoré pour ce cycle",
+"promptCache.autoCompactCountdown": "/compact auto dans {time}",
+"promptCache.autoCompactTriggeredShort": "/compact auto déclenché",
+"settings.oth.riskyContextLabel": "Remplacement du contexte modèle",
+"settings.oth.riskyContextDesc": "Affiche la carte Paramètres de contexte modèle pour ajuster les limites principal/essaim",
+"settings.oth.riskyAutoCompactLabel": "/compact auto avant expiration",
+"settings.oth.riskyAutoCompactDesc": "Affiche la configuration /compact auto dans Exécution → Alerte d’expiration du cache",
+"settings.oth.riskyAccountLabel": "Multi-comptes et identifiants",
+"settings.oth.riskyAccountDesc": "Affiche l’onglet Comptes dans la barre supérieure pour gérer et changer de compte",
+"settings.oth.promptCacheAutoCompactReadySummary": "Alerte désactivée · /compact auto déverrouillé (déplier pour configurer)",
+"settings.oth.promptCacheAutoCompactOnlySummary": "Alerte désactivée · /compact auto activé ({pct} · {before} avant)",
+"settings.oth.promptCacheAutoCompactActiveTag": "/compact auto {before} avant",
 "promptCache.dismissAlert": "Fermer l’alerte",
 "settings.oth.promptCacheAlertLabel": "Alerte d’expiration du cache principal",
 "settings.oth.promptCacheAlertDesc": "Suit la durée estimée du Prompt Cache des sessions principales inactives et alerte avant expiration",
@@ -18076,8 +18495,10 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Toute taille",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Prévenir avant expiration",
-"settings.oth.promptCacheOverlayAlertLabel": "Halo rouge & alerte au-dessus de la saisie",
-"settings.oth.promptCacheOverlayAlertDesc": "Affiche un halo rouge discret autour du chat et une alerte juste au-dessus du champ de saisie",
+"settings.oth.promptCacheOverlayGlowLabel": "Halo lumineux du chat",
+"settings.oth.promptCacheOverlayGlowDesc": "Affiche un halo discret aux couleurs du thème sur les bords du chat avant expiration",
+"settings.oth.promptCacheOverlayAlertLabel": "Alerte au-dessus de la saisie",
+"settings.oth.promptCacheOverlayAlertDesc": "Affiche une bannière de compte à rebours au-dessus de la zone de saisie",
 "settings.oth.promptCacheDesktopNotifyLabel": "Notification bureau système",
 "settings.oth.promptCacheDesktopNotifyDesc": "Envoie une notification bureau native lorsque la fenêtre hôte est en arrière-plan",
 "settings.oth.promptCacheModelTargetLabel": "Cible (famille / modèle)",
@@ -19576,7 +19997,7 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'settings.oth.devTitle': 'Tùy chọn nhà phát triển',
 'settings.oth.devModeLabel': 'Chế độ nhà phát triển',
 'settings.oth.riskyFeaturesLabel': 'Tính năng rủi ro cao',
-'settings.oth.riskyFeaturesDesc': 'Hiện mục Tài khoản & Cài đặt Context Model; tắt đi sẽ lập tức vô hiệu hóa và khóa lại',
+'settings.oth.riskyFeaturesDesc': "Hiển thị công tắc riêng cho ghi đè ngữ cảnh, tự động /compact và tài khoản; tắt sẽ vô hiệu hóa và khóa lại tất cả ngay lập tức",
 'settings.oth.proxyTitle': 'Proxy tiện ích',
 'settings.oth.proxyModeLabel': 'Chế độ Proxy',
 'settings.oth.proxyModeOff': 'Tắt',
@@ -20054,6 +20475,34 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 "promptCache.copyCompactBtn": "Sao chép /compact",
 "promptCache.copiedCompactBtn": "Đã sao chép",
 "promptCache.copiedCompactToast": "Đã sao chép /compact — dán vào ô nhập phiên chính để chạy",
+"settings.oth.autoCompactTitle": "Tự động /compact trước khi hết hạn cache",
+"settings.oth.autoCompactEnableDesc": "Tự chạy /compact tại chỗ khi bộ nhớ đệm phiên chính rảnh vẫn còn ấm",
+"settings.oth.autoCompactMinCtxLabel": "Ngưỡng ngữ cảnh tối thiểu",
+"settings.oth.autoCompactBeforeLabel": "Thời gian kích hoạt trước khi hết hạn",
+"settings.oth.autoCompactRiskTitle": "Mở rộng rủi ro cao: tự động gửi lệnh /compact",
+"settings.oth.autoCompactRiskBody": "Khi bật, plugin sẽ gửi lệnh /compact gốc tới Language Server cục bộ ngay trước khi cache phiên chính hết hạn (không sửa app.asar, không ảnh hưởng bản nháp ô nhập). Dù trạng thái nhàn rỗi và subagent được kiểm tra lại ngay trước khi gửi, hệ thống vẫn chạy một lượt tóm tắt bằng mô hình và tạo checkpoint. Tắt Chế độ nhà phát triển hoặc Tính năng rủi ro cao sẽ dừng và khóa lại ngay lập tức.",
+"settings.oth.autoCompactRiskAcceptBtn": "Tôi hiểu rủi ro — mở khóa tự động /compact",
+"settings.oth.autoCompactStatusTriggered": "Đã kích hoạt tự động /compact cho chu kỳ này",
+"settings.oth.autoCompactStatusSkipped": "Đã bỏ qua tự động /compact (trạng thái thay đổi)",
+"settings.oth.autoCompactStatusSkippedUser": "Đã bỏ qua tự động /compact cho chu kỳ này",
+"settings.oth.autoCompactStatusUnsupported": "Môi trường không hỗ trợ tự động /compact — chỉ cảnh báo",
+"settings.oth.autoCompactStatusFailed": "Gửi tự động /compact thất bại — hãy chạy thủ công",
+"settings.oth.autoCompactStatusScheduled": "Tự động /compact sau khoảng {time}",
+"settings.oth.autoCompactStatusModelDisabled": "Model hiện tại đã tắt TTL — tự động /compact tạm dừng",
+"promptCache.skipAutoCompactBtn": "Bỏ qua lần này",
+"promptCache.skippedAutoCompactBtn": "Đã bỏ qua tự động nén",
+"promptCache.skippedAutoCompactToast": "Đã bỏ qua tự động /compact cho chu kỳ nhàn rỗi này",
+"promptCache.autoCompactCountdown": "Tự động /compact sau {time}",
+"promptCache.autoCompactTriggeredShort": "Đã chạy tự động /compact",
+"settings.oth.riskyContextLabel": "Ghi đè ngữ cảnh mô hình",
+"settings.oth.riskyContextDesc": "Hiển thị thẻ Cài đặt ngữ cảnh mô hình để tùy chỉnh giới hạn tác nhân chính/bầy đàn",
+"settings.oth.riskyAutoCompactLabel": "Tự động /compact trước khi hết cache",
+"settings.oth.riskyAutoCompactDesc": "Hiển thị cấu hình tự động /compact trong Cài đặt chạy → Cảnh báo sắp hết Prompt Cache",
+"settings.oth.riskyAccountLabel": "Đa tài khoản & thông tin đăng nhập",
+"settings.oth.riskyAccountDesc": "Hiển thị tab Tài khoản trên thanh trên cùng để quản lý thông tin đăng nhập và chuyển tài khoản",
+"settings.oth.promptCacheAutoCompactReadySummary": "Cảnh báo đang tắt · Đã mở khóa tự động /compact, mở rộng để cấu hình",
+"settings.oth.promptCacheAutoCompactOnlySummary": "Cảnh báo đang tắt · Tự động /compact đang bật ({pct} · trước {before})",
+"settings.oth.promptCacheAutoCompactActiveTag": "Tự động /compact trước {before}",
 "promptCache.dismissAlert": "Đóng cảnh báo",
 "settings.oth.promptCacheAlertLabel": "Cảnh báo sắp hết hạn Cache phiên chính",
 "settings.oth.promptCacheAlertDesc": "Theo dõi thời gian ước tính của Prompt Cache trên phiên chính đang nhàn rỗi và cảnh báo trước khi hết hạn",
@@ -20064,8 +20513,10 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Không giới hạn",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Cảnh báo sớm trước",
-"settings.oth.promptCacheOverlayAlertLabel": "Viền đỏ khung chat & cảnh báo trên ô nhập",
-"settings.oth.promptCacheOverlayAlertDesc": "Tỏa ánh đỏ dịu quanh viền khung chat và hiện cảnh báo ngay phía trên ô nhập liệu",
+"settings.oth.promptCacheOverlayGlowLabel": "Viền sáng khung chat",
+"settings.oth.promptCacheOverlayGlowDesc": "Tỏa ánh sáng dịu theo màu chủ đề quanh viền khung chat khi sắp hết hạn",
+"settings.oth.promptCacheOverlayAlertLabel": "Thanh nhắc trên ô nhập",
+"settings.oth.promptCacheOverlayAlertDesc": "Hiện thanh nhắc đếm ngược phía trên ô nhập trước khi bộ nhớ đệm hết hạn",
 "settings.oth.promptCacheDesktopNotifyLabel": "Thông báo hệ điều hành",
 "settings.oth.promptCacheDesktopNotifyDesc": "Gửi thông báo hệ thống khi rời khỏi hoặc thu nhỏ cửa sổ ứng dụng",
 "settings.oth.promptCacheModelTargetLabel": "Đối tượng (Nhóm / Mô hình)",
@@ -21564,7 +22015,7 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'settings.oth.devTitle': 'Параметры разработчика',
 'settings.oth.devModeLabel': 'Режим разработчика',
 'settings.oth.riskyFeaturesLabel': 'Функции повышенного риска',
-'settings.oth.riskyFeaturesDesc': 'Показывает разделы «Аккаунт» и «Лимиты контекста моделей»; выключение сразу отключает и блокирует их обратно',
+'settings.oth.riskyFeaturesDesc': "Показывает отдельные переключатели контекста, авто-/compact и учётных данных; выключение сразу отключает и блокирует всё",
 'settings.oth.proxyTitle': 'Прокси плагина',
 'settings.oth.proxyModeLabel': 'Режим прокси',
 'settings.oth.proxyModeOff': 'Выкл',
@@ -22042,6 +22493,34 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 "promptCache.copyCompactBtn": "Копировать /compact",
 "promptCache.copiedCompactBtn": "Скопировано",
 "promptCache.copiedCompactToast": "/compact скопирован — вставьте в поле ввода основной сессии",
+"settings.oth.autoCompactTitle": "Авто /compact перед истечением кэша",
+"settings.oth.autoCompactEnableDesc": "Выполняет /compact на месте, пока кэш простаивающей основной сессии ещё тёплый",
+"settings.oth.autoCompactMinCtxLabel": "Минимальный порог контекста",
+"settings.oth.autoCompactBeforeLabel": "За сколько до истечения запускать",
+"settings.oth.autoCompactRiskTitle": "Функция высокого риска: автоотправка /compact",
+"settings.oth.autoCompactRiskBody": "При включении плагин отправляет нативную команду /compact в локальный Language Server перед истечением кэша (без правки app.asar и без затрагивания черновика ввода). Перед отправкой повторно проверяются простой и отсутствие активных субагентов, но всё равно запускается шаг сжатия моделью. Отключение режима разработчика или функций высокого риска сразу останавливает и блокирует эту опцию.",
+"settings.oth.autoCompactRiskAcceptBtn": "Я понимаю риски — разблокировать авто /compact",
+"settings.oth.autoCompactStatusTriggered": "Авто /compact выполнен для текущего цикла",
+"settings.oth.autoCompactStatusSkipped": "Авто /compact пропущен (изменилось состояние)",
+"settings.oth.autoCompactStatusSkippedUser": "Авто /compact пропущен для этого цикла",
+"settings.oth.autoCompactStatusUnsupported": "Авто /compact не поддерживается — только предупреждение",
+"settings.oth.autoCompactStatusFailed": "Ошибка отправки авто /compact — выполните вручную",
+"settings.oth.autoCompactStatusScheduled": "Авто /compact примерно через {time}",
+"settings.oth.autoCompactStatusModelDisabled": "TTL отключён для текущей модели — на паузе",
+"promptCache.skipAutoCompactBtn": "Пропустить раз",
+"promptCache.skippedAutoCompactBtn": "Автосжатие пропущено",
+"promptCache.skippedAutoCompactToast": "Авто /compact пропущен для этого цикла простоя",
+"promptCache.autoCompactCountdown": "Авто /compact через {time}",
+"promptCache.autoCompactTriggeredShort": "Авто /compact выполнен",
+"settings.oth.riskyContextLabel": "Переопределение контекста модели",
+"settings.oth.riskyContextDesc": "Показывает карточку настроек контекста модели для главного агента и роя",
+"settings.oth.riskyAutoCompactLabel": "Авто-/compact перед истечением кэша",
+"settings.oth.riskyAutoCompactDesc": "Показывает настройки авто-/compact в разделе Выполнение → Предупреждение об истечении кэша",
+"settings.oth.riskyAccountLabel": "Несколько аккаунтов и учётные данные",
+"settings.oth.riskyAccountDesc": "Показывает вкладку «Аккаунты» в верхней панели для управления учётными записями и переключения",
+"settings.oth.promptCacheAutoCompactReadySummary": "Уведомление выкл. · Авто-/compact разблокирован — раскройте для настройки",
+"settings.oth.promptCacheAutoCompactOnlySummary": "Уведомление выкл. · Авто-/compact вкл. ({pct} · за {before})",
+"settings.oth.promptCacheAutoCompactActiveTag": "Авто-/compact за {before}",
 "promptCache.dismissAlert": "Закрыть уведомление",
 "settings.oth.promptCacheAlertLabel": "Предупреждение об истечении кэша основной сессии",
 "settings.oth.promptCacheAlertDesc": "Отслеживает примерное время жизни Prompt Cache в неактивной основной сессии и предупреждает до истечения",
@@ -22052,8 +22531,10 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Любой размер",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Предупреждать за",
-"settings.oth.promptCacheOverlayAlertLabel": "Красное свечение чата и баннер над вводом",
-"settings.oth.promptCacheOverlayAlertDesc": "Подсвечивает края чата мягким красным свечением и показывает предупреждение над полем ввода",
+"settings.oth.promptCacheOverlayGlowLabel": "Подсветка краёв чата",
+"settings.oth.promptCacheOverlayGlowDesc": "Подсвечивает края чата мягким свечением в цвет темы перед истечением кэша",
+"settings.oth.promptCacheOverlayAlertLabel": "Баннер над полем ввода",
+"settings.oth.promptCacheOverlayAlertDesc": "Показывает баннер с обратным отсчётом над полем ввода перед истечением кэша",
 "settings.oth.promptCacheDesktopNotifyLabel": "Системное уведомление ОС",
 "settings.oth.promptCacheDesktopNotifyDesc": "Отправляет системное уведомление, когда окно приложения свёрнуто или в фоне",
 "settings.oth.promptCacheModelTargetLabel": "Цель (семейство / модель)",
@@ -23552,7 +24033,7 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'settings.oth.devTitle': 'Opzioni sviluppatore',
 'settings.oth.devModeLabel': 'Modalità sviluppatore',
 'settings.oth.riskyFeaturesLabel': 'Funzioni ad alto rischio',
-'settings.oth.riskyFeaturesDesc': 'Mostra credenziali Account e Impostazioni contesto modello; disattivandola vengono subito disabilitate e ribloccate',
+'settings.oth.riskyFeaturesDesc': "Mostra gli interruttori singoli per contesto, /compact automatico e credenziali account; disattivare blocca tutto subito",
 'settings.oth.proxyTitle': 'Proxy del plugin',
 'settings.oth.proxyModeLabel': 'Modalità proxy',
 'settings.oth.proxyModeOff': 'Off',
@@ -24030,6 +24511,34 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 "promptCache.copyCompactBtn": "Copia /compact",
 "promptCache.copiedCompactBtn": "Copiato",
 "promptCache.copiedCompactToast": "/compact copiato — incollalo nella chat principale",
+"settings.oth.autoCompactTitle": "/compact automatico prima della scadenza cache",
+"settings.oth.autoCompactEnableDesc": "Esegue /compact sul posto finché la cache della sessione principale inattiva è ancora calda",
+"settings.oth.autoCompactMinCtxLabel": "Soglia minima di contesto",
+"settings.oth.autoCompactBeforeLabel": "Anticipo di attivazione",
+"settings.oth.autoCompactRiskTitle": "Estensione ad alto rischio: invio automatico di /compact",
+"settings.oth.autoCompactRiskBody": "Se abilitato, il plugin invia un comando nativo /compact al Language Server locale prima della scadenza della cache (senza modificare app.asar né toccare le bozze). Stato di inattività e subagent vengono ricontrollati subito prima dell’invio, ma viene comunque eseguito un turno di compattazione. Disattivare la modalità sviluppatore o le funzioni ad alto rischio blocca subito la funzione.",
+"settings.oth.autoCompactRiskAcceptBtn": "Ho compreso i rischi — sblocca /compact automatico",
+"settings.oth.autoCompactStatusTriggered": "/compact automatico attivato in questo ciclo",
+"settings.oth.autoCompactStatusSkipped": "/compact automatico saltato (stato cambiato)",
+"settings.oth.autoCompactStatusSkippedUser": "/compact automatico saltato per questo ciclo",
+"settings.oth.autoCompactStatusUnsupported": "Host non supportato per /compact auto — solo avvisi",
+"settings.oth.autoCompactStatusFailed": "Invio /compact automatico fallito — esegui manualmente",
+"settings.oth.autoCompactStatusScheduled": "/compact auto tra ~{time}",
+"settings.oth.autoCompactStatusModelDisabled": "TTL disattivata per il modello corrente — in pausa",
+"promptCache.skipAutoCompactBtn": "Salta stavolta",
+"promptCache.skippedAutoCompactBtn": "Auto-compact saltato",
+"promptCache.skippedAutoCompactToast": "/compact automatico saltato per questo ciclo",
+"promptCache.autoCompactCountdown": "/compact auto tra {time}",
+"promptCache.autoCompactTriggeredShort": "/compact auto eseguito",
+"settings.oth.riskyContextLabel": "Sovrascrittura contesto modello",
+"settings.oth.riskyContextDesc": "Mostra la scheda Impostazioni contesto modello per modificare i limiti principale/swarm",
+"settings.oth.riskyAutoCompactLabel": "/compact automatico prima della scadenza",
+"settings.oth.riskyAutoCompactDesc": "Mostra le opzioni /compact automatico in Esecuzione → Avviso scadenza cache",
+"settings.oth.riskyAccountLabel": "Multi-account e credenziali",
+"settings.oth.riskyAccountDesc": "Mostra la scheda Account nella barra in alto per gestire credenziali e cambio account",
+"settings.oth.promptCacheAutoCompactReadySummary": "Avviso disattivo · /compact automatico sbloccato (espandi per configurare)",
+"settings.oth.promptCacheAutoCompactOnlySummary": "Avviso disattivo · /compact automatico attivo ({pct} · {before} prima)",
+"settings.oth.promptCacheAutoCompactActiveTag": "/compact auto {before} prima",
 "promptCache.dismissAlert": "Chiudi avviso",
 "settings.oth.promptCacheAlertLabel": "Avviso scadenza cache sessione principale",
 "settings.oth.promptCacheAlertDesc": "Monitora la durata stimata del Prompt Cache nelle sessioni principali inattive e avvisa prima della scadenza",
@@ -24040,8 +24549,10 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 "settings.oth.promptCacheMinCtxAny": "Qualsiasi dimensione",
 "settings.oth.promptCacheMinCtxPct": "≥ {pct}%",
 "settings.oth.promptCacheWarnBeforeLabel": "Avvisa in anticipo",
-"settings.oth.promptCacheOverlayAlertLabel": "Bagliore rosso chat e avviso sopra input",
-"settings.oth.promptCacheOverlayAlertDesc": "Mostra un tenue bagliore rosso ai bordi della chat e un avviso sopra la casella di testo",
+"settings.oth.promptCacheOverlayGlowLabel": "Bagliore bordi chat",
+"settings.oth.promptCacheOverlayGlowDesc": "Mostra un tenue bagliore nel colore tema ai bordi della chat prima della scadenza",
+"settings.oth.promptCacheOverlayAlertLabel": "Avviso sopra la casella di testo",
+"settings.oth.promptCacheOverlayAlertDesc": "Mostra una barra di avviso con conto alla rovescia sopra la casella di testo",
 "settings.oth.promptCacheDesktopNotifyLabel": "Notifica desktop di sistema",
 "settings.oth.promptCacheDesktopNotifyDesc": "Invia una notifica desktop nativa quando la finestra host è in background",
 "settings.oth.promptCacheModelTargetLabel": "Target (Famiglia / Modello)",
@@ -29387,7 +29898,30 @@ boolField('detectExternalQuotaUsage',false),
 normField('promptCacheAlertEnabled',normalizePromptCacheAlertEnabled),
 normField('promptCacheMinContextPct',normalizePromptCacheMinContextPct),
 normField('promptCacheWarnBeforeSec',normalizePromptCacheWarnBeforeSec),
-normField('promptCacheOverlayAlert',normalizePromptCacheOverlayAlert),
+{
+exportTo:(src,out)=>{
+const alertEnabled = normalizePromptCacheOverlayAlert(src.promptCacheOverlayAlert);
+out.promptCacheOverlayAlert = alertEnabled;
+out.promptCacheOverlayGlow = normalizePromptCacheOverlayGlow(
+src.promptCacheOverlayGlow,
+alertEnabled
+);
+},
+importTo:(src,hasKey,patch)=>{
+const hasAlert = hasKey('promptCacheOverlayAlert');
+const hasGlow = hasKey('promptCacheOverlayGlow');
+if(hasAlert){
+patch.promptCacheOverlayAlert = normalizePromptCacheOverlayAlert(
+src.promptCacheOverlayAlert
+);
+}
+if(hasGlow){
+patch.promptCacheOverlayGlow = normalizePromptCacheOverlayGlow(src.promptCacheOverlayGlow);
+} else if(hasAlert && src.promptCacheOverlayAlert === false){
+patch.promptCacheOverlayGlow = false;
+}
+},
+},
 normField('promptCacheDesktopNotify',normalizePromptCacheDesktopNotify),
 normField('promptCacheFamilyTtlSec',normalizePromptCacheFamilyTtlSec),
 normField('promptCacheModelTtlSec',normalizePromptCacheModelTtlSec),
@@ -32295,7 +32829,7 @@ return { queryTelemetry };
 })();
 
 // --- src/api/settingsApi.js ---
-const { postSettingsPatch, postSettingsReset, postModelContextWindow, cacheHostThemeSnapshot } = (() => {
+const { postSettingsPatch, postSettingsReset, postModelContextWindow, cacheHostThemeSnapshot, postPromptCacheAutoCompactAction } = (() => {
 function postSettingsPatch(patch,context){
 return callSidecarApi('/api/settings',{method: 'POST',body: patch,context});
 }
@@ -32308,7 +32842,10 @@ return callSidecarApi('/api/context-window',{method: 'POST',body:{modelId,option
 function cacheHostThemeSnapshot(snapshot,context){
 return postSettingsPatch({__hostThemeAction: 'cache',payload: snapshot},context);
 }
-return { postSettingsPatch, postSettingsReset, postModelContextWindow, cacheHostThemeSnapshot };
+function postPromptCacheAutoCompactAction(payload,context){
+return callSidecarApi('/api/prompt-cache/auto-compact',{method: 'POST',body: payload,context});
+}
+return { postSettingsPatch, postSettingsReset, postModelContextWindow, cacheHostThemeSnapshot, postPromptCacheAutoCompactAction };
 })();
 
 // --- src/api/sessionApi.js ---
@@ -33106,10 +33643,31 @@ return { telemetryStore };
 })();
 
 // --- src/store/settingsTransactions.js ---
-const { getSettingsRevision, advanceSettingsRevision, beginSettingsMutation, rollbackSettingsMutation, commitSettingsMutation, mergeSettingsTransactionResult, commitContextWindow, commitSettingsReset, applyExternalSettingsPush, reconcileIncomingTelemetrySettings } = (() => {
+const { areSettingValuesEqual, getSettingsRevision, advanceSettingsRevision, beginSettingsMutation, rollbackSettingsMutation, commitSettingsMutation, mergeSettingsTransactionResult, commitContextWindow, commitSettingsReset, applyExternalSettingsPush, reconcileIncomingTelemetrySettings } = (() => {
 let settingsRevision = 0;
 const pendingSettingsMutations = new Map();
 const recentCommittedSettings = new Map();
+function areSettingValuesEqual(a,b){
+if(Object.is(a,b))return true;
+if(!a || !b || typeof a !== 'object' || typeof b !== 'object')return false;
+if(Array.isArray(a)!== Array.isArray(b))return false;
+if(Array.isArray(a)){
+if(a.length !== b.length)return false;
+for(let i = 0;i < a.length;i += 1){
+if(!areSettingValuesEqual(a[i],b[i]))return false;
+}
+return true;
+}
+const keysA = Object.keys(a);
+const keysB = Object.keys(b);
+if(keysA.length !== keysB.length)return false;
+for(let i = 0;i < keysA.length;i += 1){
+const k = keysA[i];
+if(!Object.prototype.hasOwnProperty.call(b,k))return false;
+if(!areSettingValuesEqual(a[k],b[k]))return false;
+}
+return true;
+}
 function getSettingsRevision(){return settingsRevision;}
 function advanceSettingsRevision(){return ++settingsRevision;}
 function beginSettingsMutation(patch,previous){
@@ -33217,7 +33775,7 @@ merged[k]= entry.value;
 }
 return merged ?{...payload,settings: merged} : payload;
 }
-return { getSettingsRevision, advanceSettingsRevision, beginSettingsMutation, rollbackSettingsMutation, commitSettingsMutation, mergeSettingsTransactionResult, commitContextWindow, commitSettingsReset, applyExternalSettingsPush, reconcileIncomingTelemetrySettings };
+return { areSettingValuesEqual, getSettingsRevision, advanceSettingsRevision, beginSettingsMutation, rollbackSettingsMutation, commitSettingsMutation, mergeSettingsTransactionResult, commitContextWindow, commitSettingsReset, applyExternalSettingsPush, reconcileIncomingTelemetrySettings };
 })();
 
 // --- src/store/telemetryCache.js ---
@@ -33490,7 +34048,10 @@ return false;
 }
 if(
 Boolean(pSet?.developerModeEnabled)!== Boolean(nSet?.developerModeEnabled)||
-Boolean(pSet?.riskyFeaturesEnabled)!== Boolean(nSet?.riskyFeaturesEnabled)
+Boolean(pSet?.riskyFeaturesEnabled)!== Boolean(nSet?.riskyFeaturesEnabled)||
+Boolean(pSet?.riskyAccountEnabled)!== Boolean(nSet?.riskyAccountEnabled)||
+Boolean(pSet?.riskyContextWindowEnabled)!== Boolean(nSet?.riskyContextWindowEnabled)||
+Boolean(pSet?.riskyAutoCompactEnabled)!== Boolean(nSet?.riskyAutoCompactEnabled)
 ){
 return false;
 }
@@ -33498,6 +34059,19 @@ if(
 Boolean(pSet?.contextWindowRiskAccepted)!== Boolean(nSet?.contextWindowRiskAccepted)||
 Boolean(pSet?.developerExperimentRiskAccepted)!==
 Boolean(nSet?.developerExperimentRiskAccepted)||
+Boolean(pSet?.promptCacheAlertEnabled)!== Boolean(nSet?.promptCacheAlertEnabled)||
+Number(pSet?.promptCacheMinContextPct ?? 50)!== Number(nSet?.promptCacheMinContextPct ?? 50)||
+Number(pSet?.promptCacheWarnBeforeSec ?? 60)!== Number(nSet?.promptCacheWarnBeforeSec ?? 60)||
+(pSet?.promptCacheOverlayAlert !== false)!==(nSet?.promptCacheOverlayAlert !== false)||
+(pSet?.promptCacheOverlayGlow !== false)!==(nSet?.promptCacheOverlayGlow !== false)||
+Boolean(pSet?.promptCacheDesktopNotify)!== Boolean(nSet?.promptCacheDesktopNotify)||
+Boolean(pSet?.promptCacheAutoCompactRiskAccepted)!==
+Boolean(nSet?.promptCacheAutoCompactRiskAccepted)||
+Boolean(pSet?.promptCacheAutoCompactEnabled)!== Boolean(nSet?.promptCacheAutoCompactEnabled)||
+Number(pSet?.promptCacheAutoCompactMinContextPct ?? 60)!==
+Number(nSet?.promptCacheAutoCompactMinContextPct ?? 60)||
+Number(pSet?.promptCacheAutoCompactBeforeSec ?? 30)!==
+Number(nSet?.promptCacheAutoCompactBeforeSec ?? 30)||
 Boolean(pSet?.developerProxyObserveEnabled)!==
 Boolean(nSet?.developerProxyObserveEnabled)||
 Boolean(pSet?.developerProxyBlockTelemetry)!==
@@ -33943,6 +34517,19 @@ if(pAct?.cascadeId !== nAct?.cascadeId)return false;
 if(pAct?.stepCount !== nAct?.stepCount)return false;
 if(pAct?.subagentCount !== nAct?.subagentCount)return false;
 if((pAct?.swarmCount || 0)!==(nAct?.swarmCount || 0))return false;
+const pAc = pAct?.promptCache?.autoCompact;
+const nAc = nAct?.promptCache?.autoCompact;
+if(
+Boolean(pAc?.active)!== Boolean(nAc?.active)||
+String(pAc?.state || '')!== String(nAc?.state || '')||
+Boolean(pAc?.skipped)!== Boolean(nAc?.skipped)||
+Boolean(pAc?.supportedEndpoint !== false)!== Boolean(nAc?.supportedEndpoint !== false)||
+String(pAc?.lastResult?.cycleKey || '')!== String(nAc?.lastResult?.cycleKey || '')||
+String(pAc?.lastResult?.status || '')!== String(nAc?.lastResult?.status || '')||
+Number(pAc?.lastResult?.atMs || 0)!== Number(nAc?.lastResult?.atMs || 0)
+){
+return false;
+}
 if((pAct?.swarmTitle || '')!==(nAct?.swarmTitle || ''))return false;
 if(pAct?.totalStepsAllAgents !== nAct?.totalStepsAllAgents)return false;
 if(pAct?.isRunning !== nAct?.isRunning)return false;
@@ -35772,7 +36359,7 @@ return { seedActiveBundleVersion, setOverlayStepsDemand, captureEndpointContext,
 })();
 
 // --- src/store/settingsActions.js ---
-const { flushPendingSettingsWrites, saveSettingsPatch, saveModelContextWindow, resetAllSettings } = (() => {
+const { flushPendingSettingsWrites, saveSettingsPatch, saveModelContextWindow, resetAllSettings, skipPromptCacheAutoCompactCycle } = (() => {
 let activeSettingsWrite = null;
 let pendingSettingsBatch = null;
 let pendingBatchTimer = null;
@@ -35789,8 +36376,6 @@ const TELEMETRY_RECOMPUTE_SETTING_KEYS = new Set([
 'enableRemoteSshTelemetry',
 'detectExternalQuotaUsage',
 'showStepSafetyReview',
-'developerModeEnabled',
-'riskyFeaturesEnabled',
 'networkProxyMode',
 'networkProxyUrl',
 'networkProxyBypass',
@@ -35802,34 +36387,25 @@ const TELEMETRY_RECOMPUTE_SETTING_KEYS = new Set([
 'contextWindowSwarmEnabled',
 'developerExperimentOverrides',
 ]);
+
+const TELEMETRY_RECOMPUTE_ON_DISABLE_KEYS = new Set([
+'developerModeEnabled',
+'riskyFeaturesEnabled',
+'riskyAccountEnabled',
+'riskyContextWindowEnabled',
+]);
 const IMMEDIATE_BARRIER_SETTING_KEYS = new Set([
 'developerModeEnabled',
 'riskyFeaturesEnabled',
+'riskyAccountEnabled',
+'riskyContextWindowEnabled',
+'riskyAutoCompactEnabled',
 'accountSwitchRiskAccepted',
 'contextWindowRiskAccepted',
 'developerExperimentRiskAccepted',
+'promptCacheAutoCompactRiskAccepted',
+'promptCacheAutoCompactEnabled',
 ]);
-function areSettingValuesEqual(a,b){
-if(Object.is(a,b))return true;
-if(!a || !b || typeof a !== 'object' || typeof b !== 'object')return false;
-if(Array.isArray(a)!== Array.isArray(b))return false;
-if(Array.isArray(a)){
-if(a.length !== b.length)return false;
-for(let i = 0;i < a.length;i += 1){
-if(!areSettingValuesEqual(a[i],b[i]))return false;
-}
-return true;
-}
-const keysA = Object.keys(a);
-const keysB = Object.keys(b);
-if(keysA.length !== keysB.length)return false;
-for(let i = 0;i < keysA.length;i += 1){
-const k = keysA[i];
-if(!Object.prototype.hasOwnProperty.call(b,k))return false;
-if(!areSettingValuesEqual(a[k],b[k]))return false;
-}
-return true;
-}
 function clearPendingBatchTimer(){
 if(pendingBatchTimer !== null){
 clearTimeout(pendingBatchTimer);
@@ -35914,15 +36490,21 @@ curTelemetry.settings,
 committedRev
 );
 nextConsumptionComputeSig = resolveConsumptionComputeFlags(nextSettings).sig;
+if(!areSettingValuesEqual(curTelemetry.settings,nextSettings)){
 telemetryStore.setState({
 telemetry:{...curTelemetry,settings: nextSettings},
 });
+}
 }
 const patchKeys = Object.keys(batch.patch);
 const consumptionComputeChanged = nextConsumptionComputeSig !== prevConsumptionComputeSig;
 const needsTelemetryRecompute =
 consumptionComputeChanged ||
-patchKeys.some((k)=> TELEMETRY_RECOMPUTE_SETTING_KEYS.has(k));
+patchKeys.some(
+(k)=>
+TELEMETRY_RECOMPUTE_SETTING_KEYS.has(k)||
+(TELEMETRY_RECOMPUTE_ON_DISABLE_KEYS.has(k)&& batch.patch[k]=== false)
+);
 if(
 Object.prototype.hasOwnProperty.call(batch.patch,'weeklyLimitMode')||
 Object.prototype.hasOwnProperty.call(batch.patch,'weeklyTokenBudget')||
@@ -36093,11 +36675,16 @@ if(Object.prototype.hasOwnProperty.call(safePatch,'developerModeEnabled')){
 safePatch.developerModeEnabled = normalizeDeveloperModeEnabled(safePatch.developerModeEnabled);
 if(!safePatch.developerModeEnabled){
 safePatch.riskyFeaturesEnabled = false;
+safePatch.riskyAccountEnabled = false;
+safePatch.riskyContextWindowEnabled = false;
+safePatch.riskyAutoCompactEnabled = false;
 safePatch.accountSwitchRiskAccepted = false;
 safePatch.accountAutoSwitchThreshold = 0;
 safePatch.contextWindowRiskAccepted = false;
 safePatch.contextWindowSwarmEnabled = false;
 safePatch.developerExperimentRiskAccepted = false;
+safePatch.promptCacheAutoCompactRiskAccepted = false;
+safePatch.promptCacheAutoCompactEnabled = false;
 }
 }
 if(Object.prototype.hasOwnProperty.call(safePatch,'networkProxyMode')){
@@ -36118,11 +36705,50 @@ safePatch.riskyFeaturesEnabled,
 effectiveDevMode
 );
 if(!safePatch.riskyFeaturesEnabled){
+safePatch.riskyAccountEnabled = false;
+safePatch.riskyContextWindowEnabled = false;
+safePatch.riskyAutoCompactEnabled = false;
 safePatch.accountSwitchRiskAccepted = false;
 safePatch.accountAutoSwitchThreshold = 0;
 safePatch.contextWindowRiskAccepted = false;
 safePatch.contextWindowSwarmEnabled = false;
 safePatch.developerExperimentRiskAccepted = false;
+safePatch.promptCacheAutoCompactRiskAccepted = false;
+safePatch.promptCacheAutoCompactEnabled = false;
+}
+}
+const effectiveRiskyGate = Object.prototype.hasOwnProperty.call(safePatch,'riskyFeaturesEnabled')
+? safePatch.riskyFeaturesEnabled
+: telemetryStore.getState().telemetry?.settings?.developerModeEnabled === true &&
+telemetryStore.getState().telemetry?.settings?.riskyFeaturesEnabled === true;
+if(Object.prototype.hasOwnProperty.call(safePatch,'riskyAccountEnabled')){
+safePatch.riskyAccountEnabled = normalizeRiskySubFeatureEnabled(
+safePatch.riskyAccountEnabled,
+effectiveRiskyGate
+);
+if(!safePatch.riskyAccountEnabled){
+safePatch.accountSwitchRiskAccepted = false;
+safePatch.accountAutoSwitchThreshold = 0;
+}
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'riskyContextWindowEnabled')){
+safePatch.riskyContextWindowEnabled = normalizeRiskySubFeatureEnabled(
+safePatch.riskyContextWindowEnabled,
+effectiveRiskyGate
+);
+if(!safePatch.riskyContextWindowEnabled){
+safePatch.contextWindowRiskAccepted = false;
+safePatch.contextWindowSwarmEnabled = false;
+}
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'riskyAutoCompactEnabled')){
+safePatch.riskyAutoCompactEnabled = normalizeRiskySubFeatureEnabled(
+safePatch.riskyAutoCompactEnabled,
+effectiveRiskyGate
+);
+if(!safePatch.riskyAutoCompactEnabled){
+safePatch.promptCacheAutoCompactRiskAccepted = false;
+safePatch.promptCacheAutoCompactEnabled = false;
 }
 }
 if(Object.prototype.hasOwnProperty.call(safePatch,'accountSwitchRiskAccepted')){
@@ -36323,6 +36949,39 @@ safePatch.contextWindowRiskAccepted = Boolean(safePatch.contextWindowRiskAccepte
 if(Object.prototype.hasOwnProperty.call(safePatch,'developerExperimentRiskAccepted')){
 safePatch.developerExperimentRiskAccepted = Boolean(safePatch.developerExperimentRiskAccepted);
 }
+if(Object.prototype.hasOwnProperty.call(safePatch,'promptCacheOverlayAlert')){
+safePatch.promptCacheOverlayAlert = normalizePromptCacheOverlayAlert(
+safePatch.promptCacheOverlayAlert
+);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'promptCacheOverlayGlow')){
+safePatch.promptCacheOverlayGlow = normalizePromptCacheOverlayGlow(
+safePatch.promptCacheOverlayGlow
+);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'promptCacheAutoCompactRiskAccepted')){
+safePatch.promptCacheAutoCompactRiskAccepted = Boolean(
+safePatch.promptCacheAutoCompactRiskAccepted
+);
+if(!safePatch.promptCacheAutoCompactRiskAccepted){
+safePatch.promptCacheAutoCompactEnabled = false;
+}
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'promptCacheAutoCompactEnabled')){
+safePatch.promptCacheAutoCompactEnabled = normalizePromptCacheAutoCompactEnabled(
+safePatch.promptCacheAutoCompactEnabled
+);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'promptCacheAutoCompactMinContextPct')){
+safePatch.promptCacheAutoCompactMinContextPct = normalizePromptCacheAutoCompactMinContextPct(
+safePatch.promptCacheAutoCompactMinContextPct
+);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'promptCacheAutoCompactBeforeSec')){
+safePatch.promptCacheAutoCompactBeforeSec = normalizePromptCacheAutoCompactBeforeSec(
+safePatch.promptCacheAutoCompactBeforeSec
+);
+}
 if(Object.prototype.hasOwnProperty.call(safePatch,'developerProxyObserveEnabled')){
 safePatch.developerProxyObserveEnabled = Boolean(safePatch.developerProxyObserveEnabled);
 }
@@ -36485,7 +37144,42 @@ clearConversationViewCache();
 void fetchTelemetry({force: false});
 return res;
 }
-return { flushPendingSettingsWrites, saveSettingsPatch, saveModelContextWindow, resetAllSettings };
+async function skipPromptCacheAutoCompactCycle(cycleKey,cascadeId = ''){
+const context = captureEndpointContext();
+const res = await postPromptCacheAutoCompactAction(
+{
+action: 'skip_cycle',
+cycleKey: String(cycleKey || ''),
+cascadeId: String(cascadeId || ''),
+},
+context
+);
+assertRequestContext(context);
+const prevTelemetry = telemetryStore.getState().telemetry;
+const activeConv = prevTelemetry?.activeConversation;
+if(activeConv?.promptCache){
+const prevAc = activeConv.promptCache.autoCompact ||{};
+telemetryStore.setState({
+telemetry:{
+...prevTelemetry,
+activeConversation:{
+...activeConv,
+promptCache:{
+...activeConv.promptCache,
+autoCompact:{
+...prevAc,
+state: 'skipped',
+skipped: true,
+lastResult: res?.result || prevAc.lastResult || null,
+},
+},
+},
+},
+});
+}
+return res;
+}
+return { flushPendingSettingsWrites, saveSettingsPatch, saveModelContextWindow, resetAllSettings, skipPromptCacheAutoCompactCycle };
 })();
 
 // --- src/store/sessionActions.js ---
@@ -71089,6 +71783,392 @@ refreshLabels,
 return { NetworkProxyCard };
 })();
 
+// --- src/components/settings/PromptCacheAutoCompactCard.js ---
+const { PromptCacheAutoCompactCard } = (() => {
+function formatAutoCompactFeedback(promptCache,settings,endpoint){
+const autoCompact = promptCache?.autoCompact || null;
+const lastResult = autoCompact?.lastResult || null;
+if(endpoint?.isRemote || autoCompact?.supportedEndpoint === false){
+return{text: t('settings.oth.autoCompactStatusUnsupported'),tone: 'error'};
+}
+if(lastResult?.status === 'triggered'){
+return{text: t('settings.oth.autoCompactStatusTriggered'),tone: 'ok'};
+}
+if(lastResult?.status === 'skipped'){
+return{
+text:
+lastResult.reason === 'user_skipped'
+? t('settings.oth.autoCompactStatusSkippedUser')
+: t('settings.oth.autoCompactStatusSkipped'),
+tone: 'muted',
+};
+}
+if(lastResult?.status === 'unsupported'){
+return{text: t('settings.oth.autoCompactStatusUnsupported'),tone: 'error'};
+}
+if(lastResult?.status === 'failed'){
+return{text: t('settings.oth.autoCompactStatusFailed'),tone: 'error'};
+}
+const ev = evaluatePromptCacheAutoCompactStatus(promptCache,settings);
+if(ev.active && ev.state === 'scheduled' && ev.remainingToTriggerSec > 0){
+return{
+text: t('settings.oth.autoCompactStatusScheduled',{
+time: formatPromptCacheCountdown(ev.remainingToTriggerSec),
+}),
+tone: 'active',
+};
+}
+if(ev.active && ev.state === 'model_disabled'){
+return{text: t('settings.oth.autoCompactStatusModelDisabled'),tone: 'muted'};
+}
+return{text: '',tone: ''};
+}
+const PromptCacheAutoCompactCard = defineComponent({
+name: 'PromptCacheAutoCompactCard',
+setup({getProps,onCleanup}){
+let disposed = false;
+let latestSettings = null;
+let latestPromptCache = null;
+let latestEndpoint = null;
+let draftGateOpen = false;
+let draftRiskAccepted = false;
+let draftEnabled = false;
+let draftMinContextPct = DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT;
+let draftBeforeSec = DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC;
+let acceptingRisk = false;
+let lastLayoutSig = '';
+let lastMinCtxSig = '';
+let lastBeforeSig = '';
+const titleEl = h('span',{
+className: 'prompt-cache-auto-compact-title',
+text: t('settings.oth.autoCompactTitle'),
+});
+const toggleDescEl = h('span',{
+className: 'settings-action-desc',
+text: t('settings.oth.autoCompactEnableDesc'),
+});
+const minCtxLabelEl = h('span',{
+className: 'form-label',
+text: t('settings.oth.autoCompactMinCtxLabel'),
+});
+const beforeLabelEl = h('span',{
+className: 'form-label',
+text: t('settings.oth.autoCompactBeforeLabel'),
+});
+const runtimeStatusDotEl = h('span',{className: 'prompt-cache-status-dot'});
+const runtimeStatusTextEl = h('span',{
+className: 'prompt-cache-status-text',
+text: '',
+});
+const runtimeStatusEl = h(
+'div',
+{
+className: 'prompt-cache-auto-compact-status',
+hidden: true,
+},
+[runtimeStatusDotEl,runtimeStatusTextEl]
+);
+async function savePatch(patch,rollback){
+try{
+await getProps().onSavePatch?.(patch);
+} catch(error){
+console.error('Prompt cache auto-compact save failed',error);
+if(disposed)return;
+rollback?.();
+render();
+}
+}
+const enableToggle = ToggleSwitch({
+modelValue: 'off',
+ariaLabelKey: 'settings.oth.autoCompactEnableLabel',
+preset: 'enable',
+onUpdateModelValue: async(val)=>{
+if(!draftGateOpen || !draftRiskAccepted)return;
+const prev = draftEnabled;
+const next = val === 'on';
+draftEnabled = next;
+if(latestSettings){
+latestSettings ={...latestSettings,promptCacheAutoCompactEnabled: next};
+}
+render();
+await savePatch({promptCacheAutoCompactEnabled: next},()=>{
+draftEnabled = prev;
+if(latestSettings){
+latestSettings ={...latestSettings,promptCacheAutoCompactEnabled: prev};
+}
+});
+},
+});
+const minCtxSelect = CustomSelect({
+options:[],
+modelValue: String(draftMinContextPct),
+ariaLabel: t('settings.oth.autoCompactMinCtxLabel'),
+onUpdateModelValue: async(val)=>{
+if(!draftGateOpen || !draftRiskAccepted)return;
+const prev = draftMinContextPct;
+const next = normalizePromptCacheAutoCompactMinContextPct(val);
+draftMinContextPct = next;
+if(latestSettings){
+latestSettings ={...latestSettings,promptCacheAutoCompactMinContextPct: next};
+}
+render();
+await savePatch({promptCacheAutoCompactMinContextPct: next},()=>{
+draftMinContextPct = prev;
+if(latestSettings){
+latestSettings ={...latestSettings,promptCacheAutoCompactMinContextPct: prev};
+}
+});
+},
+});
+const beforeSelect = CustomSelect({
+options:[],
+modelValue: String(draftBeforeSec),
+ariaLabel: t('settings.oth.autoCompactBeforeLabel'),
+onUpdateModelValue: async(val)=>{
+if(!draftGateOpen || !draftRiskAccepted)return;
+const prev = draftBeforeSec;
+const next = normalizePromptCacheAutoCompactBeforeSec(val);
+draftBeforeSec = next;
+if(latestSettings){
+latestSettings ={...latestSettings,promptCacheAutoCompactBeforeSec: next};
+}
+render();
+await savePatch({promptCacheAutoCompactBeforeSec: next},()=>{
+draftBeforeSec = prev;
+if(latestSettings){
+latestSettings ={...latestSettings,promptCacheAutoCompactBeforeSec: prev};
+}
+});
+},
+});
+const enableRow = h(
+'div',
+{className: 'settings-action-block prompt-cache-auto-compact-headrow'},
+[
+h('div',{className: 'settings-action-info'},[titleEl,toggleDescEl]),
+enableToggle.el,
+]
+);
+const minCtxRow = SettingRow({
+label: minCtxLabelEl,
+control: minCtxSelect.el,
+inline: true,
+hidden: true,
+}).el;
+const beforeRow = SettingRow({
+label: beforeLabelEl,
+control: beforeSelect.el,
+inline: true,
+hidden: true,
+}).el;
+const controlsBody = h('div',{className: 'ctx-controls-body is-locked'},[
+enableRow,
+minCtxRow,
+beforeRow,
+runtimeStatusEl,
+]);
+const riskTitleEl = h('strong',{
+className: 'ctx-risk-title',
+text: t('settings.oth.autoCompactRiskTitle'),
+});
+const riskBodyEl = h('p',{
+className: 'ctx-risk-desc',
+text: t('settings.oth.autoCompactRiskBody'),
+});
+const riskAcceptBtnText = h('span',{text: t('settings.oth.autoCompactRiskAcceptBtn')});
+const riskAcceptBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-secondary btn-danger-confirm ctx-risk-accept-btn',
+onClick: async()=>{
+if(acceptingRisk || draftRiskAccepted || !draftGateOpen)return;
+acceptingRisk = true;
+draftRiskAccepted = true;
+render();
+try{
+await getProps().onSavePatch?.({promptCacheAutoCompactRiskAccepted: true});
+if(disposed)return;
+} catch(error){
+console.error('Prompt cache auto-compact risk acceptance failed',error);
+if(disposed)return;
+draftRiskAccepted = false;
+} finally{
+if(!disposed){
+acceptingRisk = false;
+render();
+}
+}
+},
+},
+[createSvgIcon('warning',{size: 12}),riskAcceptBtnText]
+);
+const riskMask = h(
+'div',
+{
+className: 'ctx-risk-mask',
+role: 'region',
+'aria-label': t('settings.oth.autoCompactRiskTitle'),
+},
+[
+h('div',{className: 'ctx-risk-head'},[
+createSvgIcon('warning',{size: 14,className: 'ctx-risk-icon'}),
+riskTitleEl,
+]),
+riskBodyEl,
+riskAcceptBtn,
+]
+);
+const riskStage = h('div',{className: 'ctx-risk-stage'},[controlsBody,riskMask]);
+const panelEl = h(
+'div',
+{
+className: 'prompt-cache-auto-compact-section settings-prompt-cache-auto-compact-panel',
+hidden: true,
+},
+[h('div',{className: 'prompt-cache-section-divider'}),riskStage]
+);
+function render(){
+patchAttr(panelEl,'hidden',!draftGateOpen);
+const unlocked = draftGateOpen && draftRiskAccepted;
+if(!unlocked){
+minCtxSelect.close();
+beforeSelect.close();
+}
+patchClasses(controlsBody,{'is-locked': !unlocked});
+patchAttr(controlsBody,'inert',!unlocked);
+patchAttr(controlsBody,'aria-hidden',unlocked ? null : 'true');
+patchAttr(riskMask,'hidden',unlocked);
+patchAttr(riskMask,'aria-label',t('settings.oth.autoCompactRiskTitle'));
+patchText(riskTitleEl,t('settings.oth.autoCompactRiskTitle'));
+patchText(riskBodyEl,t('settings.oth.autoCompactRiskBody'));
+patchText(riskAcceptBtnText,t('settings.oth.autoCompactRiskAcceptBtn'));
+patchAttr(riskAcceptBtn,'disabled',acceptingRisk);
+const activeEnabled = unlocked && draftEnabled;
+if(!activeEnabled){
+minCtxSelect.close();
+beforeSelect.close();
+}
+enableToggle.setProps({modelValue: activeEnabled ? 'on' : 'off'});
+patchAttr(minCtxRow,'hidden',!activeEnabled);
+patchAttr(beforeRow,'hidden',!activeEnabled);
+const minCtxLabel = t('settings.oth.autoCompactMinCtxLabel');
+const minCtxSig = `${unlocked ? 1 : 0}|${draftMinContextPct}|${minCtxLabel}|${t('settings.oth.promptCacheMinCtxPct',{pct: draftMinContextPct})}`;
+if(minCtxSig !== lastMinCtxSig){
+lastMinCtxSig = minCtxSig;
+const ctxPresets = PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS.includes(
+draftMinContextPct
+)
+? PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS
+:[...PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS,draftMinContextPct].sort(
+(a,b)=> a - b
+);
+minCtxSelect.setProps({
+disabled: !unlocked,
+ariaLabel: minCtxLabel,
+modelValue: String(draftMinContextPct),
+options: ctxPresets.map((pct)=>({
+value: String(pct),
+label: t('settings.oth.promptCacheMinCtxPct',{pct}),
+})),
+});
+}
+const beforeLabel = t('settings.oth.autoCompactBeforeLabel');
+const beforeSig = `${unlocked ? 1 : 0}|${draftBeforeSec}|${beforeLabel}|${t('settings.oth.promptCacheTtlSeconds',{count: draftBeforeSec})}`;
+if(beforeSig !== lastBeforeSig){
+lastBeforeSig = beforeSig;
+const beforePresets = PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS.includes(draftBeforeSec)
+? PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS
+:[...PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS,draftBeforeSec].sort((a,b)=> a - b);
+beforeSelect.setProps({
+disabled: !unlocked,
+ariaLabel: beforeLabel,
+modelValue: String(draftBeforeSec),
+options: beforePresets.map((sec)=>({
+value: String(sec),
+label: t('settings.oth.promptCacheTtlSeconds',{count: sec}),
+})),
+});
+}
+const runtimeFeedback = activeEnabled
+? formatAutoCompactFeedback(latestPromptCache,latestSettings,latestEndpoint)
+:{text: '',tone: ''};
+patchText(runtimeStatusTextEl,runtimeFeedback.text);
+patchAttr(runtimeStatusEl,'title',runtimeFeedback.text || null);
+patchClasses(runtimeStatusEl,{
+'is-ok': Boolean(runtimeFeedback.text && runtimeFeedback.tone === 'ok'),
+'is-active': Boolean(runtimeFeedback.text && runtimeFeedback.tone === 'active'),
+'is-error': Boolean(runtimeFeedback.text && runtimeFeedback.tone === 'error'),
+});
+patchAttr(runtimeStatusEl,'hidden',!runtimeFeedback.text);
+const nextLayoutSig = `${draftGateOpen ? 1 : 0}|${unlocked ? 1 : 0}|${activeEnabled ? 1 : 0}|${runtimeFeedback.text ? 1 : 0}`;
+if(nextLayoutSig !== lastLayoutSig){
+lastLayoutSig = nextLayoutSig;
+getProps().onLayoutChange?.();
+}
+}
+function update({settings,promptCache,endpoint} ={}){
+if(settings){
+latestSettings = settings;
+draftGateOpen = isRiskyAutoCompactEntryOpen(settings);
+if(!acceptingRisk){
+draftRiskAccepted = draftGateOpen && settings.promptCacheAutoCompactRiskAccepted === true;
+}
+draftEnabled =
+draftGateOpen &&
+draftRiskAccepted &&
+normalizePromptCacheAutoCompactEnabled(settings.promptCacheAutoCompactEnabled);
+draftMinContextPct = normalizePromptCacheAutoCompactMinContextPct(
+settings.promptCacheAutoCompactMinContextPct
+);
+draftBeforeSec = normalizePromptCacheAutoCompactBeforeSec(
+settings.promptCacheAutoCompactBeforeSec
+);
+}
+if(promptCache !== undefined)latestPromptCache = promptCache;
+if(endpoint !== undefined)latestEndpoint = endpoint;
+render();
+}
+function refreshLabels(){
+lastMinCtxSig = '';
+lastBeforeSig = '';
+patchText(titleEl,t('settings.oth.autoCompactTitle'));
+patchText(toggleDescEl,t('settings.oth.autoCompactEnableDesc'));
+patchText(minCtxLabelEl,t('settings.oth.autoCompactMinCtxLabel'));
+patchText(beforeLabelEl,t('settings.oth.autoCompactBeforeLabel'));
+render();
+}
+onCleanup(()=>{
+disposed = true;
+enableToggle.destroy();
+minCtxSelect.destroy();
+beforeSelect.destroy();
+});
+render();
+function closeMenus(){
+minCtxSelect.close();
+beforeSelect.close();
+}
+return{
+el: panelEl,
+refs:{
+panelEl,
+riskMask,
+riskAcceptBtn,
+enableToggle,
+minCtxSelect,
+beforeSelect,
+runtimeStatusEl,
+closeMenus,
+update,
+refreshLabels,
+},
+};
+},
+});
+return { PromptCacheAutoCompactCard };
+})();
+
 // --- src/components/settings/PromptCacheAlertConfig.js ---
 const { PromptCacheAlertConfig } = (() => {
 function inferModelGroupFamily(model){
@@ -71115,16 +72195,21 @@ name: 'PromptCacheAlertConfig',
 setup({getProps,onCleanup}){
 let disposed = false;
 let latestSettings = null;
+let latestPromptCache = null;
+let latestEndpoint = null;
 let availableModels =[];
 let draftEnabled = false;
+let draftAutoCompactEntryOpen = false;
 let draftMinContextPct = DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT;
 let draftWarnBeforeSec = 60;
+let draftOverlayGlow = true;
 let draftOverlayAlert = true;
 let draftDesktopNotify = false;
 let draftFamilyTtlSec ={...DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC};
 let draftModelTtlSec ={};
 let selectedTargetKey = 'family:Claude';
 let isExpanded = false;
+let lastExpandedControlsSig = '';
 const savePatch = async(patch)=>{
 const fn = getProps?.()?.onSavePatch;
 if(typeof fn === 'function'){
@@ -71150,7 +72235,7 @@ className: 'btn-secondary prompt-cache-expand-btn',
 hidden: true,
 onClick:(e)=>{
 e?.stopPropagation?.();
-if(!draftEnabled)return;
+if(!draftEnabled && !draftAutoCompactEntryOpen)return;
 isExpanded = !isExpanded;
 renderControls();
 getProps?.()?.onLayoutChange?.();
@@ -71165,7 +72250,7 @@ preset: 'enable',
 onUpdateModelValue: async(val)=>{
 const nextEnabled = val === 'on';
 draftEnabled = nextEnabled;
-if(!nextEnabled){
+if(!nextEnabled && !draftAutoCompactEntryOpen){
 isExpanded = false;
 }
 renderControls();
@@ -71221,6 +72306,29 @@ label: warnBeforeLabelEl,
 control: warnBeforeSelect.el,
 inline: true,
 }).el;
+const overlayGlowLabelEl = h('span',{
+className: 'form-label',
+text: t('settings.oth.promptCacheOverlayGlowLabel'),
+});
+const overlayGlowDescEl = h('span',{
+className: 'settings-action-desc',
+text: t('settings.oth.promptCacheOverlayGlowDesc'),
+});
+const overlayGlowToggle = ToggleSwitch({
+modelValue: 'on',
+ariaLabelKey: 'settings.oth.promptCacheOverlayGlowLabel',
+preset: 'enable',
+onUpdateModelValue: async(val)=>{
+const nextVal = val === 'on';
+draftOverlayGlow = nextVal;
+renderControls();
+await savePatch({promptCacheOverlayGlow: nextVal});
+},
+});
+const overlayGlowRowEl = h('div',{className: 'settings-action-block prompt-cache-subrow'},[
+h('div',{className: 'settings-action-info'},[overlayGlowLabelEl,overlayGlowDescEl]),
+overlayGlowToggle.el,
+]);
 const overlayAlertLabelEl = h('span',{
 className: 'form-label',
 text: t('settings.oth.promptCacheOverlayAlertLabel'),
@@ -71327,18 +72435,32 @@ label: ttlLabelEl,
 control: ttlSelect.el,
 inline: true,
 }).el;
-const estimateHintEl = h('span',{
-className: 'settings-hint-text prompt-cache-estimate-hint',
-text: t('settings.oth.promptCacheEstimateHint'),
+const alertSectionDividerEl = h('div',{
+className: 'prompt-cache-section-divider',
+hidden: true,
+});
+const autoCompactSection = PromptCacheAutoCompactCard({
+onSavePatch: async(patch)=>{
+if(!disposed && latestSettings){
+latestSettings ={...latestSettings,...patch};
+}
+await savePatch(patch);
+if(!disposed && !isExpanded){
+renderControls();
+}
+},
+onLayoutChange:()=> getProps?.()?.onLayoutChange?.(),
 });
 const configBoxEl = h('div',{className: 'prompt-cache-config-box',hidden: true},[
 minCtxRowEl,
 warnBeforeRowEl,
+overlayGlowRowEl,
 overlayAlertRowEl,
 desktopNotifyRowEl,
+alertSectionDividerEl,
 targetRowEl,
 ttlRowEl,
-estimateHintEl,
+autoCompactSection.el,
 ]);
 const rootEl = h('div',{className: 'prompt-cache-settings-group'},[
 masterRowEl,
@@ -71376,24 +72498,46 @@ label: savedId.replace(/^model:/,''),
 return entries;
 }
 function buildCompactSummaryText(){
+const autoActive = isPromptCacheAutoCompactActive(latestSettings);
+const autoPct = normalizePromptCacheAutoCompactMinContextPct(
+latestSettings?.promptCacheAutoCompactMinContextPct ??
+DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT
+);
+const autoBefore = normalizePromptCacheAutoCompactBeforeSec(
+latestSettings?.promptCacheAutoCompactBeforeSec ??
+DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC
+);
+if(!draftEnabled && draftAutoCompactEntryOpen){
+return autoActive
+? t('settings.oth.promptCacheAutoCompactOnlySummary',{
+pct: t('settings.oth.promptCacheMinCtxPct',{pct: autoPct}),
+before: t('settings.oth.promptCacheTtlSeconds',{count: autoBefore}),
+})
+: t('settings.oth.promptCacheAutoCompactReadySummary');
+}
 const pctText =
 draftMinContextPct <= 0
 ? t('settings.oth.promptCacheMinCtxAny')
 : t('settings.oth.promptCacheMinCtxPct',{pct: draftMinContextPct});
 const warnText = t('settings.oth.promptCacheTtlSeconds',{count: draftWarnBeforeSec});
-return t('settings.oth.promptCacheCollapsedSummary',{
+const baseSummary = t('settings.oth.promptCacheCollapsedSummary',{
 pct: pctText,
 warn: warnText,
 });
+if(!autoActive)return baseSummary;
+return `${baseSummary} · ${t('settings.oth.promptCacheAutoCompactActiveTag',{
+before: t('settings.oth.promptCacheTtlSeconds',{count: autoBefore}),
+})}`;
 }
 function renderControls(){
 if(disposed)return;
 enableToggle.setProps({modelValue: draftEnabled ? 'on' : 'off'});
-if(!draftEnabled){
+const canExpand = draftEnabled || draftAutoCompactEntryOpen;
+if(!canExpand){
 isExpanded = false;
 }
-const showBox = draftEnabled && isExpanded;
-patchAttr(expandBtn,'hidden',!draftEnabled);
+const showBox = canExpand && isExpanded;
+patchAttr(expandBtn,'hidden',!canExpand);
 patchAttr(expandBtn,'aria-expanded',showBox ? 'true' : 'false');
 patchText(
 expandBtnTextEl,
@@ -71404,10 +72548,14 @@ showBox
 patchSvgIcon(expandChevronEl,showBox ? 'chevron-up' : 'chevron-down');
 patchText(
 toggleDescEl,
-draftEnabled && !showBox
-? buildCompactSummaryText()
-: t('settings.oth.promptCacheAlertDesc')
+canExpand && !showBox ? buildCompactSummaryText(): t('settings.oth.promptCacheAlertDesc')
 );
+patchAttr(minCtxRowEl,'hidden',!draftEnabled);
+patchAttr(warnBeforeRowEl,'hidden',!draftEnabled);
+patchAttr(overlayGlowRowEl,'hidden',!draftEnabled);
+patchAttr(overlayAlertRowEl,'hidden',!draftEnabled);
+patchAttr(desktopNotifyRowEl,'hidden',!draftEnabled);
+patchAttr(alertSectionDividerEl,'hidden',!draftEnabled);
 const wasHidden = configBoxEl.hasAttribute('hidden');
 patchAttr(configBoxEl,'hidden',!showBox);
 if(!showBox){
@@ -71415,9 +72563,30 @@ minCtxSelect.close();
 warnBeforeSelect.close();
 targetSelect.close();
 ttlSelect.close();
+autoCompactSection.refs.closeMenus?.();
 if(!wasHidden)getProps?.()?.onLayoutChange?.();
 return;
 }
+const modelsSig =(Array.isArray(availableModels)? availableModels :[])
+.map((m)=> `${m?.id || ''}:${m?.label || ''}`)
+.join(',');
+const expandedSig =[
+draftEnabled ? 1 : 0,
+draftMinContextPct,
+draftWarnBeforeSec,
+draftOverlayGlow ? 1 : 0,
+draftOverlayAlert ? 1 : 0,
+draftDesktopNotify ? 1 : 0,
+selectedTargetKey,
+JSON.stringify(draftFamilyTtlSec),
+JSON.stringify(draftModelTtlSec),
+modelsSig,
+].join('|');
+if(expandedSig === lastExpandedControlsSig){
+if(wasHidden)getProps?.()?.onLayoutChange?.();
+return;
+}
+lastExpandedControlsSig = expandedSig;
 const minCtxValues = PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS.includes(draftMinContextPct)
 ?[...PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS]
 :[...PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS,draftMinContextPct].sort((a,b)=> a - b);
@@ -71443,6 +72612,7 @@ value: String(sec),
 label: t('settings.oth.promptCacheTtlSeconds',{count: sec}),
 })),
 });
+overlayGlowToggle.setProps({modelValue: draftOverlayGlow ? 'on' : 'off'});
 overlayAlertToggle.setProps({modelValue: draftOverlayAlert ? 'on' : 'off'});
 desktopNotifyToggle.setProps({modelValue: draftDesktopNotify ? 'on' : 'off'});
 const targets = collectTargetEntries();
@@ -71517,36 +72687,57 @@ options: ttlOptions,
 });
 if(wasHidden)getProps?.()?.onLayoutChange?.();
 }
-function update({settings,models} ={}){
+function update({settings,models,promptCache,endpoint} ={}){
 if(Array.isArray(models)){
 availableModels = models;
 }
+if(promptCache !== undefined)latestPromptCache = promptCache;
+if(endpoint !== undefined)latestEndpoint = endpoint;
 if(settings && typeof settings === 'object'){
 latestSettings = settings;
 draftEnabled = normalizePromptCacheAlertEnabled(settings.promptCacheAlertEnabled);
+draftAutoCompactEntryOpen = isRiskyAutoCompactEntryOpen(settings);
 draftMinContextPct = normalizePromptCacheMinContextPct(
 settings.promptCacheMinContextPct
 );
 draftWarnBeforeSec = normalizePromptCacheWarnBeforeSec(settings.promptCacheWarnBeforeSec);
 draftOverlayAlert = normalizePromptCacheOverlayAlert(settings.promptCacheOverlayAlert);
+draftOverlayGlow = normalizePromptCacheOverlayGlow(
+settings.promptCacheOverlayGlow,
+draftOverlayAlert
+);
 draftDesktopNotify = normalizePromptCacheDesktopNotify(settings.promptCacheDesktopNotify);
 draftFamilyTtlSec = normalizePromptCacheFamilyTtlSec(settings.promptCacheFamilyTtlSec);
 draftModelTtlSec = normalizePromptCacheModelTtlSec(settings.promptCacheModelTtlSec);
 }
+autoCompactSection.refs.update({
+...(settings ?{settings} :{}),
+...(promptCache !== undefined ?{promptCache: latestPromptCache} :{}),
+...(endpoint !== undefined ?{endpoint: latestEndpoint} :{}),
+});
 renderControls();
 }
+function expandForAutoCompact(){
+if(!draftAutoCompactEntryOpen)return;
+isExpanded = true;
+renderControls();
+getProps?.()?.onLayoutChange?.();
+}
 function refreshLabels(){
+lastExpandedControlsSig = '';
 patchText(toggleLabelEl,t('settings.oth.promptCacheAlertLabel'));
 patchText(toggleDescEl,t('settings.oth.promptCacheAlertDesc'));
 patchText(minCtxLabelEl,t('settings.oth.promptCacheMinCtxLabel'));
 patchText(warnBeforeLabelEl,t('settings.oth.promptCacheWarnBeforeLabel'));
+patchText(overlayGlowLabelEl,t('settings.oth.promptCacheOverlayGlowLabel'));
+patchText(overlayGlowDescEl,t('settings.oth.promptCacheOverlayGlowDesc'));
 patchText(overlayAlertLabelEl,t('settings.oth.promptCacheOverlayAlertLabel'));
 patchText(overlayAlertDescEl,t('settings.oth.promptCacheOverlayAlertDesc'));
 patchText(desktopNotifyLabelEl,t('settings.oth.promptCacheDesktopNotifyLabel'));
 patchText(desktopNotifyDescEl,t('settings.oth.promptCacheDesktopNotifyDesc'));
 patchText(targetLabelEl,t('settings.oth.promptCacheModelTargetLabel'));
 patchText(ttlLabelEl,t('settings.oth.promptCacheTtlLabel'));
-patchText(estimateHintEl,t('settings.oth.promptCacheEstimateHint'));
+autoCompactSection.refs.refreshLabels();
 if(latestSettings)renderControls();
 }
 onCleanup(()=>{
@@ -71554,10 +72745,12 @@ disposed = true;
 enableToggle.destroy();
 minCtxSelect.destroy();
 warnBeforeSelect.destroy();
+overlayGlowToggle.destroy();
 overlayAlertToggle.destroy();
 desktopNotifyToggle.destroy();
 targetSelect.destroy();
 ttlSelect.destroy();
+autoCompactSection.destroy();
 });
 return{
 el: rootEl,
@@ -71567,10 +72760,13 @@ expandBtn,
 configBoxEl,
 minCtxSelect,
 warnBeforeSelect,
+overlayGlowToggle,
 overlayAlertToggle,
 desktopNotifyToggle,
 targetSelect,
 ttlSelect,
+autoCompactSection,
+expandForAutoCompact,
 update,
 refreshLabels,
 },
@@ -88154,6 +89350,9 @@ let draftEnableCliUsageHook = false;
 let draftExperimentalQuotaReservation = true;
 let draftDeveloperModeEnabled = false;
 let draftRiskyFeaturesEnabled = false;
+let draftRiskyContextWindowEnabled = false;
+let draftRiskyAutoCompactEnabled = false;
+let draftRiskyAccountEnabled = false;
 let savingDeveloperGate = false;
 let draftContextRiskAccepted = false;
 let acceptingContextRisk = false;
@@ -88554,6 +89753,30 @@ const riskyFeaturesDescEl = h('span',{
 className: 'settings-action-desc',
 text: t('settings.oth.riskyFeaturesDesc'),
 });
+const riskyContextLabelEl = h('span',{
+className: 'form-label',
+text: t('settings.oth.riskyContextLabel'),
+});
+const riskyContextDescEl = h('span',{
+className: 'settings-action-desc',
+text: t('settings.oth.riskyContextDesc'),
+});
+const riskyAutoCompactLabelEl = h('span',{
+className: 'form-label',
+text: t('settings.oth.riskyAutoCompactLabel'),
+});
+const riskyAutoCompactDescEl = h('span',{
+className: 'settings-action-desc',
+text: t('settings.oth.riskyAutoCompactDesc'),
+});
+const riskyAccountLabelEl = h('span',{
+className: 'form-label',
+text: t('settings.oth.riskyAccountLabel'),
+});
+const riskyAccountDescEl = h('span',{
+className: 'settings-action-desc',
+text: t('settings.oth.riskyAccountDesc'),
+});
 const developerModeToggle = ToggleSwitch({
 modelValue: 'off',
 ariaLabelKey: 'settings.oth.devModeLabel',
@@ -88563,6 +89786,9 @@ if(savingDeveloperGate)return;
 const nextDev = val === 'on';
 const prevDev = draftDeveloperModeEnabled;
 const prevRisky = draftRiskyFeaturesEnabled;
+const prevRiskyCtx = draftRiskyContextWindowEnabled;
+const prevRiskyAuto = draftRiskyAutoCompactEnabled;
+const prevRiskyAcc = draftRiskyAccountEnabled;
 const prevCtxRisk = draftContextRiskAccepted;
 const prevSwarm = draftContextSwarmEnabled;
 const prevSettings = latestSettings;
@@ -88571,23 +89797,32 @@ draftDeveloperModeEnabled = nextDev;
 if(!nextDev){
 lockDeepDeveloperMode({fallbackSubTab: 'other'});
 draftRiskyFeaturesEnabled = false;
+draftRiskyContextWindowEnabled = false;
+draftRiskyAutoCompactEnabled = false;
+draftRiskyAccountEnabled = false;
 draftContextRiskAccepted = false;
 draftContextSwarmEnabled = false;
 latestSettings ={
 ...(latestSettings ||{}),
 developerModeEnabled: false,
 riskyFeaturesEnabled: false,
+riskyAccountEnabled: false,
+riskyContextWindowEnabled: false,
+riskyAutoCompactEnabled: false,
 accountSwitchRiskAccepted: false,
 accountAutoSwitchThreshold: 0,
 contextWindowRiskAccepted: false,
 contextWindowSwarmEnabled: false,
 developerExperimentRiskAccepted: false,
+promptCacheAutoCompactRiskAccepted: false,
+promptCacheAutoCompactEnabled: false,
 };
 } else{
 latestSettings ={...(latestSettings ||{}),developerModeEnabled: true};
 }
 renderDeveloperOptions();
 renderContextWindows();
+promptCacheConfig.refs.update({settings: latestSettings});
 showDevFeedback(t('settings.saving'),0);
 try{
 await saveSettingsPatch({developerModeEnabled: nextDev});
@@ -88598,6 +89833,127 @@ console.error('Developer mode save failed',error);
 if(disposed)return;
 draftDeveloperModeEnabled = prevDev;
 draftRiskyFeaturesEnabled = prevRisky;
+draftRiskyContextWindowEnabled = prevRiskyCtx;
+draftRiskyAutoCompactEnabled = prevRiskyAuto;
+draftRiskyAccountEnabled = prevRiskyAcc;
+draftContextRiskAccepted = prevCtxRisk;
+draftContextSwarmEnabled = prevSwarm;
+latestSettings = prevSettings;
+showDevFeedback(t('settings.saveFailed'),2500);
+} finally{
+if(!disposed){
+savingDeveloperGate = false;
+renderDeveloperOptions();
+renderContextWindows();
+promptCacheConfig.refs.update({settings: latestSettings});
+}
+}
+},
+});
+const riskyFeaturesToggle = ToggleSwitch({
+modelValue: 'off',
+ariaLabelKey: 'settings.oth.riskyFeaturesLabel',
+preset: 'enable',
+onUpdateModelValue: async(val)=>{
+if(savingDeveloperGate || !draftDeveloperModeEnabled)return;
+const nextRisky = val === 'on';
+const prevRisky = draftRiskyFeaturesEnabled;
+const prevRiskyCtx = draftRiskyContextWindowEnabled;
+const prevRiskyAuto = draftRiskyAutoCompactEnabled;
+const prevRiskyAcc = draftRiskyAccountEnabled;
+const prevCtxRisk = draftContextRiskAccepted;
+const prevSwarm = draftContextSwarmEnabled;
+const prevSettings = latestSettings;
+savingDeveloperGate = true;
+draftRiskyFeaturesEnabled = nextRisky;
+if(!nextRisky){
+draftRiskyContextWindowEnabled = false;
+draftRiskyAutoCompactEnabled = false;
+draftRiskyAccountEnabled = false;
+draftContextRiskAccepted = false;
+draftContextSwarmEnabled = false;
+latestSettings ={
+...(latestSettings ||{}),
+riskyFeaturesEnabled: false,
+riskyAccountEnabled: false,
+riskyContextWindowEnabled: false,
+riskyAutoCompactEnabled: false,
+accountSwitchRiskAccepted: false,
+accountAutoSwitchThreshold: 0,
+contextWindowRiskAccepted: false,
+contextWindowSwarmEnabled: false,
+developerExperimentRiskAccepted: false,
+promptCacheAutoCompactRiskAccepted: false,
+promptCacheAutoCompactEnabled: false,
+};
+} else{
+latestSettings ={...(latestSettings ||{}),riskyFeaturesEnabled: true};
+}
+renderDeveloperOptions();
+renderContextWindows();
+promptCacheConfig.refs.update({settings: latestSettings});
+showDevFeedback(t('settings.saving'),0);
+try{
+await saveSettingsPatch({riskyFeaturesEnabled: nextRisky});
+if(disposed)return;
+showDevFeedback(t('settings.saved'),1500);
+} catch(error){
+console.error('Risky features save failed',error);
+if(disposed)return;
+draftRiskyFeaturesEnabled = prevRisky;
+draftRiskyContextWindowEnabled = prevRiskyCtx;
+draftRiskyAutoCompactEnabled = prevRiskyAuto;
+draftRiskyAccountEnabled = prevRiskyAcc;
+draftContextRiskAccepted = prevCtxRisk;
+draftContextSwarmEnabled = prevSwarm;
+latestSettings = prevSettings;
+showDevFeedback(t('settings.saveFailed'),2500);
+} finally{
+if(!disposed){
+savingDeveloperGate = false;
+renderDeveloperOptions();
+renderContextWindows();
+promptCacheConfig.refs.update({settings: latestSettings});
+}
+}
+},
+});
+const riskyContextWindowToggle = ToggleSwitch({
+modelValue: 'off',
+ariaLabelKey: 'settings.oth.riskyContextLabel',
+preset: 'enable',
+onUpdateModelValue: async(val)=>{
+if(savingDeveloperGate || !draftDeveloperModeEnabled || !draftRiskyFeaturesEnabled)return;
+const nextVal = val === 'on';
+const prevVal = draftRiskyContextWindowEnabled;
+const prevCtxRisk = draftContextRiskAccepted;
+const prevSwarm = draftContextSwarmEnabled;
+const prevSettings = latestSettings;
+savingDeveloperGate = true;
+draftRiskyContextWindowEnabled = nextVal;
+if(!nextVal){
+draftContextRiskAccepted = false;
+draftContextSwarmEnabled = false;
+latestSettings ={
+...(latestSettings ||{}),
+riskyContextWindowEnabled: false,
+contextWindowRiskAccepted: false,
+contextWindowSwarmEnabled: false,
+};
+} else{
+latestSettings ={...(latestSettings ||{}),riskyContextWindowEnabled: true};
+}
+renderDeveloperOptions();
+renderContextWindows();
+showDevFeedback(t('settings.saving'),0);
+try{
+await saveSettingsPatch({riskyContextWindowEnabled: nextVal});
+if(disposed)return;
+showDevFeedback(t('settings.saved'),1500);
+} catch(error){
+console.error('Risky context window entry save failed',error);
+if(disposed)return;
+draftRiskyContextWindowEnabled = prevVal;
 draftContextRiskAccepted = prevCtxRisk;
 draftContextSwarmEnabled = prevSwarm;
 latestSettings = prevSettings;
@@ -88611,54 +89967,85 @@ renderContextWindows();
 }
 },
 });
-const riskyFeaturesToggle = ToggleSwitch({
+const riskyAutoCompactToggle = ToggleSwitch({
 modelValue: 'off',
-ariaLabelKey: 'settings.oth.riskyFeaturesLabel',
+ariaLabelKey: 'settings.oth.riskyAutoCompactLabel',
 preset: 'enable',
 onUpdateModelValue: async(val)=>{
-if(savingDeveloperGate || !draftDeveloperModeEnabled)return;
-const nextRisky = val === 'on';
-const prevRisky = draftRiskyFeaturesEnabled;
-const prevCtxRisk = draftContextRiskAccepted;
-const prevSwarm = draftContextSwarmEnabled;
+if(savingDeveloperGate || !draftDeveloperModeEnabled || !draftRiskyFeaturesEnabled)return;
+const nextVal = val === 'on';
+const prevVal = draftRiskyAutoCompactEnabled;
 const prevSettings = latestSettings;
 savingDeveloperGate = true;
-draftRiskyFeaturesEnabled = nextRisky;
-if(!nextRisky){
-draftContextRiskAccepted = false;
-draftContextSwarmEnabled = false;
-latestSettings ={
+draftRiskyAutoCompactEnabled = nextVal;
+latestSettings = nextVal
+?{...(latestSettings ||{}),riskyAutoCompactEnabled: true}
+:{
 ...(latestSettings ||{}),
-riskyFeaturesEnabled: false,
-accountSwitchRiskAccepted: false,
-accountAutoSwitchThreshold: 0,
-contextWindowRiskAccepted: false,
-contextWindowSwarmEnabled: false,
-developerExperimentRiskAccepted: false,
+riskyAutoCompactEnabled: false,
+promptCacheAutoCompactRiskAccepted: false,
+promptCacheAutoCompactEnabled: false,
 };
-} else{
-latestSettings ={...(latestSettings ||{}),riskyFeaturesEnabled: true};
-}
 renderDeveloperOptions();
-renderContextWindows();
+promptCacheConfig.refs.update({settings: latestSettings});
+if(nextVal){
+promptCacheConfig.refs.expandForAutoCompact?.();
+}
 showDevFeedback(t('settings.saving'),0);
 try{
-await saveSettingsPatch({riskyFeaturesEnabled: nextRisky});
+await saveSettingsPatch({riskyAutoCompactEnabled: nextVal});
 if(disposed)return;
 showDevFeedback(t('settings.saved'),1500);
 } catch(error){
-console.error('Risky features save failed',error);
+console.error('Risky auto-compact entry save failed',error);
 if(disposed)return;
-draftRiskyFeaturesEnabled = prevRisky;
-draftContextRiskAccepted = prevCtxRisk;
-draftContextSwarmEnabled = prevSwarm;
+draftRiskyAutoCompactEnabled = prevVal;
 latestSettings = prevSettings;
 showDevFeedback(t('settings.saveFailed'),2500);
 } finally{
 if(!disposed){
 savingDeveloperGate = false;
 renderDeveloperOptions();
-renderContextWindows();
+promptCacheConfig.refs.update({settings: latestSettings});
+}
+}
+},
+});
+const riskyAccountToggle = ToggleSwitch({
+modelValue: 'off',
+ariaLabelKey: 'settings.oth.riskyAccountLabel',
+preset: 'enable',
+onUpdateModelValue: async(val)=>{
+if(savingDeveloperGate || !draftDeveloperModeEnabled || !draftRiskyFeaturesEnabled)return;
+const nextVal = val === 'on';
+const prevVal = draftRiskyAccountEnabled;
+const prevSettings = latestSettings;
+savingDeveloperGate = true;
+draftRiskyAccountEnabled = nextVal;
+latestSettings = nextVal
+?{...(latestSettings ||{}),riskyAccountEnabled: true}
+:{
+...(latestSettings ||{}),
+riskyAccountEnabled: false,
+accountSwitchRiskAccepted: false,
+accountAutoSwitchThreshold: 0,
+};
+renderDeveloperOptions();
+showDevFeedback(t('settings.saving'),0);
+try{
+await saveSettingsPatch({riskyAccountEnabled: nextVal});
+if(disposed)return;
+showDevFeedback(t('settings.saved'),1500);
+} catch(error){
+console.error('Risky account entry save failed',error);
+if(disposed)return;
+draftRiskyAccountEnabled = prevVal;
+latestSettings = prevSettings;
+showDevFeedback(t('settings.saveFailed'),2500);
+} finally{
+if(!disposed){
+savingDeveloperGate = false;
+renderDeveloperOptions();
 }
 }
 },
@@ -88678,19 +90065,67 @@ riskyFeaturesDescEl,
 riskyFeaturesToggle.el,
 ]
 );
+const riskyContextWindowRow = h(
+'div',
+{className: 'settings-action-block settings-risky-subrow settings-risky-context-row'},
+[
+h('div',{className: 'settings-action-info'},[riskyContextLabelEl,riskyContextDescEl]),
+riskyContextWindowToggle.el,
+]
+);
+const riskyAutoCompactRow = h(
+'div',
+{className: 'settings-action-block settings-risky-subrow settings-risky-autocompact-row'},
+[
+h('div',{className: 'settings-action-info'},[
+riskyAutoCompactLabelEl,
+riskyAutoCompactDescEl,
+]),
+riskyAutoCompactToggle.el,
+]
+);
+const riskyAccountRow = h(
+'div',
+{className: 'settings-action-block settings-risky-subrow settings-risky-account-row'},
+[
+h('div',{className: 'settings-action-info'},[riskyAccountLabelEl,riskyAccountDescEl]),
+riskyAccountToggle.el,
+]
+);
+const riskySubFeaturesBox = h(
+'div',
+{className: 'settings-risky-subfeatures',hidden: true},
+[riskyContextWindowRow,riskyAutoCompactRow,riskyAccountRow]
+);
+let lastDevLayoutSig = '';
 function renderDeveloperOptions(){
 const devEnabled = Boolean(draftDeveloperModeEnabled);
 const riskyEnabled = devEnabled && Boolean(draftRiskyFeaturesEnabled);
 developerModeToggle.setProps({modelValue: devEnabled ? 'on' : 'off'});
 riskyFeaturesToggle.setProps({modelValue: riskyEnabled ? 'on' : 'off'});
+riskyContextWindowToggle.setProps({
+modelValue: riskyEnabled && draftRiskyContextWindowEnabled ? 'on' : 'off',
+});
+riskyAutoCompactToggle.setProps({
+modelValue: riskyEnabled && draftRiskyAutoCompactEnabled ? 'on' : 'off',
+});
+riskyAccountToggle.setProps({
+modelValue: riskyEnabled && draftRiskyAccountEnabled ? 'on' : 'off',
+});
 patchAttr(riskyFeaturesRow,'hidden',!devEnabled);
+patchAttr(riskySubFeaturesBox,'hidden',!riskyEnabled);
+const nextDevLayoutSig = `${devEnabled ? 1 : 0}|${riskyEnabled ? 1 : 0}`;
+if(nextDevLayoutSig !== lastDevLayoutSig){
+lastDevLayoutSig = nextDevLayoutSig;
 getProps().onLayoutChange?.();
+}
 }
 const developerSection = h('div',{className: 'settings-developer-section'},[
 h('div',{className: 'settings-card-divider'}),
 devTitleEl,
 devModeRow,
 riskyFeaturesRow,
+riskySubFeaturesBox,
 ]);
 
 const networkProxyCard = NetworkProxyCard({
@@ -88849,9 +90284,10 @@ onClick: async()=>{
 if(
 acceptingContextRisk ||
 draftContextRiskAccepted ||
-!isRiskyFeaturesGateOpen({
+!isRiskyContextWindowEntryOpen({
 developerModeEnabled: draftDeveloperModeEnabled,
 riskyFeaturesEnabled: draftRiskyFeaturesEnabled,
+riskyContextWindowEnabled: draftRiskyContextWindowEnabled,
 })
 ){
 return;
@@ -88898,10 +90334,12 @@ ctxRiskAcceptBtn,
 ]
 );
 const ctxRiskStage = h('div',{className: 'ctx-risk-stage'},[ctxControlsBody,ctxRiskMask]);
+let lastCtxLayoutSig = '';
 function renderContextWindows(){
-const gateOpen = isRiskyFeaturesGateOpen({
+const gateOpen = isRiskyContextWindowEntryOpen({
 developerModeEnabled: draftDeveloperModeEnabled,
 riskyFeaturesEnabled: draftRiskyFeaturesEnabled,
+riskyContextWindowEnabled: draftRiskyContextWindowEnabled,
 });
 patchAttr(baselinePanel,'hidden',!gateOpen);
 const unlocked = gateOpen && Boolean(draftContextRiskAccepted);
@@ -89022,7 +90460,11 @@ const reported = current?.reportedLimitTokens;
 patchText(ctxHint,[t(`settings.oth.${hint}`),reported &&
 t('settings.oth.ctxReported',{name: formatLimit(String(reported))})].filter(Boolean).join(' '));
 patchText(ctxStatus,contextFeedback ? t(contextFeedback): '');
+const nextCtxLayoutSig = `${gateOpen ? 1 : 0}|${unlocked ? 1 : 0}|${models.size > 0 ? 1 : 0}|${contextModelId ? 1 : 0}|${syncErrorText ? 1 : 0}`;
+if(nextCtxLayoutSig !== lastCtxLayoutSig){
+lastCtxLayoutSig = nextCtxLayoutSig;
 getProps().onLayoutChange?.();
+}
 }
 const baselinePanel = Panel({
 className: 'settings-context-panel',headerClass: 'settings-panel-header',hidden: true,
@@ -89316,7 +90758,9 @@ cloudCodeProxy = latestCloudCodeProxy,
 cacheRebuild = latestCacheRebuild,
 networkProxy = latestNetworkProxy,
 cliStatusLine = latestCliStatusLine,
-cliUsageHook = latestCliUsageHook
+cliUsageHook = latestCliUsageHook,
+activePromptCache = undefined,
+endpoint = undefined
 ){
 if(!settings)return;
 latestSettings = settings;
@@ -89343,11 +90787,15 @@ if(!savingDeveloperGate){
 draftDeveloperModeEnabled = settings.developerModeEnabled === true;
 draftRiskyFeaturesEnabled =
 draftDeveloperModeEnabled && settings.riskyFeaturesEnabled === true;
+draftRiskyContextWindowEnabled = isRiskyContextWindowEntryOpen(settings);
+draftRiskyAutoCompactEnabled = isRiskyAutoCompactEntryOpen(settings);
+draftRiskyAccountEnabled = isRiskyAccountEntryOpen(settings);
 }
 if(!acceptingContextRisk){
 draftContextRiskAccepted =
 draftDeveloperModeEnabled &&
 draftRiskyFeaturesEnabled &&
+draftRiskyContextWindowEnabled &&
 Boolean(settings.contextWindowRiskAccepted);
 }
 if(!savingContextScope){
@@ -89355,6 +90803,7 @@ draftContextMainEnabled = settings.contextWindowMainEnabled !== false;
 draftContextSwarmEnabled =
 draftDeveloperModeEnabled &&
 draftRiskyFeaturesEnabled &&
+draftRiskyContextWindowEnabled &&
 settings.contextWindowSwarmEnabled === true;
 }
 autoLaunchToggle.setProps({
@@ -89369,7 +90818,12 @@ modelValue: draftDetectExternalQuotaUsage ? 'on' : 'off',
 cliUsageHookToggle.setProps({
 modelValue: draftEnableCliUsageHook ? 'on' : 'off',
 });
-promptCacheConfig.refs.update({settings,models: contextWindowModels});
+promptCacheConfig.refs.update({
+settings,
+models: contextWindowModels,
+...(activePromptCache !== undefined ?{promptCache: activePromptCache} :{}),
+...(endpoint !== undefined ?{endpoint} :{}),
+});
 syncHostIntegrationRows();
 quotaReserveToggle.setProps({
 modelValue: draftExperimentalQuotaReservation ? 'on' : 'off',
@@ -89422,6 +90876,12 @@ patchText(devTitleEl,t('settings.oth.devTitle'));
 patchText(devModeLabelEl,t('settings.oth.devModeLabel'));
 patchText(riskyFeaturesLabelEl,t('settings.oth.riskyFeaturesLabel'));
 patchText(riskyFeaturesDescEl,t('settings.oth.riskyFeaturesDesc'));
+patchText(riskyContextLabelEl,t('settings.oth.riskyContextLabel'));
+patchText(riskyContextDescEl,t('settings.oth.riskyContextDesc'));
+patchText(riskyAutoCompactLabelEl,t('settings.oth.riskyAutoCompactLabel'));
+patchText(riskyAutoCompactDescEl,t('settings.oth.riskyAutoCompactDesc'));
+patchText(riskyAccountLabelEl,t('settings.oth.riskyAccountLabel'));
+patchText(riskyAccountDescEl,t('settings.oth.riskyAccountDesc'));
 renderDeveloperOptions();
 networkProxyCard.refs.refreshLabels();
 patchText(baselineTitleEl,t('settings.oth.baselineTitle'));
@@ -89455,6 +90915,9 @@ cliUsageHookToggle.destroy();
 quotaReserveToggle.destroy();
 developerModeToggle.destroy();
 riskyFeaturesToggle.destroy();
+riskyContextWindowToggle.destroy();
+riskyAutoCompactToggle.destroy();
+riskyAccountToggle.destroy();
 networkProxyCard.destroy();
 ctxBridgeNotice.destroy();
 ctxMainToggle.destroy();
@@ -89471,6 +90934,7 @@ autoLaunchToggle,
 remoteSshToggle,
 detectExternalQuotaToggle,
 promptCacheConfig,
+promptCacheAutoCompactCard: promptCacheConfig.refs.autoCompactSection,
 cliUsageHookRow,
 cliUsageHookToggle,
 cliUsageHookDescEl,
@@ -89481,6 +90945,10 @@ maintPanel,
 developerSection,
 developerModeToggle,
 riskyFeaturesToggle,
+riskySubFeaturesBox,
+riskyContextWindowToggle,
+riskyAutoCompactToggle,
+riskyAccountToggle,
 networkProxyCard,
 baselinePanel,
 ctxBridgeNotice,
@@ -95878,7 +97346,29 @@ return { StepsDetailView };
 const { SHOW_ACCOUNT_TAB, SettingsView } = (() => {
 const SHOW_ACCOUNT_TAB = true;
 function isAccountTabVisible(settings){
-return Boolean(SHOW_ACCOUNT_TAB && isRiskyFeaturesGateOpen(settings));
+return Boolean(SHOW_ACCOUNT_TAB && isRiskyAccountEntryOpen(settings));
+}
+function buildPromptCacheAutoCompactSig(pc){
+if(!pc || typeof pc !== 'object')return '';
+const ac = pc.autoCompact || null;
+const lr = ac?.lastResult || null;
+return[
+pc.cascadeId || '',
+Number(pc.lastTouchMs || 0),
+pc.isMainRunning ? 1 : 0,
+pc.hasRunningSubagents ? 1 : 0,
+pc.waitingApproval ? 1 : 0,
+pc.lastStepIsCompaction ? 1 : 0,
+Math.round(Number(pc.contextPct || 0)),
+pc.modelGroupId || '',
+ac?.active ? 1 : 0,
+ac?.state || '',
+ac?.skipped ? 1 : 0,
+ac?.supportedEndpoint === false ? 0 : 1,
+lr?.status || '',
+lr?.reason || '',
+lr?.cycleKey || '',
+].join('|');
 }
 function isDeveloperTabVisible(settings,uiState = uiStore.getState()){
 return Boolean(
@@ -96113,7 +97603,9 @@ telemetry?.cloudCodeProxy,
 telemetry?.cacheRebuild,
 telemetry?.networkProxy,
 telemetry?.cliStatusLine,
-telemetry?.cliUsageHook
+telemetry?.cliUsageHook,
+telemetry?.activeConversation?.promptCache || null,
+telemetry?.endpoint || null
 );
 }
 } else if(settingsSubTab !== 'account'){
@@ -96140,6 +97632,9 @@ cloudCodeProxy: st.telemetry?.cloudCodeProxy,
 developerRadar: st.telemetry?.developerRadar,
 cliStatusLine: st.telemetry?.cliStatusLine,
 cliUsageHook: st.telemetry?.cliUsageHook,
+promptCacheAutoCompactSig: buildPromptCacheAutoCompactSig(
+st.telemetry?.activeConversation?.promptCache
+),
 hostPlatform: st.telemetry?.hostPlatform,
 cloudStatus: st.telemetry?.cloudStatus,
 fxStatus: st.telemetry?.fxStatus,
@@ -96411,6 +97906,7 @@ stageEl,
 toastEl,
 ]
 );
+let lastStepsBadgeSig = '';
 function reconcileActiveViewForVisibleTabs(
 settings = telemetryStore.getState().telemetry?.settings
 ){
@@ -96430,9 +97926,13 @@ scopeForBadge,
 uiSt.ctxInspectorAgentId
 );
 const stepCount = scopedConv?.stepCount ?? 0;
+const tabs = getVisibleViewTabs(telemetry?.settings);
+const badgeSig = `${uiSt.activeView}|${stepCount}|${tabs.map((item)=> `${item.value}:${item.label}`).join(',')}`;
+if(badgeSig === lastStepsBadgeSig)return;
+lastStepsBadgeSig = badgeSig;
 topPillNav.setProps({
 modelValue: uiSt.activeView,
-items: getVisibleViewTabs(telemetry?.settings).map((tabItem)=>
+items: tabs.map((tabItem)=>
 tabItem.value === 'steps'
 ?{...tabItem,badge: stepCount > 0 ? stepCount : ''}
 : tabItem
@@ -96499,6 +97999,8 @@ const telemetry = telemetryStore.getState().telemetry;
 const settings = telemetry?.settings;
 const promptCache = telemetry?.activeConversation?.promptCache || null;
 const ev = evaluatePromptCacheStatus(promptCache,settings);
+const acEval = evaluatePromptCacheAutoCompactStatus(promptCache,settings);
+const acState = promptCache?.autoCompact || null;
 const overlayAlertEnabled = normalizePromptCacheOverlayAlert(settings?.promptCacheOverlayAlert);
 if(!ev.enabled || !overlayAlertEnabled || !ev.cycleKey){
 stopStandaloneCacheTicker();
@@ -96511,16 +98013,42 @@ const oldest = notifiedStandaloneCacheCycles.values().next().value;
 if(!oldest)break;
 notifiedStandaloneCacheCycles.delete(oldest);
 }
+const canSkipAutoCompact = Boolean(
+acEval.active &&
+acState?.supportedEndpoint !== false &&
+!acState?.skipped &&
+acState?.state !== 'triggered' &&
+acState?.state !== 'unsupported' &&
+(acEval.state === 'scheduled' || acEval.state === 'due')
+);
+let detailText = t('promptCache.alertMeta',{
+model: ev.modelLabel || ev.modelFamily || t('fmt.unknownModel'),
+ctx: formatPromptCacheContextSummary(ev.contextPct,ev.contextTokens),
+});
+if(canSkipAutoCompact && acEval.remainingToTriggerSec > 0){
+detailText += ` · ${t('promptCache.autoCompactCountdown',{
+time: formatPromptCacheCountdown(acEval.remainingToTriggerSec),
+})}`;
+}
 showUiToast({
 message: t('promptCache.alertExpiringTitle',{
 time: formatPromptCacheCountdown(ev.remainingSec),
 }),
-detail: t('promptCache.alertMeta',{
-model: ev.modelLabel || ev.modelFamily || t('fmt.unknownModel'),
-ctx: formatPromptCacheContextSummary(ev.contextPct,ev.contextTokens),
-}),
-actionLabel: t('promptCache.copyCompactBtn'),
+detail: detailText,
+actionLabel: canSkipAutoCompact
+? t('promptCache.skipAutoCompactBtn')
+: t('promptCache.copyCompactBtn'),
 onAction:()=>{
+if(canSkipAutoCompact){
+void skipPromptCacheAutoCompactCycle(ev.cycleKey,ev.cascadeId).then(()=>{
+showUiToast({
+message: t('promptCache.skippedAutoCompactToast'),
+tone: 'ok',
+durationMs: 2200,
+});
+});
+return;
+}
 void copyPlainTextToClipboard('/compact').then((ok)=>{
 if(ok){
 showUiToast({
@@ -96546,18 +98074,27 @@ checkStandalonePromptCacheAlert();
 stopStandaloneCacheTicker();
 }
 }
+const buildAppPromptCacheSig =(pc)=>{
+if(!pc || typeof pc !== 'object')return '';
+const ac = pc.autoCompact || null;
+return `${pc.cascadeId || ''}|${Number(pc.lastTouchMs || 0)}|${pc.isMainRunning ? 1 : 0}|${pc.hasRunningSubagents ? 1 : 0}|${pc.waitingApproval ? 1 : 0}|${pc.lastStepIsCompaction ? 1 : 0}|${Math.round(Number(pc.contextPct || 0))}|${pc.modelGroupId || ''}|${ac?.active ? 1 : 0}|${ac?.state || ''}|${ac?.skipped ? 1 : 0}|${ac?.supportedEndpoint === false ? 0 : 1}`;
+};
 const unsubStepCount = telemetryStore.subscribe(
 (st)=>({
 stepCount: st.telemetry?.activeConversation?.stepCount ?? 0,
 totalStepsAllAgents: st.telemetry?.activeConversation?.totalStepsAllAgents ?? 0,
 subagentCount: st.telemetry?.activeConversation?.subagentCount ?? 0,
-promptCache: st.telemetry?.activeConversation?.promptCache ?? null,
+promptCacheSig: buildAppPromptCacheSig(st.telemetry?.activeConversation?.promptCache),
 promptCacheAlertEnabled: st.telemetry?.settings?.promptCacheAlertEnabled,
 promptCacheOverlayAlert: st.telemetry?.settings?.promptCacheOverlayAlert,
 promptCacheMinContextPct: st.telemetry?.settings?.promptCacheMinContextPct,
 promptCacheWarnBeforeSec: st.telemetry?.settings?.promptCacheWarnBeforeSec,
 promptCacheFamilyTtlSec: st.telemetry?.settings?.promptCacheFamilyTtlSec,
 promptCacheModelTtlSec: st.telemetry?.settings?.promptCacheModelTtlSec,
+promptCacheAutoCompactRiskAccepted: st.telemetry?.settings?.promptCacheAutoCompactRiskAccepted,
+promptCacheAutoCompactEnabled: st.telemetry?.settings?.promptCacheAutoCompactEnabled,
+promptCacheAutoCompactMinContextPct: st.telemetry?.settings?.promptCacheAutoCompactMinContextPct,
+promptCacheAutoCompactBeforeSec: st.telemetry?.settings?.promptCacheAutoCompactBeforeSec,
 windowMountMode: st.telemetry?.settings?.windowMountMode,
 enableWindowOverlay: st.telemetry?.settings?.enableWindowOverlay,
 contextAgentMode: st.telemetry?.settings?.contextAgentMode,
@@ -101704,6 +103241,12 @@ const nextMode = resolveClientEffectiveOverlayMountMode(mergedSettings,bridgeCon
 if(bridgeConfig && !isForceTopbarOverlay(bridgeConfig)){
 bridgeConfig.mountMode = nextMode;
 }
+if(
+nextMode === lastAppliedMountMode &&
+areSettingValuesEqual(curTel.settings,mergedSettings)
+){
+return true;
+}
 telemetryStore.setState(
 {
 telemetry:{
@@ -102160,7 +103703,10 @@ const{setPopoverOpen,setTooltipOpen,setMultiOpen,recordPointerCoords,scheduleMul
 const cacheAlertTitleEl = h('div',{className: 'wm-cache-alert-title',text: ''});
 const cacheAlertMetaEl = h('div',{className: 'wm-cache-alert-meta text-mono',text: ''});
 const cacheAlertCopyTextEl = h('span',{text: t('promptCache.copyCompactBtn')});
+const cacheAlertSkipTextEl = h('span',{text: t('promptCache.skipAutoCompactBtn')});
 let activeCacheAlertCycleKey = '';
+let activeCacheAlertCascadeId = '';
+let skippingAutoCompactCycle = false;
 let cacheAlertCopyTimer = null;
 let cacheTickTimer = null;
 const dismissedCacheAlertCycles = new Set();
@@ -102185,14 +103731,53 @@ if(markDismissed && activeCacheAlertCycleKey){
 rememberDismissedCacheCycle(activeCacheAlertCycleKey);
 }
 activeCacheAlertCycleKey = '';
+activeCacheAlertCascadeId = '';
+skippingAutoCompactCycle = false;
 if(cacheAlertCopyTimer){
 clearTimeout(cacheAlertCopyTimer);
 cacheAlertCopyTimer = null;
 }
 patchText(cacheAlertCopyTextEl,t('promptCache.copyCompactBtn'));
+patchText(cacheAlertSkipTextEl,t('promptCache.skipAutoCompactBtn'));
+patchAttr(cacheAlertSkipBtn,'hidden',true);
+patchAttr(cacheAlertSkipBtn,'disabled',false);
 patchAttr(cacheAlertGlowEl,'hidden',true);
 patchAttr(cacheAlertToastEl,'hidden',true);
 }
+const cacheAlertSkipBtn = h(
+'button',
+{
+type: 'button',
+className: 'wm-cache-alert-skip-btn',
+hidden: true,
+onClick: async(e)=>{
+e?.stopPropagation?.();
+if(skippingAutoCompactCycle || !activeCacheAlertCycleKey)return;
+skippingAutoCompactCycle = true;
+patchAttr(cacheAlertSkipBtn,'disabled',true);
+try{
+await skipPromptCacheAutoCompactCycle(
+activeCacheAlertCycleKey,
+activeCacheAlertCascadeId
+);
+if(!disposed){
+patchText(cacheAlertSkipTextEl,t('promptCache.skippedAutoCompactBtn'));
+}
+} catch(error){
+console.error('Skip prompt cache auto-compact failed',error);
+if(!disposed){
+patchAttr(cacheAlertSkipBtn,'disabled',false);
+}
+} finally{
+if(!disposed){
+skippingAutoCompactCycle = false;
+renderCapsuleTelemetry();
+}
+}
+},
+},
+[cacheAlertSkipTextEl]
+);
 const cacheAlertCopyBtn = h(
 'button',
 {
@@ -102244,7 +103829,11 @@ hidden: true,
 [
 createSvgIcon('warning',{size: 14,className: 'wm-cache-alert-icon'}),
 h('div',{className: 'wm-cache-alert-body'},[cacheAlertTitleEl,cacheAlertMetaEl]),
-h('div',{className: 'wm-cache-alert-actions'},[cacheAlertCopyBtn,cacheAlertCloseBtn]),
+h('div',{className: 'wm-cache-alert-actions'},[
+cacheAlertSkipBtn,
+cacheAlertCopyBtn,
+cacheAlertCloseBtn,
+]),
 ]
 );
 scope.add(()=>{
@@ -102255,16 +103844,18 @@ cacheAlertCopyTimer = null;
 }
 });
 function positionCacheAlertElements(){
-if(disposed || cacheAlertToastEl.hasAttribute('hidden'))return;
+const glowHidden = cacheAlertGlowEl.hasAttribute('hidden');
+const toastHidden = cacheAlertToastEl.hasAttribute('hidden');
+if(disposed ||(glowHidden && toastHidden))return;
 const vh = Number(typeof window !== 'undefined' ? window.innerHeight || 800 : 800);
 const{paneRect,composerRect} = resolveHostChatAlertGeometry(capsuleHost,portalHost);
-if(cacheAlertGlowEl.style){
+if(!glowHidden && cacheAlertGlowEl.style){
 cacheAlertGlowEl.style.left = `${paneRect.left}px`;
 cacheAlertGlowEl.style.top = `${paneRect.top}px`;
 cacheAlertGlowEl.style.width = `${paneRect.width}px`;
 cacheAlertGlowEl.style.height = `${paneRect.height}px`;
 }
-if(cacheAlertToastEl.style){
+if(!toastHidden && cacheAlertToastEl.style){
 const availW = Math.max(240,paneRect.width - 24);
 const maxBarW = composerRect
 ? Math.max(260,Math.min(composerRect.width,availW,520))
@@ -102289,11 +103880,15 @@ function syncOverlayPromptCacheAlert(telemetry){
 const promptCache = telemetry?.activeConversation?.promptCache || null;
 const settings = telemetry?.settings || null;
 const ev = evaluatePromptCacheStatus(promptCache,settings);
+const acEval = evaluatePromptCacheAutoCompactStatus(promptCache,settings);
+const acState = promptCache?.autoCompact || null;
 const overlayAlertEnabled = normalizePromptCacheOverlayAlert(settings?.promptCacheOverlayAlert);
+const overlayGlowEnabled = normalizePromptCacheOverlayGlow(
+settings?.promptCacheOverlayGlow,
+overlayAlertEnabled
+);
 const needLiveTick =
-ev.enabled &&
-!document.hidden &&
-(ev.state === 'warm' || ev.state === 'expiring');
+!document.hidden && ev.enabled &&(ev.state === 'warm' || ev.state === 'expiring');
 if(needLiveTick && !cacheTickTimer){
 cacheTickTimer = setInterval(()=>{
 if(disposed || document.hidden){
@@ -102305,11 +103900,12 @@ renderCapsuleTelemetry();
 } else if(!needLiveTick){
 stopCacheTickTimer();
 }
-if(!ev.enabled || !overlayAlertEnabled || !ev.cycleKey){
+if(!ev.enabled ||(!overlayAlertEnabled && !overlayGlowEnabled)|| !ev.cycleKey){
 hideCacheAlertToast();
 return;
 }
 const canKeepVisibleExpired =
+overlayAlertEnabled &&
 ev.state === 'expired' &&
 activeCacheAlertCycleKey === ev.cycleKey &&
 !dismissedCacheAlertCycles.has(ev.cycleKey);
@@ -102320,26 +103916,49 @@ hideCacheAlertToast();
 return;
 }
 activeCacheAlertCycleKey = ev.cycleKey;
+activeCacheAlertCascadeId = ev.cascadeId;
+if(overlayAlertEnabled){
+const canSkipAutoCompact = Boolean(
+acEval.active &&
+acState?.supportedEndpoint !== false &&
+!acState?.skipped &&
+acState?.state !== 'triggered' &&
+acState?.state !== 'unsupported' &&
+(acEval.state === 'scheduled' || acEval.state === 'due')
+);
 const titleText =
 ev.state === 'expired'
 ? t('promptCache.alertExpiredTitle')
 : t('promptCache.alertExpiringTitle',{
 time: formatPromptCacheCountdown(ev.remainingSec),
 });
-const metaText = t('promptCache.alertMeta',{
+let metaText = t('promptCache.alertMeta',{
 model: ev.modelLabel || ev.modelFamily || t('fmt.unknownModel'),
 ctx: formatPromptCacheContextSummary(ev.contextPct,ev.contextTokens),
 });
+if(canSkipAutoCompact && acEval.remainingToTriggerSec > 0){
+metaText += ` · ${t('promptCache.autoCompactCountdown',{
+time: formatPromptCacheCountdown(acEval.remainingToTriggerSec),
+})}`;
+} else if(acState?.state === 'triggered' && acState?.cycleKey === ev.cycleKey){
+metaText += ` · ${t('promptCache.autoCompactTriggeredShort')}`;
+} else if(acState?.skipped && acState?.cycleKey === ev.cycleKey){
+metaText += ` · ${t('promptCache.skippedAutoCompactBtn')}`;
+}
 patchText(cacheAlertTitleEl,titleText);
 patchText(cacheAlertMetaEl,metaText);
-patchClasses(cacheAlertGlowEl,{
-'is-expired': ev.state === 'expired',
-});
+patchAttr(cacheAlertSkipBtn,'hidden',!canSkipAutoCompact);
+patchAttr(cacheAlertSkipBtn,'disabled',skippingAutoCompactCycle);
+patchText(cacheAlertSkipTextEl,t('promptCache.skipAutoCompactBtn'));
 patchClasses(cacheAlertToastEl,{
 'is-expired': ev.state === 'expired',
 });
-patchAttr(cacheAlertGlowEl,'hidden',false);
-patchAttr(cacheAlertToastEl,'hidden',false);
+}
+patchClasses(cacheAlertGlowEl,{
+'is-expired': ev.state === 'expired',
+});
+patchAttr(cacheAlertGlowEl,'hidden',!overlayGlowEnabled);
+patchAttr(cacheAlertToastEl,'hidden',!overlayAlertEnabled);
 positionCacheAlertElements();
 }
 const theme = createOverlayTheme({
@@ -102645,6 +104264,7 @@ patchAttr(cacheAlertCloseBtn,'title',t('promptCache.dismissAlert'));
 if(!cacheAlertCopyTimer){
 patchText(cacheAlertCopyTextEl,t('promptCache.copyCompactBtn'));
 }
+patchText(cacheAlertSkipTextEl,t('promptCache.skipAutoCompactBtn'));
 panels.refreshLocale();
 renderCapsuleTelemetry();
 }

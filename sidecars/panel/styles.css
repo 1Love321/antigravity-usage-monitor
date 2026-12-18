@@ -10660,6 +10660,18 @@ html[data-standalone="true"] .app-shell {
   gap: var(--space-3);
 }
 
+.settings-risky-subfeatures:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+
+.settings-risky-subfeatures > .settings-action-block.settings-risky-subrow {
+  padding-top: 0;
+}
+
 .settings-subsection-title {
   font-size: var(--fs-sm);
   font-weight: 600;
@@ -14009,19 +14021,37 @@ html[data-standalone="true"] .app-shell {
 .prompt-cache-config-box {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 2px;
-  padding: 4px 0 2px 12px;
+  gap: 10px;
+  margin: 2px 0 4px;
+  padding: 4px 0 4px 12px;
   background: transparent;
-  border-left: 2px solid var(--border-subtle);
+  border-left: 2px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
 }
 
 .prompt-cache-config-box[hidden] {
   display: none !important;
 }
 
-.prompt-cache-config-box > .settings-action-block.prompt-cache-subrow {
-  padding-top: 2px;
+.prompt-cache-config-box .settings-inline-row > .form-label {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.prompt-cache-config-box > .settings-action-block.prompt-cache-subrow,
+.prompt-cache-auto-compact-headrow {
+  padding-top: 0;
+}
+
+.prompt-cache-section-divider {
+  height: 1px;
+  width: 100%;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  margin: 2px 0;
+}
+
+.prompt-cache-section-divider[hidden] {
+  display: none !important;
 }
 
 .prompt-cache-target-select {
@@ -14029,9 +14059,68 @@ html[data-standalone="true"] .app-shell {
   max-width: 240px;
 }
 
-.prompt-cache-estimate-hint {
-  margin-top: 2px;
-  line-height: 1.45;
+.prompt-cache-auto-compact-section:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prompt-cache-auto-compact-section .ctx-controls-body {
+  gap: 10px;
+}
+
+.prompt-cache-auto-compact-section .settings-inline-row[hidden] {
+  display: none !important;
+}
+
+.prompt-cache-auto-compact-title {
+  font-size: var(--fs-base-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.prompt-cache-auto-compact-status:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.prompt-cache-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-muted) 65%, transparent);
+  flex-shrink: 0;
+}
+
+.prompt-cache-auto-compact-status.is-ok .prompt-cache-status-dot {
+  background: var(--metric-ok);
+}
+
+.prompt-cache-auto-compact-status.is-active .prompt-cache-status-dot {
+  background: var(--accent-primary);
+}
+
+.prompt-cache-auto-compact-status.is-error {
+  color: var(--metric-warn);
+}
+
+.prompt-cache-auto-compact-status.is-error .prompt-cache-status-dot {
+  background: var(--metric-warn);
+}
+
+.prompt-cache-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dev-editor-box[hidden],
@@ -15789,9 +15878,9 @@ html[data-standalone="true"] .app-shell {
   pointer-events: none;
   box-sizing: border-box;
   box-shadow:
-    inset 0 0 40px -6px color-mix(in srgb, var(--metric-danger) 30%, transparent),
-    inset 0 0 92px -12px color-mix(in srgb, var(--metric-danger) 18%, transparent),
-    inset 0 0 156px -20px color-mix(in srgb, var(--metric-danger) 10%, transparent);
+    inset 0 0 40px -6px color-mix(in srgb, var(--accent-primary) 30%, transparent),
+    inset 0 0 92px -12px color-mix(in srgb, var(--accent-primary) 18%, transparent),
+    inset 0 0 156px -20px color-mix(in srgb, var(--accent-primary) 10%, transparent);
   animation: wmCacheAlertGlowPulse 3.2s ease-in-out infinite;
 }
 
@@ -15801,9 +15890,9 @@ html[data-standalone="true"] .app-shell {
 
 .wm-cache-alert-glow.is-expired {
   box-shadow:
-    inset 0 0 44px -6px color-mix(in srgb, var(--metric-danger) 34%, transparent),
-    inset 0 0 98px -12px color-mix(in srgb, var(--metric-danger) 20%, transparent),
-    inset 0 0 164px -20px color-mix(in srgb, var(--metric-danger) 12%, transparent);
+    inset 0 0 44px -6px color-mix(in srgb, var(--accent-primary) 34%, transparent),
+    inset 0 0 98px -12px color-mix(in srgb, var(--accent-primary) 20%, transparent),
+    inset 0 0 164px -20px color-mix(in srgb, var(--accent-primary) 12%, transparent);
   animation: none;
   opacity: 0.9;
 }
@@ -15820,9 +15909,9 @@ html[data-standalone="true"] .app-shell {
   width: max-content;
   max-width: min(480px, calc(100vw - 28px));
   padding: 9px 12px;
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--metric-danger) 10%, var(--bg-panel));
-  border: 1px solid color-mix(in srgb, var(--metric-danger) 22%, var(--border-subtle));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--metric-danger) 10%, var(--popover-bg));
+  border: 1px solid color-mix(in srgb, var(--metric-danger) 22%, var(--border-hairline));
   box-shadow:
     0 10px 30px color-mix(in srgb, var(--metric-danger) 18%, transparent),
     var(--shadow-popover);
@@ -15837,8 +15926,8 @@ html[data-standalone="true"] .app-shell {
 }
 
 .wm-cache-alert-toast.is-expired {
-  background: color-mix(in srgb, var(--metric-danger) 13%, var(--bg-panel));
-  border-color: color-mix(in srgb, var(--metric-danger) 30%, var(--border-subtle));
+  background: color-mix(in srgb, var(--metric-danger) 13%, var(--popover-bg));
+  border-color: color-mix(in srgb, var(--metric-danger) 30%, var(--border-hairline));
 }
 
 .wm-cache-alert-icon {
@@ -15888,7 +15977,7 @@ html[data-standalone="true"] .app-shell {
   min-height: 24px;
   padding: 2px 9px;
   border-radius: var(--radius-sm);
-  border: 1px solid color-mix(in srgb, var(--metric-danger) 28%, var(--border-subtle));
+  border: 1px solid color-mix(in srgb, var(--metric-danger) 28%, var(--border-hairline));
   background: color-mix(in srgb, var(--metric-danger) 14%, var(--modern-surface-subtle));
   color: var(--text-primary);
   font-size: var(--fs-xs);
@@ -15899,6 +15988,31 @@ html[data-standalone="true"] .app-shell {
 
 .wm-cache-alert-copy-btn:hover {
   background: color-mix(in srgb, var(--metric-danger) 24%, var(--modern-surface-subtle));
+}
+
+.wm-cache-alert-skip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--modern-surface-subtle);
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wm-cache-alert-skip-btn:hover {
+  background: var(--modern-surface-hover);
+}
+
+.wm-cache-alert-skip-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .wm-cache-alert-close-btn {

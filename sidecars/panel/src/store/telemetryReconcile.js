@@ -142,7 +142,10 @@ export function isEquivalentTelemetry(prev, next) {
   }
   if (
     Boolean(pSet?.developerModeEnabled) !== Boolean(nSet?.developerModeEnabled) ||
-    Boolean(pSet?.riskyFeaturesEnabled) !== Boolean(nSet?.riskyFeaturesEnabled)
+    Boolean(pSet?.riskyFeaturesEnabled) !== Boolean(nSet?.riskyFeaturesEnabled) ||
+    Boolean(pSet?.riskyAccountEnabled) !== Boolean(nSet?.riskyAccountEnabled) ||
+    Boolean(pSet?.riskyContextWindowEnabled) !== Boolean(nSet?.riskyContextWindowEnabled) ||
+    Boolean(pSet?.riskyAutoCompactEnabled) !== Boolean(nSet?.riskyAutoCompactEnabled)
   ) {
     return false;
   }
@@ -150,6 +153,19 @@ export function isEquivalentTelemetry(prev, next) {
     Boolean(pSet?.contextWindowRiskAccepted) !== Boolean(nSet?.contextWindowRiskAccepted) ||
     Boolean(pSet?.developerExperimentRiskAccepted) !==
       Boolean(nSet?.developerExperimentRiskAccepted) ||
+    Boolean(pSet?.promptCacheAlertEnabled) !== Boolean(nSet?.promptCacheAlertEnabled) ||
+    Number(pSet?.promptCacheMinContextPct ?? 50) !== Number(nSet?.promptCacheMinContextPct ?? 50) ||
+    Number(pSet?.promptCacheWarnBeforeSec ?? 60) !== Number(nSet?.promptCacheWarnBeforeSec ?? 60) ||
+    (pSet?.promptCacheOverlayAlert !== false) !== (nSet?.promptCacheOverlayAlert !== false) ||
+    (pSet?.promptCacheOverlayGlow !== false) !== (nSet?.promptCacheOverlayGlow !== false) ||
+    Boolean(pSet?.promptCacheDesktopNotify) !== Boolean(nSet?.promptCacheDesktopNotify) ||
+    Boolean(pSet?.promptCacheAutoCompactRiskAccepted) !==
+      Boolean(nSet?.promptCacheAutoCompactRiskAccepted) ||
+    Boolean(pSet?.promptCacheAutoCompactEnabled) !== Boolean(nSet?.promptCacheAutoCompactEnabled) ||
+    Number(pSet?.promptCacheAutoCompactMinContextPct ?? 60) !==
+      Number(nSet?.promptCacheAutoCompactMinContextPct ?? 60) ||
+    Number(pSet?.promptCacheAutoCompactBeforeSec ?? 30) !==
+      Number(nSet?.promptCacheAutoCompactBeforeSec ?? 30) ||
     Boolean(pSet?.developerProxyObserveEnabled) !==
       Boolean(nSet?.developerProxyObserveEnabled) ||
     Boolean(pSet?.developerProxyBlockTelemetry) !==
@@ -599,6 +615,19 @@ export function isEquivalentTelemetry(prev, next) {
   if (pAct?.stepCount !== nAct?.stepCount) return false;
   if (pAct?.subagentCount !== nAct?.subagentCount) return false;
   if ((pAct?.swarmCount || 0) !== (nAct?.swarmCount || 0)) return false;
+  const pAc = pAct?.promptCache?.autoCompact;
+  const nAc = nAct?.promptCache?.autoCompact;
+  if (
+    Boolean(pAc?.active) !== Boolean(nAc?.active) ||
+    String(pAc?.state || '') !== String(nAc?.state || '') ||
+    Boolean(pAc?.skipped) !== Boolean(nAc?.skipped) ||
+    Boolean(pAc?.supportedEndpoint !== false) !== Boolean(nAc?.supportedEndpoint !== false) ||
+    String(pAc?.lastResult?.cycleKey || '') !== String(nAc?.lastResult?.cycleKey || '') ||
+    String(pAc?.lastResult?.status || '') !== String(nAc?.lastResult?.status || '') ||
+    Number(pAc?.lastResult?.atMs || 0) !== Number(nAc?.lastResult?.atMs || 0)
+  ) {
+    return false;
+  }
   if ((pAct?.swarmTitle || '') !== (nAct?.swarmTitle || '')) return false;
   if (pAct?.totalStepsAllAgents !== nAct?.totalStepsAllAgents) return false;
   if (pAct?.isRunning !== nAct?.isRunning) return false;

@@ -1,11 +1,14 @@
 /** @fileoverview API 遥测显示投影、首次加载版本、显示缓存和重建/配额日志动作。 */
 
 import { LOCAL_ENDPOINT_ID } from '../../shared/window-bridge-protocol.mjs';
+import { isPromptCacheAutoCompactActive } from '../../shared/settings-normalization.mjs';
 import {
+  evaluatePromptCacheAutoCompactStatus,
   evaluatePromptCacheStatus,
   formatPromptCacheContextSummary,
   formatPromptCacheCountdown,
 } from '../../shared/telemetry-display-rules.mjs';
+import { dispatchLocalPromptCacheCompactViaLsRpc } from '../upstream/rpc.mjs';
 import { execFile } from 'node:child_process';
 import {
   buildEndpointErrorResponse,
@@ -488,17 +491,22 @@ const MAX_NOTIFIED_PROMPT_CACHE_CYCLES = 64;
 const promptCacheDesktopTimers = new Map();
 const notifiedPromptCacheDesktopCycles = new Set();
 
+function rememberBoundedSetEntry(set, key, maxSize) {
+  if (!key) return;
+  if (set.has(key)) set.delete(key);
+  set.add(key);
+  while (set.size > maxSize) set.delete(set.values().next().value);
+}
+
+function setBoundedMapEntry(map, key, val, maxSize) {
+  if (!key) return;
+  if (map.has(key)) map.delete(key);
+  map.set(key, val);
+  while (map.size > maxSize) map.delete(map.keys().next().value);
+}
+
 function rememberNotifiedPromptCacheCycle(cycleKey) {
-  if (!cycleKey) return;
-  if (notifiedPromptCacheDesktopCycles.has(cycleKey)) {
-    notifiedPromptCacheDesktopCycles.delete(cycleKey);
-  }
-  notifiedPromptCacheDesktopCycles.add(cycleKey);
-  while (notifiedPromptCacheDesktopCycles.size > MAX_NOTIFIED_PROMPT_CACHE_CYCLES) {
-    const oldest = notifiedPromptCacheDesktopCycles.values().next().value;
-    if (!oldest) break;
-    notifiedPromptCacheDesktopCycles.delete(oldest);
-  }
+  rememberBoundedSetEntry(notifiedPromptCacheDesktopCycles, cycleKey, MAX_NOTIFIED_PROMPT_CACHE_CYCLES);
 }
 
 function clearPromptCacheDesktopTimerForKey(timerKey) {
@@ -714,6 +722,192 @@ export function syncPromptCacheDesktopAlertTimer(
   return { action: 'cleared', state: evalRes.state };
 }
 
+const MAX_PROMPT_CACHE_AUTO_COMPACT_TIMERS = 16;
+const MAX_AUTO_COMPACT_CYCLE_HISTORY = 64;
+const MAX_AUTO_COMPACT_RESULTS = 32;
+const promptCacheAutoCompactTimers = new Map();
+const triggeredAutoCompactCycles = new Set();
+const skippedAutoCompactCycles = new Set();
+const inFlightAutoCompactCycles = new Set();
+const autoCompactResultByCycle = new Map();
+const lastAutoCompactResultByCascade = new Map();
+
+function recordAutoCompactResult(cycleKey, cascadeId, result, nowMs = Date.now()) {
+  const entry = {
+    cycleKey: String(cycleKey || ''),
+    cascadeId: String(cascadeId || ''),
+    status: String(result?.status || 'failed'),
+    reason: String(result?.reason || ''),
+    atMs: Number.isFinite(Number(nowMs)) ? Math.floor(Number(nowMs)) : Date.now(),
+  };
+  setBoundedMapEntry(autoCompactResultByCycle, entry.cycleKey, entry, MAX_AUTO_COMPACT_RESULTS);
+  setBoundedMapEntry(lastAutoCompactResultByCascade, entry.cascadeId.toLowerCase(), entry, MAX_AUTO_COMPACT_RESULTS);
+  return entry;
+}
+
+function clearPromptCacheAutoCompactTimerForKey(timerKey) {
+  const existing = promptCacheAutoCompactTimers.get(timerKey);
+  if (existing?.timer) clearTimeout(existing.timer);
+  promptCacheAutoCompactTimers.delete(timerKey);
+}
+
+export function clearPromptCacheAutoCompactTimers() {
+  for (const rec of promptCacheAutoCompactTimers.values()) {
+    if (rec?.timer) clearTimeout(rec.timer);
+  }
+  promptCacheAutoCompactTimers.clear();
+}
+
+export function resetPromptCacheAutoCompactState() {
+  clearPromptCacheAutoCompactTimers();
+  triggeredAutoCompactCycles.clear();
+  skippedAutoCompactCycles.clear();
+  inFlightAutoCompactCycles.clear();
+  autoCompactResultByCycle.clear();
+  lastAutoCompactResultByCascade.clear();
+}
+
+export function skipPromptCacheAutoCompactCycle({ cycleKey = '', cascadeId = '', endpointId = LOCAL_ENDPOINT_ID, nowMs = Date.now() } = {}) {
+  const cleanCycleKey = String(cycleKey || '').trim().toLowerCase();
+  const cleanCascadeId = String(cascadeId || cleanCycleKey.split(':')[0] || '').trim();
+  const cascadeLower = cleanCascadeId.toLowerCase();
+  rememberBoundedSetEntry(skippedAutoCompactCycles, cleanCycleKey, MAX_AUTO_COMPACT_CYCLE_HISTORY);
+  if (cascadeLower) clearPromptCacheAutoCompactTimerForKey(`${String(endpointId || LOCAL_ENDPOINT_ID)}::${cascadeLower}`);
+  const recorded = recordAutoCompactResult(cleanCycleKey, cleanCascadeId, { status: 'skipped', reason: 'user_skipped' }, nowMs);
+  return { ok: true, skipped: true, cycleKey: cleanCycleKey, result: recorded };
+}
+
+export function getPromptCacheAutoCompactSnapshot(promptCache, settings, { endpointId = LOCAL_ENDPOINT_ID, isRemote = false, nowMs = Date.now() } = {}) {
+  const evalRes = evaluatePromptCacheAutoCompactStatus(promptCache, settings, nowMs);
+  const { cycleKey } = evalRes;
+  const cascadeLower = String(evalRes.cascadeId || '').toLowerCase();
+  const supportedEndpoint = !isRemote;
+  const skipped = Boolean(cycleKey && skippedAutoCompactCycles.has(cycleKey));
+  const triggered = Boolean(cycleKey && triggeredAutoCompactCycles.has(cycleKey));
+  const inFlight = Boolean(cycleKey && inFlightAutoCompactCycles.has(cycleKey));
+  const cycleResult = cycleKey ? autoCompactResultByCycle.get(cycleKey) || null : null;
+  const lastResult = cycleResult || (cascadeLower ? lastAutoCompactResultByCascade.get(cascadeLower) || null : null);
+  let effectiveState = evalRes.state;
+  if (evalRes.active && !supportedEndpoint) effectiveState = 'unsupported';
+  else if (skipped) effectiveState = 'skipped';
+  else if (inFlight) effectiveState = 'triggering';
+  else if (triggered && cycleResult) effectiveState = cycleResult.status;
+  return {
+    active: evalRes.active,
+    state: effectiveState,
+    minContextPct: evalRes.minContextPct,
+    beforeSec: evalRes.beforeSec,
+    triggerAtMs: evalRes.triggerAtMs,
+    remainingToTriggerSec: evalRes.remainingToTriggerSec,
+    cycleKey,
+    supportedEndpoint,
+    skipped,
+    endpointId: String(endpointId || LOCAL_ENDPOINT_ID),
+    lastResult,
+  };
+}
+
+export function syncPromptCacheAutoCompactTimer(
+  promptCache,
+  settings,
+  { endpointId = LOCAL_ENDPOINT_ID, isRemote = false, nowMs = Date.now(), getLatestSettingsFn = loadSettings, dispatchCompactFn = dispatchLocalPromptCacheCompactViaLsRpc } = {}
+) {
+  const cascadeKey = String(promptCache?.cascadeId || '').trim().toLowerCase();
+  const timerKey = `${String(endpointId || LOCAL_ENDPOINT_ID)}::${cascadeKey}`;
+  if (!isPromptCacheAutoCompactActive(settings)) {
+    clearPromptCacheAutoCompactTimers();
+    return { action: 'disabled' };
+  }
+  if (!cascadeKey) return { action: 'noop' };
+  if (isRemote) {
+    clearPromptCacheAutoCompactTimerForKey(timerKey);
+    return { action: 'unsupported_remote' };
+  }
+  if (lsRuntimeEndpoint.addr === 'test.invalid' && dispatchCompactFn === dispatchLocalPromptCacheCompactViaLsRpc) {
+    clearPromptCacheAutoCompactTimerForKey(timerKey);
+    return { action: 'skipped_test_env' };
+  }
+  const evalRes = evaluatePromptCacheAutoCompactStatus(promptCache, settings, nowMs);
+  if (!evalRes.cycleKey) {
+    clearPromptCacheAutoCompactTimerForKey(timerKey);
+    return { action: 'empty' };
+  }
+  if (triggeredAutoCompactCycles.has(evalRes.cycleKey) || skippedAutoCompactCycles.has(evalRes.cycleKey) || inFlightAutoCompactCycles.has(evalRes.cycleKey)) {
+    clearPromptCacheAutoCompactTimerForKey(timerKey);
+    return { action: 'already_handled', cycleKey: evalRes.cycleKey };
+  }
+
+  const runCompactNow = (currentEval) => {
+    const cKey = currentEval.cycleKey;
+    if (!cKey || triggeredAutoCompactCycles.has(cKey) || skippedAutoCompactCycles.has(cKey) || inFlightAutoCompactCycles.has(cKey)) {
+      return Promise.resolve({ action: 'already_handled', cycleKey: cKey });
+    }
+    inFlightAutoCompactCycles.add(cKey);
+    return Promise.resolve()
+      .then(() => dispatchCompactFn({ cascadeId: currentEval.cascadeId, endpoint: null }))
+      .then((res) => {
+        const normalized = res && typeof res === 'object' ? res : { ok: false, status: 'failed', reason: 'invalid_result' };
+        if (normalized.status === 'triggered' || normalized.status === 'unsupported' || normalized.status === 'failed') {
+          rememberBoundedSetEntry(triggeredAutoCompactCycles, cKey, MAX_AUTO_COMPACT_CYCLE_HISTORY);
+        }
+        recordAutoCompactResult(cKey, currentEval.cascadeId, normalized, Date.now());
+        if (normalized.ok) clearTelemetryBuilderMemo();
+        return normalized;
+      })
+      .catch((err) => {
+        rememberBoundedSetEntry(triggeredAutoCompactCycles, cKey, MAX_AUTO_COMPACT_CYCLE_HISTORY);
+        return recordAutoCompactResult(cKey, currentEval.cascadeId, { status: 'failed', reason: String(err?.message || err || 'unknown').slice(0, 140) }, Date.now());
+      })
+      .finally(() => {
+        inFlightAutoCompactCycles.delete(cKey);
+      });
+  };
+
+  if (evalRes.shouldTriggerNow) {
+    clearPromptCacheAutoCompactTimerForKey(timerKey);
+    return { action: 'triggered', cycleKey: evalRes.cycleKey, promise: runCompactNow(evalRes) };
+  }
+  if (evalRes.state === 'scheduled') {
+    const delayMs = Math.max(0, evalRes.triggerAtMs - nowMs);
+    const existing = promptCacheAutoCompactTimers.get(timerKey);
+    if (existing && existing.cycleKey === evalRes.cycleKey && Math.abs(existing.triggerAtMs - evalRes.triggerAtMs) <= 1000) {
+      return { action: 'kept_timer', cycleKey: evalRes.cycleKey, delayMs };
+    }
+    clearPromptCacheAutoCompactTimerForKey(timerKey);
+    const timer = setTimeout(() => {
+      promptCacheAutoCompactTimers.delete(timerKey);
+      const latestSettings = typeof getLatestSettingsFn === 'function' ? getLatestSettingsFn() : settings;
+      if (!isPromptCacheAutoCompactActive(latestSettings)) return;
+      const firedEval = evaluatePromptCacheAutoCompactStatus(promptCache, latestSettings, Date.now());
+      if (firedEval.shouldTriggerNow) void runCompactNow(firedEval);
+    }, delayMs);
+    timer?.unref?.();
+    promptCacheAutoCompactTimers.set(timerKey, { cycleKey: evalRes.cycleKey, triggerAtMs: evalRes.triggerAtMs, timer });
+    while (promptCacheAutoCompactTimers.size > MAX_PROMPT_CACHE_AUTO_COMPACT_TIMERS) {
+      clearPromptCacheAutoCompactTimerForKey(promptCacheAutoCompactTimers.keys().next().value);
+    }
+    return { action: 'scheduled', cycleKey: evalRes.cycleKey, delayMs };
+  }
+  clearPromptCacheAutoCompactTimerForKey(timerKey);
+  return { action: 'cleared', state: evalRes.state };
+}
+
+export function executePromptCacheAutoCompactAction(data = undefined, opts = {}) {
+  const epCtx = resolveActionEndpoint(data, opts);
+  if (!epCtx.ok) return buildEndpointErrorResponse(epCtx);
+  const action = String(data?.action || '').trim().toLowerCase();
+  if (action === 'skip_cycle') {
+    const cycleKey = String(data?.cycleKey || '').trim();
+    const cascadeId = String(data?.cascadeId || '').trim();
+    if (!cycleKey && !cascadeId) {
+      return { status: 400, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ ok: false, error: 'Missing cycleKey or cascadeId' }) };
+    }
+    const res = skipPromptCacheAutoCompactCycle({ cycleKey, cascadeId, endpointId: epCtx.id });
+    return { status: 200, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(res) };
+  }
+  return { status: 400, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ ok: false, error: 'Unsupported promptCache auto-compact action' }) };
+}
+
 export async function executeTelemetryAction(data, opts = {}) {
   const { onRestart = null } = opts || {};
   const epCtx = resolveActionEndpoint(data, opts);
@@ -799,6 +993,25 @@ export async function executeTelemetryAction(data, opts = {}) {
     syncPromptCacheDesktopAlertTimer(payload.activeConversation.promptCache, payload.settings, {
       endpointId: epCtx.id,
     });
+    syncPromptCacheAutoCompactTimer(payload.activeConversation.promptCache, payload.settings, {
+      endpointId: epCtx.id,
+      isRemote,
+    });
+    const autoCompactState = getPromptCacheAutoCompactSnapshot(
+      payload.activeConversation.promptCache,
+      payload.settings,
+      { endpointId: epCtx.id, isRemote }
+    );
+    payload = {
+      ...payload,
+      activeConversation: {
+        ...payload.activeConversation,
+        promptCache: {
+          ...payload.activeConversation.promptCache,
+          autoCompact: autoCompactState,
+        },
+      },
+    };
   }
   const displayMode = !isScopedConsumptionPayload && data?.stepDetails === 'display';
   const omitSteps =

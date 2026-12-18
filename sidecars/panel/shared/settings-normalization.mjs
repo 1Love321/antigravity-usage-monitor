@@ -1736,6 +1736,25 @@ export function normalizeRiskyFeaturesEnabled(val, developerModeEnabled = false)
 }
 
 /**
+ * 归一化高风险功能下的单项模块入口开关（账号凭证 / 模型上下文 / 自动压缩）。
+ * 兼容旧版配置：当该入口键未显式落盘时，若旧版对应风险确认键已为 `true` 则自动视为开启。
+ *
+ * @param {unknown} val
+ * @param {unknown} [riskyFeaturesEnabled=false]
+ * @param {unknown} [legacyRiskAccepted=false]
+ * @returns {boolean}
+ */
+export function normalizeRiskySubFeatureEnabled(
+  val,
+  riskyFeaturesEnabled = false,
+  legacyRiskAccepted = false
+) {
+  if (riskyFeaturesEnabled !== true) return false;
+  if (val === undefined) return legacyRiskAccepted === true;
+  return val === true;
+}
+
+/**
  * 判断「开发者模式 -> 高风险功能」双层显示闸门是否已开启。
  *
  * @param {Record<string, unknown> | null | undefined} settings
@@ -1750,26 +1769,70 @@ export function isRiskyFeaturesGateOpen(settings) {
 }
 
 /**
- * 判断非官方模型上下文覆写能力是否已同时通过双层闸门与风险确认。
+ * 判断高风险「多账号和凭证」入口是否已开启（兼容未含入口键的旧配置）。
+ *
+ * @param {Record<string, unknown> | null | undefined} settings
+ * @returns {boolean}
+ */
+export function isRiskyAccountEntryOpen(settings) {
+  return Boolean(
+    isRiskyFeaturesGateOpen(settings) &&
+      (settings.riskyAccountEnabled === true ||
+        (settings.riskyAccountEnabled === undefined && settings.accountSwitchRiskAccepted === true))
+  );
+}
+
+/**
+ * 判断高风险「模型上下文窗口覆写」入口是否已开启（兼容未含入口键的旧配置）。
+ *
+ * @param {Record<string, unknown> | null | undefined} settings
+ * @returns {boolean}
+ */
+export function isRiskyContextWindowEntryOpen(settings) {
+  return Boolean(
+    isRiskyFeaturesGateOpen(settings) &&
+      (settings.riskyContextWindowEnabled === true ||
+        (settings.riskyContextWindowEnabled === undefined &&
+          settings.contextWindowRiskAccepted === true))
+  );
+}
+
+/**
+ * 判断高风险「主会话缓存临期自动 `/compact`」入口是否已开启（兼容未含入口键的旧配置）。
+ *
+ * @param {Record<string, unknown> | null | undefined} settings
+ * @returns {boolean}
+ */
+export function isRiskyAutoCompactEntryOpen(settings) {
+  return Boolean(
+    isRiskyFeaturesGateOpen(settings) &&
+      (settings.riskyAutoCompactEnabled === true ||
+        (settings.riskyAutoCompactEnabled === undefined &&
+          settings.promptCacheAutoCompactRiskAccepted === true))
+  );
+}
+
+/**
+ * 判断非官方模型上下文覆写能力是否已同时通过三层闸门和风险确认。
  *
  * @param {Record<string, unknown> | null | undefined} settings
  * @returns {boolean}
  */
 export function isContextWindowFeatureActive(settings) {
   return Boolean(
-    isRiskyFeaturesGateOpen(settings) && settings.contextWindowRiskAccepted === true
+    isRiskyContextWindowEntryOpen(settings) && settings.contextWindowRiskAccepted === true
   );
 }
 
 /**
- * 判断非官方多账号凭证切换能力是否已同时通过双层闸门与风险确认。
+ * 判断非官方多账号凭证切换能力是否已同时通过三层闸门和风险确认。
  *
  * @param {Record<string, unknown> | null | undefined} settings
  * @returns {boolean}
  */
 export function isAccountSwitchFeatureActive(settings) {
   return Boolean(
-    isRiskyFeaturesGateOpen(settings) && settings.accountSwitchRiskAccepted === true
+    isRiskyAccountEntryOpen(settings) && settings.accountSwitchRiskAccepted === true
   );
 }
 
@@ -3457,7 +3520,29 @@ export const PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS = Object.freeze([
 export const DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC = 60;
 export const PROMPT_CACHE_WARN_BEFORE_PRESETS = Object.freeze([30, 60, 90, 120, 180]);
 export const DEFAULT_PROMPT_CACHE_OVERLAY_ALERT = true;
+export const DEFAULT_PROMPT_CACHE_OVERLAY_GLOW = true;
 export const DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY = false;
+export const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED = false;
+export const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT = 60;
+export const PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS = Object.freeze([
+  30,
+  40,
+  50,
+  60,
+  70,
+  80,
+  90,
+]);
+export const DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC = 30;
+export const PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS = Object.freeze([
+  15,
+  20,
+  30,
+  45,
+  60,
+  90,
+  120,
+]);
 export const PROMPT_CACHE_FAMILIES = Object.freeze(['Claude', 'Gemini', 'GPT', 'Other']);
 export const DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC = Object.freeze({
   Claude: 300,
@@ -3509,8 +3594,50 @@ export function normalizePromptCacheOverlayAlert(val) {
   return val !== false;
 }
 
+export function normalizePromptCacheOverlayGlow(val, fallback = DEFAULT_PROMPT_CACHE_OVERLAY_GLOW) {
+  if (val === undefined || val === null) {
+    return fallback !== false;
+  }
+  return val !== false;
+}
+
 export function normalizePromptCacheDesktopNotify(val) {
   return val === true;
+}
+
+export function normalizePromptCacheAutoCompactEnabled(val) {
+  return val === true;
+}
+
+export function normalizePromptCacheAutoCompactMinContextPct(val) {
+  if (val === undefined || val === null || val === '') {
+    return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT;
+  }
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT;
+  return Math.min(100, Math.round(num));
+}
+
+export function normalizePromptCacheAutoCompactBeforeSec(val) {
+  if (val === undefined || val === null || val === '') {
+    return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC;
+  }
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC;
+  return Math.max(15, Math.min(300, Math.round(num)));
+}
+
+export function isPromptCacheAutoCompactGateOpen(settings) {
+  return Boolean(
+    isRiskyAutoCompactEntryOpen(settings) && settings.promptCacheAutoCompactRiskAccepted === true
+  );
+}
+
+export function isPromptCacheAutoCompactActive(settings) {
+  return (
+    isPromptCacheAutoCompactGateOpen(settings) &&
+    normalizePromptCacheAutoCompactEnabled(settings?.promptCacheAutoCompactEnabled)
+  );
 }
 
 export function normalizePromptCacheTtlSeconds(val, fallback = null) {
