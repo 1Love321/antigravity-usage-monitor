@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { createTrajectoryCacheStore } from '../storage/cache/store.mjs';
 import { loadJson } from '../storage/cache/json-files.mjs';
 import {
+  closeTrajectoryCacheConnection,
   flushTrajectoryCacheNow,
   getCachedTrajectory,
   getCachedTrajectoryEntryByLower,
@@ -151,6 +152,9 @@ function createRemoteEndpointStore(cacheFilePath, sqliteFilePath = '') {
     loadJsonFn: loadJson,
     shouldBypassThrottleFn: (allowThrottleInTest) =>
       lsRuntimeEndpoint.addr === 'test.invalid' && !allowThrottleInTest,
+    reuseWriteConnection:
+      !process?.env?.NODE_TEST_CONTEXT &&
+      process?.env?.USAGE_MONITOR_SESSION_SCAN_WORKER !== '1',
   });
 }
 
@@ -412,6 +416,7 @@ export function getEndpointCacheStore(endpointOrId = null) {
     hasPendingTrajectoryCacheSave,
     persistTrajectoryCacheIfNeeded,
     flushTrajectoryCacheNow,
+    closeSqliteConnection: closeTrajectoryCacheConnection,
     getDirtySessionCount: () => localStore.getDirtySessionCount(),
     getHotSessionCount: () => localStore.getHotSessionCount(),
     isConversationCold: (cid) => localStore.isConversationCold(cid),
@@ -550,6 +555,7 @@ export function pruneStaleRemoteEndpoints(activeRemoteWsUrls, ttlMs = ENDPOINT_S
         ep.store.flushTrajectoryCacheNow();
       }
       ep.store.cancelFlushTimer();
+      ep.store.closeSqliteConnection?.();
       runEndpointDisposeHooks(ep);
       remoteEndpointRegistry.delete(id);
     }
@@ -563,6 +569,7 @@ export function listRegisteredRemoteEndpoints() {
 export function clearRemoteEndpointRegistry() {
   for (const ep of remoteEndpointRegistry.values()) {
     ep.store.cancelFlushTimer();
+    ep.store.closeSqliteConnection?.();
     runEndpointDisposeHooks(ep);
   }
   remoteEndpointRegistry.clear();
@@ -588,15 +595,27 @@ export function flushAllEndpointCachesNow() {
     }
   } catch {
     // 忽略关闭阶段本机刷盘异常
+  } finally {
+    try {
+      closeTrajectoryCacheConnection();
+    } catch {
+      // 忽略关闭阶段连接释放异常
+    }
   }
   for (const ep of remoteEndpointRegistry.values()) {
     try {
       if (ep.store.hasPendingTrajectoryCacheSave()) {
         ep.store.flushTrajectoryCacheNow();
       }
-      ep.store.cancelFlushTimer();
     } catch {
       // 忽略关闭阶段远端端点刷盘异常
+    } finally {
+      try {
+        ep.store.cancelFlushTimer();
+        ep.store.closeSqliteConnection?.();
+      } catch {
+        // 忽略关闭阶段远端端点释放异常
+      }
     }
   }
 }
