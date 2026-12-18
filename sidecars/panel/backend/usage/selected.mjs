@@ -47,7 +47,7 @@ import {
   sortedUsageTimestamps,
   usageSnapshotRevisionSeq,
 } from './snapshots.mjs';
-import { getEndpointCacheStore } from '../upstream/endpoints.mjs';
+import { getEndpointCacheStore, isTrueRemoteEndpoint } from '../upstream/endpoints.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 /**
@@ -620,7 +620,7 @@ export function aggregateSessionUsageForFamily({
   modelInputs = null,
   endpoint = null,
 }) {
-  const isRemote = Boolean(endpoint && endpoint.isRemote);
+  const isRemote = isTrueRemoteEndpoint(endpoint);
   const cacheStore = getEndpointCacheStore(endpoint);
   const rawFamilyIds =
     activeFamilyCascadeIds instanceof Set

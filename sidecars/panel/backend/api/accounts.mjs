@@ -50,7 +50,7 @@ export async function executeAccountCredentialAction(data, opts = {}) {
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
   }
-  if (epCtx.isRemote) {
+  if (epCtx.isTrueRemote) {
     return {
       status: 200,
       contentType: 'application/json',

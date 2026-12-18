@@ -16,6 +16,7 @@ import {
   buildRemoteIncrementalCursor,
   buildSeedRemoteIncrementalCursorFromCachedEntry,
   buildSqliteIncrementalCursor,
+  continueTruncatedTrajectory,
   recordSqliteReconciledInputSig,
   remoteIncrementalCursorMap,
   resolveBestLiveActivity,
@@ -476,6 +477,26 @@ export function createTrajectoryBatchFetcher({
             }
             if (!Array.isArray(trajRes?.trajectory?.steps)) {
               throw new Error('Trajectory steps unavailable');
+            }
+            if (!loadedViaSqlite && !usedIncrementalRemote) {
+              const cont = await continueTruncatedTrajectory({
+                trajRes,
+                cascadeId: conv.cascadeId,
+                isRemote,
+                endpoint,
+                shouldAbort,
+                callRpc: (method, payload) => {
+                  const contTimeoutMs = isRemote
+                    ? Math.min(
+                        REMOTE_TRAJECTORY_RPC_TIMEOUT_MS,
+                        Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getRemoteRemainingBudgetMs())
+                      )
+                    : 5000;
+                  return callLsRpc(method, payload, contTimeoutMs, endpoint);
+                },
+              });
+              if (cont.aborted) return;
+              trajRes = cont.trajRes;
             }
             const rawStepsUnfiltered = trajRes.trajectory.steps;
             if (!loadedViaSqlite && !usedIncrementalRemote && Number(trajRes.numTotalSteps) > rawStepsUnfiltered.length) {

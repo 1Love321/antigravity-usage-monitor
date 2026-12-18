@@ -54,6 +54,9 @@ import {
 } from './snapshots.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
+const RECENT_10M_WINDOW_MS = 10 * 60 * 1000;
+const SUBAGENT_CONCURRENCY_WINDOW_MS = 3 * 60 * 1000;
+
 /**
  * 聚合所有预设时间窗口、当前选定窗口、趋势图、年度月序列、来源占比与分模型统计。
  *
@@ -184,6 +187,12 @@ export function aggregateMultiWindowUsage({
     { key: `${key}:5h`, startMs: start5hMs, endMs: nowMs },
     { key: `${key}:week`, startMs: startWkMs, endMs: nowMs },
   ]).flat();
+  if (poolCycleBuckets.size > 0) {
+    quotaWindows.push(
+      { key: '__pool__:recent10m', startMs: nowMs - RECENT_10M_WINDOW_MS, endMs: nowMs },
+      { key: '__pool__:recentSubagent', startMs: nowMs - SUBAGENT_CONCURRENCY_WINDOW_MS, endMs: nowMs }
+    );
+  }
   const windows = [selectedWindow, ...Object.values(presetWindows), ...quotaWindows];
   const endpointInstanceId = endpoint?.isRemote ? Number(endpoint.instanceId || 0) : 0;
   const snapshot = lastUsageSnapshotsByEndpoint.get(endpointKey) || null;
@@ -534,6 +543,7 @@ export function aggregateMultiWindowUsage({
 
     for (const entry of allEntriesToAggregate) {
       const { cascadeId, isCurrentConv } = entry;
+      const rawCascadeId = String(entry.rawCascadeId || cascadeId || '');
       const entryOwner = normalizeUsageOwnerAccount(entry.accountName);
       const srcKey = entry.appSource || 'standalone';
       const srcName = USAGE_SOURCE_LABELS[srcKey] || `Antigravity (${srcKey})`;
@@ -660,8 +670,12 @@ export function aggregateMultiWindowUsage({
           if (qMs > poolBucketEntry.lastActivityMs) {
             poolBucketEntry.lastActivityMs = qMs;
           }
-          if (qMs >= nowMs - 10 * 60 * 1000) {
-            const sessKey = String(cascadeId || '');
+          if (qMs >= nowMs - RECENT_10M_WINDOW_MS) {
+            const isActiveSubagentStep =
+              Boolean(rawCascadeId) &&
+              rawCascadeId !== cascadeId &&
+              qMs >= nowMs - SUBAGENT_CONCURRENCY_WINDOW_MS;
+            const sessKey = String((isActiveSubagentStep ? rawCascadeId : cascadeId) || '');
             let sessStat = poolBucketEntry.recent10mSessions.get(sessKey);
             if (!sessStat) {
               sessStat = { costUsd: 0, calls: 0, lastActivityMs: 0 };
