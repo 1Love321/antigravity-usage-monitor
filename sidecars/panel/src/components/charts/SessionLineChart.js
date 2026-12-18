@@ -8,7 +8,7 @@ import {
   findWidthMorphingPopover,
   resolvePopoverMorphWidthDelta,
 } from '../../core/geometry.js';
-import { formatMetric, formatSpeedMetric, formatTokens, formatUsd } from '../../core/formatters.js';
+import { formatMetric, formatSpeedMetric, formatTokens, formatUsd, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { formatStepAnomalyInlineSummary, speedReasonText } from '../../domain/stepDiagnostics.js';
 import { resolveModelDisplayInfo } from '../../domain/modelPresentation.js';
 import { buildModelDisplaySettingsSig } from '../../../shared/settings-normalization.mjs';
@@ -606,6 +606,7 @@ export function createSessionLineChart() {
     }
 
     const locale = getEffectiveLocale();
+    const tokenUnitSig = getEffectiveTokenUnitSig(locale);
     const extColorSig = modelColorByGroup
       ? Array.from(modelColorByGroup.entries())
           .map(([k, v]) => `${k}=${v}`)
@@ -616,7 +617,7 @@ export function createSessionLineChart() {
       const s = matchedSteps[i];
       preStepParts += `${s.stepIndex ?? i},${s.agentIndex ?? 0},${s.modelKey || s.modelShort || ''},${s.inputTokens || 0},${s.cacheReadTokens || 0},${s.outputTokens || 0},${s.contextTokens || 0},${s.tokPerSec ?? ''},${s.ttftSec ?? ''},${s.costUsd ?? ''},${s.anomalySig || ''};`;
     }
-    const dataPreSig = `${locale}|${metric}|${showAgentPrefix}|${buildModelDisplaySettingsSig(displaySettings)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
+    const dataPreSig = `${locale}|${tokenUnitSig}|${metric}|${showAgentPrefix}|${buildModelDisplaySettingsSig(displaySettings)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
     if (dataPreSig === lastDataPreSig && cachedPrepared) {
       if (lastRenderedViewW !== viewW) {
         renderProjectedFromPrepared(cachedPrepared, { skipMorph: _skipMorph });
@@ -791,7 +792,7 @@ export function createSessionLineChart() {
       .map(([k, v]) => `${k}=${v}`)
       .join(',');
     const dataSig =
-      `${locale}|${metric}|${showAgentPrefix}|${isMultiCompare ? 'multi' : 'single'}:${targetKeys.join(',')}|${colorSig}|` +
+      `${locale}|${tokenUnitSig}|${metric}|${showAgentPrefix}|${isMultiCompare ? 'multi' : 'single'}:${targetKeys.join(',')}|${colorSig}|` +
       rawItems
         .map(
           (p) =>

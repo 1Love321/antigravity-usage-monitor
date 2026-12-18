@@ -11,6 +11,7 @@ import {
 import { App } from './App.js';
 import { mountWindowOverlay } from './components/layout/WindowOverlayShell.js';
 import { applyAppearanceToRoot, syncHostThemeFallback } from './core/appearance.js';
+import { setTokenUnitMode } from './core/formatters.js';
 import { createDisposableScope } from './core/disposableScope.js';
 import { isWindowOverlayMode } from './core/httpClient.js';
 import {
@@ -92,6 +93,7 @@ async function bootstrapApp(mountTarget = document.getElementById('app-root')) {
       syncingAppearance = true;
       try {
         setI18nLanguage(settings?.language);
+        setTokenUnitMode(settings?.tokenUnitMode);
         syncDocumentLocale(typeof document !== 'undefined' ? document : null);
         if (typeof document !== 'undefined' && document.documentElement) {
           const isStandalone = document.documentElement.getAttribute?.('data-standalone') === 'true';

@@ -12,6 +12,7 @@ import {
   normalizeModelPlaceholderCodeMode,
 } from '../../../shared/settings-normalization.mjs';
 import { normalizeDisplayCurrency } from '../../../shared/currency-catalog.mjs';
+import { getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { t } from '../../i18n/index.js';
 
 export function floorToStartOfMinuteMs(ms) {
@@ -178,7 +179,7 @@ export function createConsumptionViewModel() {
       locale: localeSig,
       fxStatus: slice.fxStatus || null,
     };
-    const modelsCurrencySig = `${modelsTotalsCtx.displayCurrency}|${slice.fxStatus?.source || 'builtin'}|${Number(slice.fxStatus?.fetchedAtMs || 0)}`;
+    const modelsCurrencySig = `${modelsTotalsCtx.displayCurrency}|${getEffectiveTokenUnitSig(localeSig)}|${slice.fxStatus?.source || 'builtin'}|${Number(slice.fxStatus?.fetchedAtMs || 0)}`;
 
     const rawTopConvs = needRanking && Array.isArray(cons.topConversations) ? cons.topConversations : [];
     const allTopConvMergedModels = [];

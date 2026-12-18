@@ -7,7 +7,7 @@
 
 import { defineComponent } from '../core/component.js';
 import { h } from '../core/domPatch.js';
-import { formatDateSpanBadge } from '../core/formatters.js';
+import { formatDateSpanBadge, getEffectiveTokenUnitSig } from '../core/formatters.js';
 import {
   buildModelDisplaySettingsSig,
   normalizeConsumptionDefaultRange,
@@ -20,6 +20,7 @@ import {
   normalizeModelHideEffortSuffix,
   normalizeModelHideVendorPrefix,
   normalizeModelPlaceholderCodeMode,
+  normalizeTokenUnitMode,
 } from '../../shared/settings-normalization.mjs';
 import { normalizeDisplayCurrency } from '../../shared/currency-catalog.mjs';
 import {
@@ -309,6 +310,8 @@ export const ConsumptionView = defineComponent({
       const monthlyYear = cons.monthlyYear || now.getFullYear();
       const locale = i18nStore.getState().locale;
       const displayCurrency = normalizeDisplayCurrency(slice.displayCurrency);
+      const tokenUnitMode = normalizeTokenUnitMode(slice.tokenUnitMode);
+      const tokenUnitSig = getEffectiveTokenUnitSig(locale);
       const fxStatus = slice.fxStatus || null;
       const fxStatusSig = fxStatus
         ? `${fxStatus.source || 'builtin'}|${fxStatus.date || ''}|${Number(fxStatus.fetchedAtMs || 0)}`
@@ -319,6 +322,8 @@ export const ConsumptionView = defineComponent({
       const renderTuple = [
         locale,
         displayCurrency,
+        tokenUnitMode,
+        tokenUnitSig,
         fxStatusSig,
         customLayoutSig,
         slice.range,
@@ -403,6 +408,7 @@ export const ConsumptionView = defineComponent({
           modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(s?.modelPlaceholderCodeMode),
           modelHideEffortSuffix: normalizeModelHideEffortSuffix(s?.modelHideEffortSuffix),
           displayCurrency: normalizeDisplayCurrency(s?.displayCurrency),
+          tokenUnitMode: normalizeTokenUnitMode(s?.tokenUnitMode),
           fxStatus: st.telemetry?.fxStatus || null,
           isRemote: Boolean(st.telemetry?.endpoint?.isRemote),
           safetyMonitor: st.telemetry?.safetyMonitor || null,

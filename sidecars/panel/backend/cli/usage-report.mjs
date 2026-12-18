@@ -168,6 +168,7 @@ function projectCliUsageReportSettings(settings) {
   return {
     language: effectiveSettings.language,
     displayCurrency: effectiveSettings.displayCurrency,
+    tokenUnitMode: effectiveSettings.tokenUnitMode,
     quotaDisplayMode: effectiveSettings.quotaDisplayMode,
     enableCliUsageHook: effectiveSettings.enableCliUsageHook === true,
   };

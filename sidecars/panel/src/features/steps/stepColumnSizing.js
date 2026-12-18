@@ -6,7 +6,7 @@ import { FONT_SCALE_FACTORS, normalizeClientFontScale } from '../../core/appeara
 import { getElementContentWidth, getVisualTransformScale } from '../../core/geometry.js';
 import { patchClasses } from '../../core/domPatch.js';
 import { hasStepSafetyReview } from '../../domain/stepDiagnostics.js';
-import { formatMetric, formatUsd } from '../../core/formatters.js';
+import { formatMetric, formatTokens, formatUsd } from '../../core/formatters.js';
 import { resolveModelDisplayInfo } from '../../domain/modelPresentation.js';
 import { STEP_COLUMN_REGISTRY, isCompactionStepItem } from '../../registries/stepColumnRegistry.js';
 import { formatAgentBadgeText, getAgentBadgeClass } from '../../domain/agentPresentation.js';
@@ -39,13 +39,7 @@ function estProportionalTextWidth(text) {
 
 function estTokenChars(val) {
   const n = Math.max(0, Number(val || 0));
-  if (n >= 1_000_000) return n >= 10_000_000 ? 6.4 : 5.6;
-  if (n >= 100_000) return 6.0;
-  if (n >= 10_000) return 5.0;
-  if (n >= 1_000) return 4.1;
-  if (n >= 100) return 3.0;
-  if (n >= 10) return 2.0;
-  return 1.0;
+  return estProportionalTextWidth(formatTokens(n));
 }
 
 function estCostWidth(st) {

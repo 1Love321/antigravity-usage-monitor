@@ -336,7 +336,7 @@ test('CLI quota freshness follows the quota fetch, including stale data in a new
   assert.match(renderCliUsageReport(undated, { language: 'en-US', color: false }), /Quota Pools · stale/);
 });
 
-test('CLI snapshotOnly quota report projects only the 4 public settings keys matching buildCliUsageReport', () => {
+test('CLI snapshotOnly quota report projects only the 5 public settings keys matching buildCliUsageReport', () => {
   const root = mkdtempSync(join(tmpdir(), 'ag-um-snap-settings-'));
   try {
     const dataDir = join(root, 'data');
@@ -388,6 +388,7 @@ test('CLI snapshotOnly quota report projects only the 4 public settings keys mat
       'enableCliUsageHook',
       'language',
       'quotaDisplayMode',
+      'tokenUnitMode',
     ]);
     assert.deepEqual(snapOnlyReport.settings, fullReport.settings);
     assert.equal(Object.hasOwn(snapOnlyReport.settings, 'networkProxyUrl'), false);
@@ -395,6 +396,7 @@ test('CLI snapshotOnly quota report projects only the 4 public settings keys mat
     assert.deepEqual(snapOnlyReport.settings, {
       language: 'en-US',
       displayCurrency: 'JPY',
+      tokenUnitMode: 'compact',
       quotaDisplayMode: 'used',
       enableCliUsageHook: true,
     });

@@ -13,7 +13,7 @@ import {
   normalizeClientThemeAccent,
 } from '../../core/appearance.js';
 import { h, patchAttr, patchClasses, patchText } from '../../core/domPatch.js';
-import { formatFxRateCaption } from '../../core/formatters.js';
+import { formatFxRateCaption, setTokenUnitMode } from '../../core/formatters.js';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
 import {
   getEffectiveLocale,
@@ -31,12 +31,18 @@ import {
   resolveEffectiveCurrency,
 } from '../../../shared/currency-catalog.mjs';
 import {
+  DEFAULT_TOKEN_UNIT_MODE,
   SUPPORTED_LOCALE_ENTRIES,
   deriveMetricCardStyleFromLayout,
   normalizePluginUpdateMode as normalizeClientUpdateMode,
   normalizeStructurePresetSnapshot,
   normalizeStructurePresets,
+  normalizeTokenUnitMode as normalizeClientTokenUnitMode,
 } from '../../../shared/settings-normalization.mjs';
+import {
+  CN_TOKEN_UNITS,
+  resolveTokenUnitProfile,
+} from '../../../shared/telemetry-display-rules.mjs';
 import { saveSettingsPatch } from '../../store/settingsActions.js';
 import { triggerCloudSync, triggerFxSync, triggerPluginUpdate } from '../../store/maintenanceActions.js';
 import { telemetryStore } from '../../store/telemetryState.js';
@@ -160,6 +166,36 @@ function getFontScaleOptions() {
   ];
 }
 
+function getTokenUnitOptions() {
+  const locale = getEffectiveLocale();
+  const cjkProfile = CN_TOKEN_UNITS[locale] || CN_TOKEN_UNITS['zh-CN'];
+  const cjkUnitsText = `${cjkProfile.tenThousand} / ${cjkProfile.hundredMillion}`;
+  const autoProfile = resolveTokenUnitProfile('auto', locale);
+  const autoActiveText = autoProfile
+    ? `${autoProfile.tenThousand} / ${autoProfile.hundredMillion}`
+    : 'k / M / B';
+  return [
+    {
+      value: 'compact',
+      label: t('settings.gen.tokenUnitCompact'),
+      subLabel: t('settings.gen.tokenUnitCompactSub'),
+    },
+    {
+      value: 'cjk',
+      label: t('settings.gen.tokenUnitCjk', { units: cjkUnitsText }),
+      subLabel: t('settings.gen.tokenUnitCjkSub', {
+        tenThousand: cjkProfile.tenThousand,
+        hundredMillion: cjkProfile.hundredMillion,
+      }),
+    },
+    {
+      value: 'auto',
+      label: t('settings.gen.tokenUnitAuto', { active: autoActiveText }),
+      subLabel: t('settings.gen.tokenUnitAutoSub'),
+    },
+  ];
+}
+
 function getUpdateModeOptions() {
   return [
     { value: 'manual', label: t('settings.gen.updateManual') },
@@ -187,6 +223,7 @@ export const SettingsGeneralTab = defineComponent({
     let disposed = false;
     let draftLanguage = 'auto';
     let draftDisplayCurrency = DEFAULT_DISPLAY_CURRENCY;
+    let draftTokenUnitMode = DEFAULT_TOKEN_UNIT_MODE;
     let draftThemeAccent = 'host';
     let draftFontScale = 'md';
     let draftPluginUpdateMode = 'manual';
@@ -232,6 +269,14 @@ export const SettingsGeneralTab = defineComponent({
     const currencyDescEl = h('span', {
       className: 'settings-action-desc',
       text: t('settings.gen.currencyDesc'),
+    });
+    const tokenUnitLabelEl = h('span', {
+      className: 'form-label',
+      text: t('settings.gen.tokenUnitLabel'),
+    });
+    const tokenUnitDescEl = h('span', {
+      className: 'settings-action-desc',
+      text: t('settings.gen.tokenUnitDesc'),
     });
     const accentLabelEl = h('span', {
       className: 'form-label',
@@ -282,6 +327,7 @@ export const SettingsGeneralTab = defineComponent({
         setI18nLanguage(nextLang);
         languageSwitch.setValue(nextLang);
         syncCurrencyControls();
+        syncTokenUnitControls();
         await saveAppearancePatch({ language: nextLang });
       },
     });
@@ -296,6 +342,19 @@ export const SettingsGeneralTab = defineComponent({
         syncCurrencyControls();
         maybeAutoRefreshFx();
         await saveAppearancePatch({ displayCurrency: nextCurrency });
+      },
+    });
+
+    const tokenUnitSelect = CustomSelect({
+      ariaLabel: t('settings.gen.tokenUnitLabel'),
+      modelValue: draftTokenUnitMode,
+      options: getTokenUnitOptions(),
+      onUpdateModelValue: async (val) => {
+        const nextMode = normalizeClientTokenUnitMode(val);
+        draftTokenUnitMode = nextMode;
+        setTokenUnitMode(nextMode);
+        syncTokenUnitControls();
+        await saveAppearancePatch({ tokenUnitMode: nextMode });
       },
     });
 
@@ -336,7 +395,16 @@ export const SettingsGeneralTab = defineComponent({
       });
     }
 
+    function syncTokenUnitControls() {
+      tokenUnitSelect.setProps({
+        ariaLabel: t('settings.gen.tokenUnitLabel'),
+        modelValue: draftTokenUnitMode,
+        options: getTokenUnitOptions(),
+      });
+    }
+
     syncCurrencyControls();
+    syncTokenUnitControls();
 
     const themeColorPicker = ThemeColorPicker({
       modelValue: draftThemeAccent,
@@ -422,6 +490,13 @@ export const SettingsGeneralTab = defineComponent({
         label: currencyLabelEl,
         subtitle: currencyDescEl,
         control: currencySelect.el,
+        inline: true,
+        wrapNarrow: true,
+      }).el,
+      SettingRow({
+        label: tokenUnitLabelEl,
+        subtitle: tokenUnitDescEl,
+        control: tokenUnitSelect.el,
         inline: true,
         wrapNarrow: true,
       }).el,
@@ -727,6 +802,8 @@ export const SettingsGeneralTab = defineComponent({
       latestSettings = settings;
       draftLanguage = normalizeI18nLanguage(settings.language);
       draftDisplayCurrency = normalizeClientDisplayCurrency(settings.displayCurrency);
+      draftTokenUnitMode = normalizeClientTokenUnitMode(settings.tokenUnitMode);
+      setTokenUnitMode(draftTokenUnitMode);
       draftThemeAccent = normalizeClientThemeAccent(settings.themeAccent);
       draftFontScale = normalizeClientFontScale(settings.fontScale);
       draftPluginUpdateMode = normalizeClientUpdateMode(
@@ -746,6 +823,7 @@ export const SettingsGeneralTab = defineComponent({
         options: getLanguageOptions(),
       });
       syncCurrencyControls();
+      syncTokenUnitControls();
       themeColorPicker.refs.setValue(draftThemeAccent);
       fontScaleSwitch.setProps({
         modelValue: draftFontScale,
@@ -863,6 +941,8 @@ export const SettingsGeneralTab = defineComponent({
       patchText(langDescEl, t('settings.gen.languageDesc'));
       patchText(currencyLabelEl, t('settings.gen.currencyLabel'));
       patchText(currencyDescEl, t('settings.gen.currencyDesc'));
+      patchText(tokenUnitLabelEl, t('settings.gen.tokenUnitLabel'));
+      patchText(tokenUnitDescEl, t('settings.gen.tokenUnitDesc'));
       patchText(accentLabelEl, t('settings.gen.themeAccent'));
       patchText(accentDescEl, t('settings.gen.themeAccentDesc'));
       patchText(fontLabelEl, t('settings.gen.fontScale'));
@@ -884,6 +964,7 @@ export const SettingsGeneralTab = defineComponent({
         options: getLanguageOptions(),
       });
       syncCurrencyControls();
+      syncTokenUnitControls();
       themeColorPicker.refs.refreshLabels();
       fontScaleSwitch.setProps({
         modelValue: draftFontScale,
@@ -913,6 +994,7 @@ export const SettingsGeneralTab = defineComponent({
       unsubPluginUpdateNotice();
       languageSwitch.destroy();
       currencySelect.destroy();
+      tokenUnitSelect.destroy();
       themeColorPicker.destroy();
       fontScaleSwitch.destroy();
       presetBar.destroy();
@@ -925,6 +1007,7 @@ export const SettingsGeneralTab = defineComponent({
       refs: {
         languageSwitch,
         currencySelect,
+        tokenUnitSelect,
         themeColorPicker,
         fontScaleSwitch,
         presetBar,

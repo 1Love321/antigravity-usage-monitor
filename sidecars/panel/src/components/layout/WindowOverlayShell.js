@@ -18,6 +18,7 @@ import { createDisposableScope } from '../../core/disposableScope.js';
 
 import { h, isEventInside, patchAttr, patchClasses, patchText } from '../../core/domPatch.js';
 import { copyPlainTextToClipboard } from '../../core/browserIO.js';
+import { setTokenUnitMode } from '../../core/formatters.js';
 import { deliverCdpBridgeResponses, getWindowBridgeConfig } from '../../core/httpClient.js';
 import { i18nStore, setI18nLanguage, t } from '../../i18n/index.js';
 import { createSvgIcon, patchSvgIcon } from '../../icons/SvgIcon.js';
@@ -120,13 +121,16 @@ export function mountWindowOverlay() {
   }
   if (seedTelemetry) {
     setI18nLanguage(seedTelemetry?.settings?.language);
+    setTokenUnitMode(seedTelemetry?.settings?.tokenUnitMode);
     telemetryStore.setState({
       telemetry: seedTelemetry,
       minuteTick: Math.floor(Date.now() / 30000),
       syncState: 'idle',
     });
   } else {
-    setI18nLanguage(telemetryStore.getState().telemetry?.settings?.language);
+    const initialSettings = telemetryStore.getState().telemetry?.settings;
+    setI18nLanguage(initialSettings?.language);
+    setTokenUnitMode(initialSettings?.tokenUnitMode);
   }
 
   let disposed = false;
@@ -891,6 +895,7 @@ export function mountWindowOverlay() {
       const telemetry = telSt.telemetry;
 
       setI18nLanguage(telemetry?.settings?.language);
+      setTokenUnitMode(telemetry?.settings?.tokenUnitMode);
       syncPortalAppearance(telemetry?.settings);
       syncCapsuleOsAttr();
 

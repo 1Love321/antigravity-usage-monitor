@@ -10,6 +10,7 @@ import { SettingRow } from '../../components/settings/SettingRow.js';
 import { captureEndpointContext } from '../../store/telemetryActions.js';
 import { defineComponent } from '../../core/component.js';
 import { h, patchAttr, patchClasses, patchText } from '../../core/domPatch.js';
+import { setTokenUnitMode } from '../../core/formatters.js';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
 import { setI18nLanguage, t } from '../../i18n/index.js';
 import {
@@ -1360,6 +1361,7 @@ export const SettingsOtherTab = defineComponent({
             const res = await resetAllSettings();
             if (disposed) return;
             setI18nLanguage(res?.settings?.language || 'auto');
+            setTokenUnitMode(res?.settings?.tokenUnitMode);
             showMaintFeedback(t('settings.oth.resetAllDone'), 2800);
           } catch (error) {
             console.error('Settings reset failed', error);
@@ -1403,6 +1405,9 @@ export const SettingsOtherTab = defineComponent({
         if (disposed) return true;
         if (parsed.patch.language) {
           setI18nLanguage(parsed.patch.language);
+        }
+        if (parsed.patch.tokenUnitMode) {
+          setTokenUnitMode(parsed.patch.tokenUnitMode);
         }
         showMaintFeedback(
           t('settings.oth.importDone', { count: parsed.appliedCount }),

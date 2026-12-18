@@ -1603,13 +1603,15 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     const generalSelects = generalPane.querySelectorAll('.custom-select');
     assert.equal(
       generalSelects.length,
-      4,
-      'General tab has UI Language, Display Currency, Host I18n Language, and Update Mode selects'
+      5,
+      'General tab has UI Language, Display Currency, Token Usage Unit, Host I18n Language, and Update Mode selects'
     );
     const langSelectEl = generalSelects[0];
     const currencySelectEl = generalSelects[1];
-    const updateModeSelectEl = generalSelects[3];
+    const tokenUnitSelectEl = generalSelects[2];
+    const updateModeSelectEl = generalSelects[4];
     assert.match(currencySelectEl.querySelector('.select-label').textContent, /CNY/);
+    assert.match(tokenUnitSelectEl.querySelector('.select-label').textContent, /国际简写/);
     assert.equal(langSelectEl.querySelector('.select-label').textContent, '简体中文');
     langSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
     const langOpts = langSelectEl.querySelectorAll('.select-option');
@@ -9526,6 +9528,7 @@ test('frontend:F04: production pagehide disposes the sidebar and preserves BFCac
         cacheHostThemeSnapshot() { assert.fail('disposed theme timer must not send a request'); },
         i18nStore: { subscribe },
         setI18nLanguage() {},
+        setTokenUnitMode() {},
         syncDocumentLocale() {},
         telemetryStore: { subscribe, getState: () => ({ telemetry: { settings: {}, hostTheme: {} } }) },
         startAsyncTelemetryLoop: () => () => { pollStops++; },

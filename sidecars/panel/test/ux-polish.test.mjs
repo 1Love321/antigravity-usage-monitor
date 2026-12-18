@@ -518,8 +518,8 @@ test('UX polish invariants: 608px popover, embedded FX select with auto-refresh,
   );
   assert.equal(
     genTab.el.querySelectorAll('.settings-inline-info > .settings-action-desc').length,
-    5,
-    'All 5 rows inside Interface & Appearance render descriptive subtitles'
+    6,
+    'All 6 rows inside Interface & Appearance render descriptive subtitles'
   );
 
   // 4. SettingsOtherTab places Developer Options at the bottom of Cache & Reset card with inline context rows and omits redundant proxy subtitle

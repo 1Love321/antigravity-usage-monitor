@@ -3,6 +3,7 @@
  */
 
 import {
+  DEFAULT_TOKEN_UNIT_MODE,
   METRIC_STAGE_FAMILY_DEFS,
   isPromptCacheAutoCompactActive,
   isPromptCacheAutoCompactGateOpen,
@@ -12,6 +13,7 @@ import {
   normalizePromptCacheAutoCompactMinContextPct,
   normalizePromptCacheMinContextPct,
   normalizePromptCacheWarnBeforeSec,
+  normalizeTokenUnitMode,
   resolveMetricStageRule,
   resolvePromptCacheTtlSec,
 } from './settings-normalization.mjs';
@@ -124,7 +126,80 @@ export function classifyTtftTier(ttftSec, settings = null) {
   return evaluateMetricStage('ttft', ttftSec, settings).tier;
 }
 
-export function formatCompactTokens(num) {
+export const CN_TOKEN_UNITS = Object.freeze({
+  'zh-CN': Object.freeze({ tenThousand: '万', hundredMillion: '亿' }),
+  'zh-TW': Object.freeze({ tenThousand: '萬', hundredMillion: '億' }),
+  'ja-JP': Object.freeze({ tenThousand: '万', hundredMillion: '億' }),
+});
+
+/**
+ * 按 Token 用量单位模式与当前界面语言解析是否启用万/亿单位及其字符对。
+ * 返回 `null` 表示使用国际简写（`k / M / B`）。
+ *
+ * @param {unknown} [tokenUnitMode='compact']
+ * @param {string} [locale='zh-CN']
+ * @returns {{ tenThousand: string, hundredMillion: string } | null}
+ */
+export function resolveTokenUnitProfile(
+  tokenUnitMode = DEFAULT_TOKEN_UNIT_MODE,
+  locale = 'zh-CN'
+) {
+  const mode = normalizeTokenUnitMode(tokenUnitMode);
+  if (mode === 'compact') return null;
+  const loc = String(locale || '').trim();
+  if (mode === 'cjk') {
+    return CN_TOKEN_UNITS[loc] || CN_TOKEN_UNITS['zh-CN'];
+  }
+  return CN_TOKEN_UNITS[loc] || null;
+}
+
+function formatFixedTrim(value, digits) {
+  return value.toFixed(digits).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+}
+
+/**
+ * 中文/日文万·亿紧凑格式；阈值取四舍五入后恰好进位的临界点，避免出现 "10000万" / "1000亿"。
+ */
+function formatCnTokenUnits(num, units, { precise = false } = {}) {
+  const n = Number(num || 0);
+  if (!Number.isFinite(n) || n <= 0) return '0';
+  if (n >= 99_995_000) return `${formatFixedTrim(n / 100_000_000, 2)}${units.hundredMillion}`;
+  if (n >= 9_995) return `${formatFixedTrim(n / 10_000, precise ? 2 : 1)}${units.tenThousand}`;
+  return String(Math.round(n));
+}
+
+/**
+ * 按指定单位模式格式化 Token 数量（支持紧凑模式与精确模式）。
+ *
+ * @param {number|string|null|undefined} num
+ * @param {{ tokenUnitMode?: string, locale?: string, precise?: boolean }} [options]
+ * @returns {string}
+ */
+export function formatTokensWithUnit(
+  num,
+  { tokenUnitMode = DEFAULT_TOKEN_UNIT_MODE, locale = 'zh-CN', precise = false } = {}
+) {
+  const units = resolveTokenUnitProfile(tokenUnitMode, locale);
+  if (units) return formatCnTokenUnits(num, units, { precise });
+  const n = Number(num || 0);
+  if (precise) {
+    if (!Number.isFinite(n) || n <= 0) return '0';
+    if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+    return String(Math.round(n));
+  }
+  // 阈值取四舍五入后恰好进位的临界点，避免出现 "1000.0k" / "1000.0M"
+  if (n >= 999_950_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
+  if (n >= 999_950) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return String(Math.round(n));
+}
+
+export function formatCompactTokens(num, options = undefined) {
+  if (options && typeof options === 'object') {
+    return formatTokensWithUnit(num, { ...options, precise: false });
+  }
   const n = Number(num || 0);
   // 阈值取四舍五入后恰好进位的临界点，避免出现 "1000.0k" / "1000.0M"
   if (n >= 999_950_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
