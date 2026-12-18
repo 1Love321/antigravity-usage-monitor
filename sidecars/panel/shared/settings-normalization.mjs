@@ -106,9 +106,12 @@ export const TOPBAR_SLOT_KEYS = Object.freeze([
   'cache_ttl',
   'session_tokens',
   'quota_auto',
+  'quota_current',
+  'gemini_quota',
+  'claude_quota',
+  'argon_weekly',
   'gemini_5h',
   'gemini_weekly',
-  'argon_weekly',
   'claude_5h',
   'claude_weekly',
 ]);
@@ -1979,12 +1982,23 @@ export const CAPSULE_PCT_SLOT_KEYS = Object.freeze([
   'context',
   'cache_hit',
   'quota_auto',
+  'quota_current',
+  'gemini_quota',
+  'claude_quota',
+  'argon_weekly',
   'gemini_5h',
   'gemini_weekly',
-  'argon_weekly',
   'claude_5h',
   'claude_weekly',
 ]);
+export const CAPSULE_QUOTA_WINDOW_SLOT_KEYS = Object.freeze([
+  'quota_current',
+  'gemini_quota',
+  'claude_quota',
+  'argon_weekly',
+]);
+export const CAPSULE_QUOTA_WINDOW_MODES = Object.freeze(['both', '5h', 'weekly']);
+export const DEFAULT_CAPSULE_QUOTA_WINDOW = 'both';
 export const CAPSULE_GRAPHIC_MODES = Object.freeze(['ring', 'bar', 'text']);
 export const CAPSULE_CONTEXT_HOVER_LEGEND_MODES = Object.freeze([
   'detailed_list',
@@ -2186,6 +2200,9 @@ export function resolveMetricStageFamilyForKey(key) {
   if (k === 'context' || k === 'context_usage') return 'context';
   if (
     k === 'quota_auto' ||
+    k === 'quota_current' ||
+    k === 'gemini_quota' ||
+    k === 'claude_quota' ||
     k === 'quota_tightest' ||
     k === 'gemini_5h' ||
     k === 'gemini_weekly' ||
@@ -2251,10 +2268,22 @@ export function normalizeCapsuleContextHoverLegendMode(raw) {
   return DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE;
 }
 
+export function normalizeCapsuleQuotaWindow(raw) {
+  const val = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  if (val === '5h' || val === 'five_hour' || val === '5hour') return '5h';
+  if (val === 'weekly' || val === 'week' || val === 'wk') return 'weekly';
+  return DEFAULT_CAPSULE_QUOTA_WINDOW;
+}
+
 export function getDefaultCapsuleSlotConfig(slotKey) {
   const hasRingDefault =
     slotKey === 'context' ||
     slotKey === 'quota_auto' ||
+    slotKey === 'quota_current' ||
+    slotKey === 'gemini_quota' ||
+    slotKey === 'claude_quota' ||
     slotKey === 'gemini_5h' ||
     slotKey === 'gemini_weekly' ||
     slotKey === 'argon_weekly' ||
@@ -2267,6 +2296,9 @@ export function getDefaultCapsuleSlotConfig(slotKey) {
   if (slotKey === 'context') {
     base.hoverLegendMode = DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE;
   }
+  if (CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)) {
+    base.quotaWindow = DEFAULT_CAPSULE_QUOTA_WINDOW;
+  }
   return base;
 }
 
@@ -2278,11 +2310,14 @@ export function resolveCapsuleSlotConfig(slotKey, settings = null) {
   const canGraphic = CAPSULE_PCT_SLOT_KEYS.includes(slotKey);
   const graphic =
     canGraphic && CAPSULE_GRAPHIC_MODES.includes(raw.graphic) ? raw.graphic : def.graphic;
+  const out = { density, graphic };
   if (slotKey === 'context') {
-    const hoverLegendMode = normalizeCapsuleContextHoverLegendMode(raw.hoverLegendMode);
-    return { density, graphic, hoverLegendMode };
+    out.hoverLegendMode = normalizeCapsuleContextHoverLegendMode(raw.hoverLegendMode);
   }
-  return { density, graphic };
+  if (CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)) {
+    out.quotaWindow = normalizeCapsuleQuotaWindow(raw.quotaWindow);
+  }
+  return out;
 }
 
 export function normalizeCapsuleSlotConfigs(raw) {
@@ -2302,8 +2337,14 @@ export function normalizeCapsuleSlotConfigs(raw) {
         ? normalizeCapsuleContextHoverLegendMode(val.hoverLegendMode)
         : undefined;
     const legendChanged = key === 'context' && hoverLegendMode !== def.hoverLegendMode;
-    if (density !== def.density || graphic !== def.graphic || legendChanged) {
-      out[key] = legendChanged ? { density, graphic, hoverLegendMode } : { density, graphic };
+    const hasQuotaWindow = CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(key);
+    const quotaWindow = hasQuotaWindow ? normalizeCapsuleQuotaWindow(val.quotaWindow) : undefined;
+    const windowChanged = hasQuotaWindow && quotaWindow !== def.quotaWindow;
+    if (density !== def.density || graphic !== def.graphic || legendChanged || windowChanged) {
+      const entry = { density, graphic };
+      if (legendChanged) entry.hoverLegendMode = hoverLegendMode;
+      if (windowChanged) entry.quotaWindow = quotaWindow;
+      out[key] = entry;
     }
   }
   return out;
@@ -2510,15 +2551,22 @@ export function getDefaultCliSlotConfig(slotKey) {
   const hasGaugeDefault =
     slotKey === 'context' ||
     slotKey === 'quota_auto' ||
+    slotKey === 'quota_current' ||
+    slotKey === 'gemini_quota' ||
+    slotKey === 'claude_quota' ||
     slotKey === 'gemini_5h' ||
     slotKey === 'gemini_weekly' ||
     slotKey === 'argon_weekly' ||
     slotKey === 'claude_5h' ||
     slotKey === 'claude_weekly';
-  return {
+  const base = {
     density: 'full',
     graphic: hasGaugeDefault ? 'pill' : 'text',
   };
+  if (CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)) {
+    base.quotaWindow = DEFAULT_CAPSULE_QUOTA_WINDOW;
+  }
+  return base;
 }
 
 export function resolveCliSlotConfig(slotKey, settings = null) {
@@ -2529,7 +2577,11 @@ export function resolveCliSlotConfig(slotKey, settings = null) {
   const canGraphic = CAPSULE_PCT_SLOT_KEYS.includes(slotKey);
   const graphic =
     canGraphic && CLI_GRAPHIC_MODES.includes(raw.graphic) ? raw.graphic : def.graphic;
-  return { density, graphic };
+  const out = { density, graphic };
+  if (CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey)) {
+    out.quotaWindow = normalizeCapsuleQuotaWindow(raw.quotaWindow);
+  }
+  return out;
 }
 
 export function normalizeCliSlotConfigs(raw) {
@@ -2544,8 +2596,11 @@ export function normalizeCliSlotConfigs(raw) {
     const canGraphic = CAPSULE_PCT_SLOT_KEYS.includes(key);
     const graphic =
       canGraphic && CLI_GRAPHIC_MODES.includes(val.graphic) ? val.graphic : def.graphic;
-    if (density !== def.density || graphic !== def.graphic) {
-      out[key] = { density, graphic };
+    const hasQuotaWindow = CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(key);
+    const quotaWindow = hasQuotaWindow ? normalizeCapsuleQuotaWindow(val.quotaWindow) : undefined;
+    const windowChanged = hasQuotaWindow && quotaWindow !== def.quotaWindow;
+    if (density !== def.density || graphic !== def.graphic || windowChanged) {
+      out[key] = windowChanged ? { density, graphic, quotaWindow } : { density, graphic };
     }
   }
   return out;

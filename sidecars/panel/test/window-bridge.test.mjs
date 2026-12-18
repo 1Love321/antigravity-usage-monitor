@@ -1907,19 +1907,19 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       opt.dispatchEvent({ type: 'click', stopPropagation() {} });
     };
 
-    // Light-click preview slot 0 ('tps') -> Gemini 5h; slot 2 ('context') -> Cost
+    // Light-click preview slot 0 ('tps') -> Gemini Quota; slot 2 ('context') -> Cost
     previewCapsuleSlots[0].dispatchEvent({ type: 'click', stopPropagation() {} });
     assert.equal(strCanvasMenuEl.hasAttribute('hidden'), false, 'Clicking preview capsule slot opens CanvasSlotMenu');
-    clickCanvasMenuOption('gemini_5h');
+    clickCanvasMenuOption('gemini_quota');
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(strCanvasMenuEl.hasAttribute('hidden'), true, 'Selecting option closes CanvasSlotMenu');
-    assert.equal(capSlots[0].getAttribute('data-metric'), 'gemini_5h');
+    assert.equal(capSlots[0].getAttribute('data-metric'), 'gemini_quota');
     assert.equal(capSlots[0].querySelector('.wm-slot-prefix')?.textContent, 'G5h');
-    assert.equal(readCapVal(capSlots[0].querySelector('.wm-quota-text')), '44%');
+    assert.equal(readCapVal(capSlots[0].querySelector('.wm-quota-text')), '44% · 周 26%');
     assert.equal(capSlots[0].querySelector('.wm-ring-fill')?.classList.contains('is-quota'), true);
-    assert.equal(previewCapsuleSlots[0].getAttribute('data-metric'), 'gemini_5h', 'Preview slot 0 mirrors gemini_5h');
+    assert.equal(previewCapsuleSlots[0].getAttribute('data-metric'), 'gemini_quota', 'Preview slot 0 mirrors gemini_quota');
     assert.equal(previewCapsuleSlots[0].querySelector('.wm-slot-prefix')?.textContent, 'G5h');
-    assert.equal(readCapVal(previewCapsuleSlots[0].querySelector('.wm-quota-text')), '64%', 'Preview slot 0 renders simulated gemini_5h');
+    assert.equal(readCapVal(previewCapsuleSlots[0].querySelector('.wm-quota-text')), '64% · 周 52%', 'Preview slot 0 renders simulated gemini_quota');
     assert.equal(capSlots[1].getAttribute('data-metric'), 'ttft');
     assert.equal(readCapVal(capSlots[1].children[0]), '0.85s');
 
@@ -1929,22 +1929,22 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(capSlots[2].getAttribute('data-metric'), 'cost');
     assert.equal(capSlots[2].children.length, 1, 'Ring SVG detached cleanly when slot leaves context');
     assert.equal(readCapVal(capSlots[2].children[0]), '$0.040');
-    assert.deepEqual(mockSettings.topbarCapsuleSlots, ['gemini_5h', 'ttft', 'cost']);
+    assert.deepEqual(mockSettings.topbarCapsuleSlots, ['gemini_quota', 'ttft', 'cost']);
 
-    // Light-click slot 1 ('ttft') and choose already-present 'gemini_5h' -> swaps in-place to ['ttft', 'gemini_5h', 'cost']
+    // Light-click slot 1 ('ttft') and choose already-present 'gemini_quota' -> swaps in-place to ['ttft', 'gemini_quota', 'cost']
     previewCapsuleSlots[1].dispatchEvent({ type: 'click', stopPropagation() {} });
     const swapOptEl = Array.from(strCanvasMenuEl.querySelectorAll('.select-option')).find(
-      (el) => el.getAttribute('data-value') === 'gemini_5h'
+      (el) => el.getAttribute('data-value') === 'gemini_quota'
     );
     assert.equal(swapOptEl?.classList.contains('is-swap-option'), true, 'Already-added metric shows swap affordance');
     swapOptEl.dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
-    assert.deepEqual(mockSettings.topbarCapsuleSlots, ['ttft', 'gemini_5h', 'cost']);
+    assert.deepEqual(mockSettings.topbarCapsuleSlots, ['ttft', 'gemini_quota', 'cost']);
     assert.equal(readCapVal(capSlots[0].children[0]), '0.85s');
     assert.equal(capSlots[1].querySelector('.wm-slot-prefix')?.textContent, 'G5h');
-    assert.equal(readCapVal(capSlots[1].querySelector('.wm-quota-text')), '44%');
+    assert.equal(readCapVal(capSlots[1].querySelector('.wm-quota-text')), '44% · 周 26%');
 
-    // Direct drag-to-reorder on the preview capsule bar itself: drag slot 0 ('ttft') right past slot 2 ('cost') -> ['gemini_5h', 'cost', 'ttft']
+    // Direct drag-to-reorder on the preview capsule bar itself: drag slot 0 ('ttft') right past slot 2 ('cost') -> ['gemini_quota', 'cost', 'ttft']
     assert.equal(
       previewCapsuleBar.classList.contains('is-slot-reorderable'),
       true,
@@ -1972,7 +1972,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(previewCapsuleBar.classList.contains('is-dragging-capsule'), true);
     assert.deepEqual(
       mockSettings.topbarCapsuleSlots,
-      ['ttft', 'gemini_5h', 'cost'],
+      ['ttft', 'gemini_quota', 'cost'],
       'Direct capsule drag does not spam settings API before pointerup'
     );
     mockDocument.dispatchEvent({ type: 'pointerup', clientX: 210, clientY: 24 });
@@ -1987,10 +1987,10 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(previewCapsuleBar.classList.contains('is-dragging-capsule'), false);
     assert.deepEqual(
       mockSettings.topbarCapsuleSlots,
-      ['gemini_5h', 'cost', 'ttft'],
+      ['gemini_quota', 'cost', 'ttft'],
       'Direct preview capsule drag persists new order once on pointerup'
     );
-    assert.equal(capSlots[0].getAttribute('data-metric'), 'gemini_5h');
+    assert.equal(capSlots[0].getAttribute('data-metric'), 'gemini_quota');
     assert.equal(capSlots[1].getAttribute('data-metric'), 'cost');
     assert.equal(capSlots[2].getAttribute('data-metric'), 'ttft');
 

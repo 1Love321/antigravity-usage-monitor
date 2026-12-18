@@ -43,6 +43,7 @@ import {
   normalizePromptCacheOverlayGlow,
 } from '../../../shared/settings-normalization.mjs';
 import {
+  applyHostSelectedModelToQuotas,
   evaluatePromptCacheAutoCompactStatus,
   evaluatePromptCacheStatus,
   formatPromptCacheContextSummary,
@@ -62,6 +63,7 @@ import {
   attachShadowStyles,
   computeCapsuleLayoutMode,
   computeCapsuleLayoutState,
+  readHostComposerSelectedModel,
   resolveHostChatAlertGeometry,
 } from './overlayHostAnchors.js';
 
@@ -853,6 +855,34 @@ export function mountWindowOverlay() {
       syncCapsuleSlotNodes(capsuleSlots, capsuleSeps, slotKeys, slotCtx);
     }
 
+    let cachedComposerModelBtn = null;
+    let lastHostSelectedModelText = '';
+    let hasDynamicQuotaSlot = false;
+    let lastModelFallbackScanAtMs = 0;
+    function syncHostSelectedModel({ renderIfChanged = true, allowFallbackScan = false } = {}) {
+      if (disposed || !hasDynamicQuotaSlot) return false;
+      let shouldFallback = allowFallbackScan;
+      if (shouldFallback && !cachedComposerModelBtn?.isConnected) {
+        const now = Date.now();
+        if (now - lastModelFallbackScanAtMs < 1200) {
+          shouldFallback = false;
+        } else {
+          lastModelFallbackScanAtMs = now;
+        }
+      }
+      const res = readHostComposerSelectedModel(capsuleHost, portalHost, cachedComposerModelBtn, {
+        allowFallbackScan: shouldFallback,
+      });
+      cachedComposerModelBtn = res.btn || null;
+      const nextText = String(res.text || '');
+      if (nextText === lastHostSelectedModelText) return false;
+      lastHostSelectedModelText = nextText;
+      if (renderIfChanged) {
+        renderCapsuleTelemetry();
+      }
+      return true;
+    }
+
     // --- 4. 实时遥测状态绑定（双胶囊与多会话/动态组件浮层就地更新，零硬编码、零布局跳动） ---
     function renderCapsuleTelemetry() {
       if (disposed) return;
@@ -865,6 +895,13 @@ export function mountWindowOverlay() {
       syncCapsuleOsAttr();
 
       const slotKeys = normalizeClientTopbarSlots(telemetry?.settings?.topbarCapsuleSlots);
+      hasDynamicQuotaSlot = slotKeys.some(
+        (key) => key === 'quota_auto' || key === 'quota_current'
+      );
+      if (!hasDynamicQuotaSlot) {
+        cachedComposerModelBtn = null;
+        lastHostSelectedModelText = '';
+      }
 
       if (!telemetry) {
         lastRunningCount = 0;
@@ -915,12 +952,24 @@ export function mountWindowOverlay() {
         overlayCtxAgentId
       );
       const overviewActive = overviewScopedConv || telemetry.activeConversation || {};
+      if (hasDynamicQuotaSlot) {
+        syncHostSelectedModel({ renderIfChanged: false, allowFallbackScan: true });
+      }
       const slotCtx = buildCapsuleSlotContext(telemetry, {
         scopedConv: capsuleScopedConv,
         overviewConv: overviewActive,
         ctxAgent,
         aggregated,
       });
+      if (lastHostSelectedModelText && slotCtx.quotas) {
+        const effectiveQuotas = applyHostSelectedModelToQuotas(
+          slotCtx.quotas,
+          lastHostSelectedModelText
+        );
+        if (effectiveQuotas !== slotCtx.quotas) {
+          slotCtx.quotas = effectiveQuotas;
+        }
+      }
       const {
         rawRunningList,
         runningCount,
@@ -1228,6 +1277,7 @@ export function mountWindowOverlay() {
     let hostDomObserver = null;
     let hostDomRafId = 0;
     scope.add(() => {
+      cachedComposerModelBtn = null;
       if (!hostDomRafId) return;
       const cancelRaf =
         typeof window.cancelAnimationFrame === 'function'
@@ -1242,6 +1292,7 @@ export function mountWindowOverlay() {
     function flushHostDomMutationCheck() {
       if (disposed) return;
       syncHostRouteIfChanged();
+      syncHostSelectedModel({ renderIfChanged: true, allowFallbackScan: false });
       if (!theme.hasObservedWorkbench()) {
         ensureWorkbenchThemeObserved();
       }
@@ -1302,6 +1353,12 @@ export function mountWindowOverlay() {
         panels.tooltipOpen ||
         panels.multiOpen ||
         !cacheAlertToastEl.hasAttribute('hidden')
+      ) {
+        return false;
+      }
+      if (
+        cachedComposerModelBtn?.isConnected &&
+        records.some((r) => r?.target && cachedComposerModelBtn.contains?.(r.target))
       ) {
         return false;
       }
@@ -1381,6 +1438,7 @@ export function mountWindowOverlay() {
     const watchdogTimer = setInterval(() => {
       if (disposed) return;
       syncHostRouteIfChanged();
+      syncHostSelectedModel({ renderIfChanged: true, allowFallbackScan: true });
       ensureWorkbenchThemeObserved();
       const dock = resolveRuntimeDockTarget();
       if (!isDockPlacementSynced(dock)) {

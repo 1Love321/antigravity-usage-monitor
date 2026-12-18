@@ -9,7 +9,10 @@ import {
 } from '../../core/formatters.js';
 import { resolveSpecificQuotaSlotSummary } from '../../registries/metricRegistry.js';
 import { t } from '../../i18n/index.js';
-import { resolveCliSlotConfig } from '../../../shared/settings-normalization.mjs';
+import {
+  CAPSULE_QUOTA_WINDOW_SLOT_KEYS,
+  resolveCliSlotConfig,
+} from '../../../shared/settings-normalization.mjs';
 
 function stageToneForCli(stage, fallbackTone = 'normal') {
   if (!stage || stage.stageIndex < 0) return { tone: fallbackTone, customHex: '' };
@@ -117,6 +120,9 @@ export function formatCliPreviewSlot(slotKey, slotCtx) {
       };
     }
     case 'quota_auto':
+    case 'quota_current':
+    case 'gemini_quota':
+    case 'claude_quota':
     case 'gemini_5h':
     case 'gemini_weekly':
     case 'argon_weekly':
@@ -124,21 +130,34 @@ export function formatCliPreviewSlot(slotKey, slotCtx) {
     case 'claude_weekly': {
       const fallbackMap = {
         quota_auto: 64,
+        quota_current: 52,
+        gemini_quota: 52,
+        claude_quota: 32,
         gemini_5h: 64,
         gemini_weekly: 52,
         argon_weekly: 42,
         claude_5h: 32,
         claude_weekly: 59,
       };
+      const isUnifiedSlot = CAPSULE_QUOTA_WINDOW_SLOT_KEYS.includes(slotKey);
+      const dynamicSummary = isUnifiedSlot
+        ? resolveSpecificQuotaSlotSummary(quotas, slotKey, slotCfg.quotaWindow)
+        : null;
       const prefixMap = {
         quota_auto: t('fmt.cliQuotaAuto'),
+        quota_current: `${dynamicSummary?.poolPrefix || 'G5h'} `,
+        gemini_quota: `${dynamicSummary?.poolPrefix || 'G5h'} `,
+        claude_quota: `${dynamicSummary?.poolPrefix || 'C5h'} `,
         gemini_5h: 'G5h ',
         gemini_weekly: `G${wkCompact} `,
-        argon_weekly: `A${wkCompact} `,
+        argon_weekly: `${dynamicSummary?.poolPrefix || `A${wkCompact}`} `,
         claude_5h: 'C5h ',
         claude_weekly: `C${wkCompact} `,
       };
-      const pct = quotaPct(slotKey, fallbackMap[slotKey] ?? 60);
+      const pct =
+        dynamicSummary && Number.isFinite(dynamicSummary.roundedPct)
+          ? dynamicSummary.roundedPct
+          : quotaPct(slotKey, fallbackMap[slotKey] ?? 60);
       const st = stageToneForCli(
         resolveMetricStageStyle('quota', pct, settings, { isRemainingPct: true }),
         'good'
@@ -146,9 +165,13 @@ export function formatCliPreviewSlot(slotKey, slotCtx) {
       if (isCompact && showBar) {
         return { prefix: '', text: '', ...st, pillPct: pct };
       }
+      const displayText = isCompact
+        ? dynamicSummary?.compactText || (slotKey === 'quota_current' ? '64/52' : String(pct))
+        : dynamicSummary?.fullText ||
+          (slotKey === 'quota_current' ? `64% · ${wkCompact} 52%` : `${pct}%`);
       return {
         prefix: isCompact ? '' : prefixMap[slotKey] || '',
-        text: isCompact ? String(pct) : `${pct}%`,
+        text: displayText,
         ...st,
         pillPct: showBar ? pct : null,
       };

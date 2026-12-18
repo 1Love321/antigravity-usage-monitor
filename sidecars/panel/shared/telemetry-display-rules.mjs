@@ -203,10 +203,278 @@ function isArgonPoolObject(pool) {
   return /\bargon\b/i.test(String(pool.poolKey || pool.poolLabel || pool.family || ''));
 }
 
+function isCarbonPoolObject(pool) {
+  if (!pool || typeof pool !== 'object') return false;
+  if (pool.poolKey === 'Carbon' || pool.family === 'Carbon') return true;
+  return /\bcarbon\b/i.test(String(pool.poolKey || pool.poolLabel || pool.family || ''));
+}
+
+function isStandardGeminiPoolObject(pool) {
+  if (!pool || typeof pool !== 'object') return false;
+  if (pool.poolKey === 'Gemini' || pool.family === 'Gemini') return true;
+  const label = String(pool.poolKey || pool.poolLabel || pool.family || '');
+  return /gemini/i.test(label) && !isArgonPoolObject(pool) && !isCarbonPoolObject(pool);
+}
+
 function isClaudePoolObject(pool) {
   if (!pool || typeof pool !== 'object') return false;
   if (pool.poolKey === 'Claude & GPT' || pool.family === 'Claude & GPT') return true;
   return isThirdPartyPoolText(pool.poolKey || pool.poolLabel || pool.family || '');
+}
+
+function resolveQuotaPoolPrefixLetter(pool) {
+  if (!pool || typeof pool !== 'object') return '';
+  if (isClaudePoolObject(pool)) return 'C';
+  if (isArgonPoolObject(pool)) return 'A';
+  const label = String(pool.poolKey || pool.poolLabel || pool.family || '');
+  if (/gemini|carbon|neon|flash|pro/i.test(label)) return 'G';
+  return '';
+}
+
+/**
+ * 根据宿主输入框当前选中的模型文本解析对应的官方配额池键（`Gemini` / `Argon` / `Carbon` / `Claude & GPT`）。
+ *
+ * @param {string} rawText
+ * @param {object|null|undefined} [quotas]
+ * @returns {string}
+ */
+export function resolveQuotaPoolKeyFromModelText(rawText, quotas = null) {
+  const clean = String(rawText || '').trim();
+  if (!clean) return '';
+  const pools = Array.isArray(quotas?.pools) ? quotas.pools : [];
+  if (
+    /\b(?:claude|sonnet|opus|haiku|fable|gpt|chatgpt|openai|o[134](?:[-_\s]|$)|llama|deepseek|qwen|mistral|oss)\b/i.test(
+      clean
+    )
+  ) {
+    return 'Claude & GPT';
+  }
+  if (/\bcarbon\b/i.test(clean)) {
+    return pools.some(isCarbonPoolObject) ? 'Carbon' : 'Gemini';
+  }
+  if (/\bargon\b/i.test(clean)) {
+    return pools.some(isArgonPoolObject) ? 'Argon' : 'Gemini';
+  }
+  if (/\b(?:gemini|neon|hydrogen|helix|flash|pro|orchestrator)\b/i.test(clean)) {
+    return 'Gemini';
+  }
+  return '';
+}
+
+/**
+ * 若宿主输入框当前选中了不同配额池的模型，在不修改原对象的前提下生成覆盖 `activePool` 的轻量视图，
+ * 让 `quota_5h` / `quota_weekly` / `quota_auto` 在发消息前就能即时切换，同时保留完整 `pools` 供悬停查看。
+ *
+ * @param {object|null|undefined} quotas
+ * @param {string} selectedModelText
+ * @returns {object|null|undefined}
+ */
+export function applyHostSelectedModelToQuotas(quotas, selectedModelText) {
+  if (!quotas || typeof quotas !== 'object' || !selectedModelText) return quotas;
+  const targetPoolKey = resolveQuotaPoolKeyFromModelText(selectedModelText, quotas);
+  if (!targetPoolKey) return quotas;
+  const pools = Array.isArray(quotas.pools) ? quotas.pools : [];
+  let matched = null;
+  if (targetPoolKey === 'Claude & GPT') {
+    matched = pools.find(isClaudePoolObject) || null;
+  } else if (targetPoolKey === 'Argon') {
+    matched = pools.find(isArgonPoolObject) || null;
+  } else if (targetPoolKey === 'Carbon') {
+    matched = pools.find(isCarbonPoolObject) || null;
+  } else if (targetPoolKey === 'Gemini') {
+    matched =
+      pools.find(isStandardGeminiPoolObject) ||
+      pools.find((p) => !isClaudePoolObject(p) && hasPoolQuotaNumbers(p)) ||
+      null;
+  }
+  if (!matched) return quotas;
+  const curPool = quotas.activePool;
+  if (
+    curPool &&
+    (curPool === matched ||
+      (curPool.poolKey && matched.poolKey && curPool.poolKey === matched.poolKey))
+  ) {
+    return quotas;
+  }
+  return {
+    ...quotas,
+    activePool: matched,
+  };
+}
+
+function buildPoolWindowDetail(pool, windowTag, pct, fallbackLabel = '') {
+  if (pct == null || !Number.isFinite(Number(pct))) return null;
+  return {
+    roundedPct: Math.max(0, Math.min(100, Math.round(Number(pct)))),
+    prefixLetter: resolveQuotaPoolPrefixLetter(pool),
+    poolKey: String(pool?.poolKey || pool?.family || ''),
+    poolLabel: String(pool?.poolLabel || pool?.family || fallbackLabel || ''),
+    windowTag,
+  };
+}
+
+function resolveTargetPoolForQuotaSlot(quotas, slotKey) {
+  if (!quotas || typeof quotas !== 'object') return null;
+  const pools = Array.isArray(quotas.pools) ? quotas.pools : [];
+  const activePool = quotas.activePool || null;
+
+  if (slotKey === 'gemini_quota') {
+    const stdGemini = pools.find(isStandardGeminiPoolObject);
+    if (stdGemini && hasPoolQuotaNumbers(stdGemini)) return stdGemini;
+    if (isStandardGeminiPoolObject(activePool) && hasPoolQuotaNumbers(activePool)) {
+      return activePool;
+    }
+    return stdGemini || null;
+  }
+
+  if (slotKey === 'claude_quota') {
+    const claudePool = pools.find(isClaudePoolObject);
+    if (claudePool && hasPoolQuotaNumbers(claudePool)) return claudePool;
+    if (isClaudePoolObject(activePool) && hasPoolQuotaNumbers(activePool)) {
+      return activePool;
+    }
+    return claudePool || null;
+  }
+
+  if (slotKey === 'argon_weekly') {
+    const argonPool = pools.find(isArgonPoolObject);
+    if (argonPool && hasPoolQuotaNumbers(argonPool)) return argonPool;
+    if (isArgonPoolObject(activePool) && hasPoolQuotaNumbers(activePool)) {
+      return activePool;
+    }
+    return argonPool || null;
+  }
+
+  if (slotKey === 'quota_current') {
+    if (activePool && hasPoolQuotaNumbers(activePool)) return activePool;
+    const stdGemini = pools.find((p) => isStandardGeminiPoolObject(p) && hasPoolQuotaNumbers(p));
+    if (stdGemini) return stdGemini;
+    const claudePool = pools.find((p) => isClaudePoolObject(p) && hasPoolQuotaNumbers(p));
+    if (claudePool) return claudePool;
+    return pools.find(hasPoolQuotaNumbers) || null;
+  }
+
+  return null;
+}
+
+/**
+ * 检测指定配额槽位当前可用的时间窗口能力（是否有 5h、是否有周限、是否具备多窗可切换）。
+ * 仅在 `hasMultipleWindows === true` 时才向用户展示「5h / 周 / 5h + 周」切换选项，
+ * 避免仅含周限的配额池（如 Pro Argon）出现无效的 5h 选项。
+ *
+ * @param {string} slotKey
+ * @param {object|null|undefined} quotas
+ * @returns {{ has5h: boolean, hasWeekly: boolean, hasMultipleWindows: boolean }}
+ */
+export function resolveQuotaSlotWindowCapabilities(slotKey, quotas = null) {
+  const hasLiveData = hasAnyAvailableQuotaPool(quotas);
+  if (!hasLiveData) {
+    if (slotKey === 'argon_weekly') {
+      return { has5h: false, hasWeekly: true, hasMultipleWindows: false };
+    }
+    if (slotKey === 'quota_current' || slotKey === 'gemini_quota' || slotKey === 'claude_quota') {
+      return { has5h: true, hasWeekly: true, hasMultipleWindows: true };
+    }
+    return { has5h: false, hasWeekly: false, hasMultipleWindows: false };
+  }
+
+  if (slotKey === 'quota_current') {
+    const pools = Array.isArray(quotas?.pools) ? quotas.pools : [];
+    const activePool = quotas?.activePool || null;
+    const candidates = [...pools];
+    if (activePool && !candidates.includes(activePool)) candidates.push(activePool);
+    let has5h = false;
+    let hasWeekly = false;
+    for (const p of candidates) {
+      if (!p || p.isAvailable === false) continue;
+      if (readPool5hRemainingPct(p) != null) has5h = true;
+      if (readPoolWeeklyRemainingPct(p) != null) hasWeekly = true;
+    }
+    if (!hasWeekly && readPool5hRemainingPct(quotas?.weekly) != null) {
+      hasWeekly = true;
+    }
+    return { has5h, hasWeekly, hasMultipleWindows: has5h && hasWeekly };
+  }
+
+  if (slotKey === 'gemini_quota' || slotKey === 'claude_quota' || slotKey === 'argon_weekly') {
+    const pool = resolveTargetPoolForQuotaSlot(quotas, slotKey);
+    const has5h = readPool5hRemainingPct(pool) != null;
+    const hasWeekly = readPoolWeeklyRemainingPct(pool) != null;
+    return { has5h, hasWeekly, hasMultipleWindows: has5h && hasWeekly };
+  }
+
+  return { has5h: false, hasWeekly: false, hasMultipleWindows: false };
+}
+
+/**
+ * 解析统一配额槽位（`quota_current` / `gemini_quota` / `claude_quota` / `argon_weekly`）
+ * 按目标窗口模式（`both` / `5h` / `weekly`）过滤后的实际展示数据。
+ * 严格只读取目标池自身实际拥有的时间窗：若池子仅有周限（如 Pro Argon），不会伪造 5h，
+ * 即使用户选了 `5h` 或 `both` 也会自动收口为该池实际可用的周限窗口。
+ *
+ * @param {object|null|undefined} quotas
+ * @param {'quota_current'|'gemini_quota'|'claude_quota'|'argon_weekly'} slotKey
+ * @param {'both'|'5h'|'weekly'} [quotaWindow='both']
+ * @returns {{ d5h: object|null, dWk: object|null, tightestPct: number, effectiveWindow: 'both'|'5h'|'weekly', has5h: boolean, hasWeekly: boolean } | null}
+ */
+export function resolveQuotaSlotPair(quotas, slotKey, quotaWindow = 'both') {
+  if (!quotas || typeof quotas !== 'object') return null;
+  const pool = resolveTargetPoolForQuotaSlot(quotas, slotKey);
+  let own5h = pool ? buildPoolWindowDetail(pool, '5h', readPool5hRemainingPct(pool)) : null;
+  let ownWk = pool ? buildPoolWindowDetail(pool, 'weekly', readPoolWeeklyRemainingPct(pool)) : null;
+
+  if (!own5h && !ownWk && slotKey === 'quota_current') {
+    const legacyWk = readPool5hRemainingPct(quotas.weekly);
+    if (legacyWk != null) {
+      ownWk = buildPoolWindowDetail(
+        { family: quotas.weekly?.poolFamily || '' },
+        'weekly',
+        legacyWk,
+        quotas.weekly?.poolFamily || ''
+      );
+    }
+  }
+  if (!own5h && !ownWk) return null;
+
+  const has5h = Boolean(own5h);
+  const hasWeekly = Boolean(ownWk);
+  const pref = quotaWindow === '5h' || quotaWindow === 'weekly' ? quotaWindow : 'both';
+
+  let d5h = null;
+  let dWk = null;
+  if (pref === '5h') {
+    if (own5h) d5h = own5h;
+    else dWk = ownWk;
+  } else if (pref === 'weekly') {
+    if (ownWk) dWk = ownWk;
+    else d5h = own5h;
+  } else {
+    d5h = own5h;
+    dWk = ownWk;
+  }
+
+  const pcts = [];
+  if (d5h) pcts.push(d5h.roundedPct);
+  if (dWk) pcts.push(dWk.roundedPct);
+  const effectiveWindow = d5h && dWk ? 'both' : d5h ? '5h' : 'weekly';
+  return {
+    d5h,
+    dWk,
+    tightestPct: Math.min(...pcts),
+    effectiveWindow,
+    has5h,
+    hasWeekly,
+  };
+}
+
+/**
+ * 解析合并单槽位「当前模型额度」（`quota_current`）的 5h + 周限双数值和前缀归属。
+ *
+ * @param {object|null|undefined} quotas
+ * @param {'both'|'5h'|'weekly'} [quotaWindow='both']
+ */
+export function resolveCurrentModelQuotaPair(quotas, quotaWindow = 'both') {
+  return resolveQuotaSlotPair(quotas, 'quota_current', quotaWindow);
 }
 
 function hasPoolQuotaNumbers(pool) {
@@ -274,7 +542,7 @@ export function hasArgonWeeklyQuotaPool(quotas) {
  * @param {string} slotKey
  * @returns {number|null}
  */
-export function resolveCapsuleQuotaSlotPct(quotas, slotKey) {
+export function resolveCapsuleQuotaSlotPct(quotas, slotKey, quotaWindow = 'both') {
   if (!quotas || typeof quotas !== 'object') return null;
   const pools = Array.isArray(quotas.pools) ? quotas.pools : [];
   const activePool = quotas.activePool || null;
@@ -306,14 +574,14 @@ export function resolveCapsuleQuotaSlotPct(quotas, slotKey) {
     return Math.max(0, Math.min(100, Math.round(Math.min(...candidates))));
   }
 
-  if (slotKey === 'argon_weekly') {
-    const argonPool = pools.find(isArgonPoolObject);
-    let argonPct = readPoolWeeklyRemainingPct(argonPool);
-    if (argonPct == null && isArgonPoolObject(activePool)) {
-      argonPct = readPoolWeeklyRemainingPct(activePool);
-    }
-    if (argonPct == null || !Number.isFinite(argonPct)) return null;
-    return Math.max(0, Math.min(100, Math.round(argonPct)));
+  if (
+    slotKey === 'quota_current' ||
+    slotKey === 'gemini_quota' ||
+    slotKey === 'claude_quota' ||
+    slotKey === 'argon_weekly'
+  ) {
+    const pair = resolveQuotaSlotPair(quotas, slotKey, quotaWindow);
+    return pair ? pair.tightestPct : null;
   }
 
   const isClaude = slotKey.startsWith('claude_');
