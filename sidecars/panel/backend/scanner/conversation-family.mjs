@@ -429,6 +429,9 @@ export async function finalizeScannerConversations({
   const conversations = [];
 
   for (const conv of rawConversations) {
+    if (conv.probedRequestedOnly && !getEntry(conv.cascadeId)) {
+      continue;
+    }
     const cid = conv.cascadeId.toLowerCase();
     const rootId = (conv.rootConversationId || conv.parentConversationId || '').toLowerCase();
     const rootTarget = byId.get(rootId);

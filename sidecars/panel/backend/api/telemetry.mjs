@@ -756,7 +756,7 @@ export async function executeTelemetryAction(data, opts = {}) {
     startMs: sanitizePositiveFiniteMs(data?.startMs),
     endMs: sanitizePositiveFiniteMs(data?.endMs),
     ...(scope ? { scope } : {}),
-    ...(!isRemote &&
+    ...(!epCtx.isTrueRemote &&
     (scope === '' || scope === 'conversation' || isLocalBackgroundRebuildActive())
       ? { progressiveLocalSync: true }
       : {}),
@@ -828,10 +828,11 @@ export function executeRebuildCacheAction(data = undefined, opts = {}) {
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
   }
+  const isTrueRemote = epCtx.isTrueRemote === true;
   const liveCascadeIds = collectAuthoritativeLiveCascadeIds(
-    epCtx.isRemote ? epCtx.endpoint : null
+    isTrueRemote ? epCtx.endpoint : null
   );
-  const ok = epCtx.isRemote
+  const ok = isTrueRemote
     ? clearRemoteEndpointCaches(epCtx.id, { liveCascadeIds })
     : clearRuntimeCaches({ liveCascadeIds, preserveFreshSummaryMemo: true });
   if (!ok) {
@@ -843,6 +844,9 @@ export function executeRebuildCacheAction(data = undefined, opts = {}) {
       body: JSON.stringify({ ok: false, error: 'Failed to clear trajectory cache' }),
     };
   }
+  if (epCtx.isLocalVsCode) {
+    clearRemoteEndpointCaches(epCtx.id, { liveCascadeIds });
+  }
   inFlightRequests.clear();
   displayConversationLists.delete(epCtx.id);
   const cachePrefix = `${epCtx.id}::`;
@@ -851,12 +855,24 @@ export function executeRebuildCacheAction(data = undefined, opts = {}) {
       displayStepsCache.delete(key);
     }
   }
+  if (epCtx.isLocalVsCode) {
+    displayConversationLists.delete(LOCAL_ENDPOINT_ID);
+    const localPrefix = `${LOCAL_ENDPOINT_ID}::`;
+    for (const key of Array.from(displayStepsCache.keys())) {
+      if (key.startsWith(localPrefix)) {
+        displayStepsCache.delete(key);
+      }
+    }
+  }
   const liveCount = liveCascadeIds instanceof Set ? liveCascadeIds.size : 0;
-  clearScannerRuntimeMemos(epCtx.isRemote ? epCtx.id : null, {
+  clearScannerRuntimeMemos(isTrueRemote ? epCtx.id : null, {
     totalHint: liveCount,
-    armed: !epCtx.isRemote && liveCount > 0,
+    armed: !isTrueRemote && liveCount > 0,
   });
   clearTelemetryBuilderMemo(epCtx.id);
+  if (epCtx.isLocalVsCode) {
+    clearTelemetryBuilderMemo(LOCAL_ENDPOINT_ID);
+  }
   return {
     ok: true,
     status: 200,

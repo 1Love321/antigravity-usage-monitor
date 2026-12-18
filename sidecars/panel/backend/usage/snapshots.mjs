@@ -18,7 +18,7 @@ import {
 import { formatUpstreamModelId } from '../pricing/model-pricing.mjs';
 import { computeModelHourlyCongestionScore } from '../../shared/telemetry-display-rules.mjs';
 import { normalizeWorkspaceBucket } from '../../shared/workspace-uri.mjs';
-import { getEndpointCacheStore } from '../upstream/endpoints.mjs';
+import { getEndpointCacheStore, isTrueRemoteEndpoint } from '../upstream/endpoints.mjs';
 import { loadExternalDeepStatsCache } from '../sources/external-stats.mjs';
 
 export { normalizeWorkspaceBucket };
@@ -64,7 +64,7 @@ export function getStepsTimeBounds(steps) {
 }
 
 export function collectUsageEntriesToAggregate(familySet, endpoint = null) {
-  const isRemote = Boolean(endpoint && endpoint.isRemote);
+  const isRemote = isTrueRemoteEndpoint(endpoint);
   const cacheStore = getEndpointCacheStore(endpoint);
 
   // 构建大小写归一化的内存缓存与跨端深层缓存索引，彻底杜绝 `${appSource}:${cascadeId}` 键不匹配导致的双倍重复计费

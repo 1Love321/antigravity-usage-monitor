@@ -12,7 +12,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, posix as posixPath, win32 as winPath } from 'node:path';
-import { DAEMON_DIRS, lsRuntimeEndpoint, setLsRuntimeEndpoint } from '../core/environment.mjs';
+import { CSRF_TOKEN, DAEMON_DIRS, LS_ADDR, lsRuntimeEndpoint, setLsRuntimeEndpoint } from '../core/environment.mjs';
 import { resolveSharedGeminiBaseDir } from '../core/paths.mjs';
 
 const LS_DISC_COOLDOWN_MS = 4000;
@@ -171,11 +171,32 @@ async function readLinuxProcListeningPorts(pid, customProcFs = null) {
   }
 }
 
+function parsePreferredEndpointTarget(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const rawAddr = String(entry.addr || '').trim();
+  const csrfToken = String(entry.csrfToken || '').trim();
+  if (!rawAddr || !csrfToken || rawAddr === 'test.invalid') return null;
+  const isHttps = /^https:\/\//i.test(rawAddr);
+  const cleanAddr = rawAddr.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  const match = cleanAddr.match(/:(\d{1,5})$/);
+  const port = match ? Number(match[1]) : 0;
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return null;
+  return {
+    port,
+    csrfToken,
+    protos: isHttps ? ['https', 'http'] : ['http', 'https'],
+  };
+}
+
 export function readHubDaemonCandidates(
   daemonDirs,
   preferredPids = new Set(),
-  isPidAliveFn = defaultIsLsPidAlive
+  isPidAliveFn = defaultIsLsPidAlive,
+  preferredEndpoints = null
 ) {
+  const preferredTargets = Array.isArray(preferredEndpoints)
+    ? preferredEndpoints.map(parsePreferredEndpointTarget).filter(Boolean)
+    : [];
   const candidates = [];
   const seenKeys = new Set();
   for (const dir of Array.isArray(daemonDirs) ? daemonDirs : []) {
@@ -214,7 +235,12 @@ export function readHubDaemonCandidates(
         const dedupKey = `${pid}:${httpPort}:${httpsPort}:${csrfToken}`;
         if (seenKeys.has(dedupKey)) continue;
         seenKeys.add(dedupKey);
-        const priority = preferredPids.has(pid) ? 115 : 95;
+        const matchesPreferredEndpoint = preferredTargets.some(
+          (pref) =>
+            pref.csrfToken === csrfToken &&
+            (pref.port === httpPort || pref.port === httpsPort)
+        );
+        const priority = matchesPreferredEndpoint ? 125 : preferredPids.has(pid) ? 115 : 95;
         candidates.push({
           pid,
           priority,
@@ -431,6 +457,7 @@ export async function discoverAntigravityLsEndpoint(options = {}) {
   const {
     ppid = Number(process?.ppid || 0),
     ancestorPids = [],
+    preferredEndpoints = [],
     platform = process?.platform || 'win32',
     daemonDirs = options.execCmdFn ? [] : DAEMON_DIRS,
     isPidAliveFn = defaultIsLsPidAlive,
@@ -448,16 +475,45 @@ export async function discoverAntigravityLsEndpoint(options = {}) {
   );
 
   // 1. 优先探测 ~/.gemini/<product>/daemon/hub_*.json 守护端点描述文件（零外部进程开销）
-  const daemonCandidates = readHubDaemonCandidates(daemonDirs, preferredPids, isPidAliveFn);
+  const daemonCandidates = readHubDaemonCandidates(
+    daemonDirs,
+    preferredPids,
+    isPidAliveFn,
+    preferredEndpoints
+  );
   const probedDaemonKeys = new Set();
-  for (const cand of daemonCandidates) {
+  const preferredTargets = Array.isArray(preferredEndpoints)
+    ? preferredEndpoints.map(parsePreferredEndpointTarget).filter(Boolean)
+    : [];
+  const probeDaemonCand = async (cand) => {
     for (const target of cand.targets) {
-      probedDaemonKeys.add(`${target.port}:${cand.csrfToken}`);
+      const targetKey = `${target.port}:${cand.csrfToken}`;
+      if (probedDaemonKeys.has(targetKey)) continue;
+      probedDaemonKeys.add(targetKey);
       const verified = await probeLsCandidate(target.port, cand.csrfToken, fetchFn, target.protos);
       if (verified) {
         return { ...verified, pid: cand.pid };
       }
     }
+    return null;
+  };
+  for (const cand of daemonCandidates) {
+    if (cand.priority < 125) break;
+    const hit = await probeDaemonCand(cand);
+    if (hit) return hit;
+  }
+  for (const pref of preferredTargets) {
+    const prefKey = `${pref.port}:${pref.csrfToken}`;
+    if (probedDaemonKeys.has(prefKey)) continue;
+    probedDaemonKeys.add(prefKey);
+    const verified = await probeLsCandidate(pref.port, pref.csrfToken, fetchFn, pref.protos);
+    if (verified) {
+      return { ...verified, pid: 0 };
+    }
+  }
+  for (const cand of daemonCandidates) {
+    const hit = await probeDaemonCand(cand);
+    if (hit) return hit;
   }
 
   // 2. 回退枚举操作系统进程并解析监听端口
@@ -540,14 +596,34 @@ export async function ensureLsEndpointDiscovered({
     .map((s) => Number(s.trim()))
     .filter((n) => Number.isInteger(n) && n > 0);
 
+  const preferredEndpoints = [];
+  if (LS_ADDR && CSRF_TOKEN) {
+    preferredEndpoints.push({ addr: LS_ADDR, csrfToken: CSRF_TOKEN });
+  }
+  if (
+    lsRuntimeEndpoint.addr &&
+    lsRuntimeEndpoint.csrfToken &&
+    (lsRuntimeEndpoint.addr !== LS_ADDR || lsRuntimeEndpoint.csrfToken !== CSRF_TOKEN)
+  ) {
+    preferredEndpoints.push({
+      addr: lsRuntimeEndpoint.baseUrl || lsRuntimeEndpoint.addr,
+      csrfToken: lsRuntimeEndpoint.csrfToken,
+    });
+  }
+
   lsDiscoveryState.lastAttemptMs = now;
   lsDiscoveryState.inFlight = (async () => {
     try {
       const found = await discoverAntigravityLsEndpoint({
         ancestorPids: [...envHintPids, ...ancestorPids],
+        preferredEndpoints,
       });
       if (found && found.addr && found.csrfToken) {
-        setLsRuntimeEndpoint(found.addr, found.csrfToken, { isDynamic: true });
+        const keepStatic =
+          Boolean(LS_ADDR && CSRF_TOKEN) &&
+          found.addr.replace(/^https?:\/\//i, '') === LS_ADDR &&
+          found.csrfToken === CSRF_TOKEN;
+        setLsRuntimeEndpoint(found.addr, found.csrfToken, { isDynamic: !keepStatic });
         return true;
       }
       return Boolean(lsRuntimeEndpoint.baseUrl);
