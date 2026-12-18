@@ -113,7 +113,7 @@ function getDisplayCurrencyOptions(fxStatus = null) {
     {
       value: DEFAULT_DISPLAY_CURRENCY,
       label: autoLabel,
-      shortLabel: autoRateStr ? `${autoLabel} · 1 USD ≈ ${autoRateStr}` : autoLabel,
+      shortLabel: autoLabel,
       subLabel: autoCaption,
       meta: autoRateStr ? `≈ ${autoRateStr}` : '',
       title: autoCaption,
@@ -142,7 +142,7 @@ function getDisplayCurrencyOptions(fxStatus = null) {
     opts.push({
       value: code,
       label,
-      shortLabel: `${code} (${sym}) · 1 USD ≈ ${rateStr}`,
+      shortLabel: `${code} (${sym})`,
       subLabel: caption,
       meta: `≈ ${rateStr}`,
       title: caption,

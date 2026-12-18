@@ -6268,9 +6268,6 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'settings.oth.proxyModeOff': '关闭',
 'settings.oth.proxyModeSystem': '跟随系统',
 'settings.oth.proxyModeManual': '手动',
-'settings.oth.proxyPluginActive': '插件已代理：{url}',
-'settings.oth.proxyPluginDirect': '插件未代理（直连）',
-'settings.oth.proxyPluginSystemMissing': '插件未代理（无系统代理）',
 'settings.oth.proxySystemMissing': '未检测到已启用的系统代理，请检查代理软件或改用手动模式',
 'settings.oth.proxyServerLabel': '代理服务器',
 'settings.oth.proxyProtocolAria': '代理协议',
@@ -6315,7 +6312,7 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'settings.oth.maintTitle': '缓存与重置',
 'settings.oth.cacheLabel': '本地轨迹缓存',
 'settings.oth.cacheDesc': '清空内存与磁盘步骤解析缓存并立即重扫全部会话',
-'settings.oth.rebuildBtn': '重建本地轨迹缓存',
+'settings.oth.rebuildBtn': '重建缓存',
 'settings.oth.rebuildingBtn': '重建中…',
 'settings.oth.rebuildingProgress': '重建中 ({completed}/{total})…',
 'settings.oth.rebuildDone': '本地轨迹缓存已重建',
@@ -6679,8 +6676,6 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'settings.str.stageTitle': '全局阶段颜色',
 'settings.str.stageContextTitle': '上下文占比阶段颜色',
 'settings.str.stageQuotaTitle': '额度占比阶段颜色',
-'settings.str.stageGlobalTag': '全局生效',
-'settings.str.stageGlobalHint': '修改后同步影响胶囊、悬浮窗、总览、调用明细与 CLI',
 'settings.str.stageCountAria': '色阶档位数量',
 'settings.str.stageCount3': '3 档',
 'settings.str.stageCount4': '4 档',
@@ -8273,9 +8268,6 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "settings.oth.proxyModeOff": "關閉",
 "settings.oth.proxyModeSystem": "跟隨系統",
 "settings.oth.proxyModeManual": "手動",
-"settings.oth.proxyPluginActive": "外掛已代理：{url}",
-"settings.oth.proxyPluginDirect": "外掛未代理（直連）",
-"settings.oth.proxyPluginSystemMissing": "外掛未代理（無系統代理）",
 "settings.oth.proxySystemMissing": "未偵測到已啟用的系統代理，請檢查代理軟體或改用手動模式",
 "settings.oth.proxyServerLabel": "代理伺服器",
 "settings.oth.proxyProtocolAria": "代理協定",
@@ -8320,7 +8312,7 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "settings.oth.maintTitle": "快取與重設",
 "settings.oth.cacheLabel": "本機軌跡快取",
 "settings.oth.cacheDesc": "清除記憶體與磁碟中的步驟解析快取，並立即重新掃描全部對話記錄",
-"settings.oth.rebuildBtn": "重建本機軌跡快取",
+"settings.oth.rebuildBtn": '重建快取',
 "settings.oth.rebuildingBtn": "重建中…",
 "settings.oth.rebuildingProgress": "重建中 ({completed}/{total})…",
 "settings.oth.rebuildDone": "本機軌跡快取已重建",
@@ -8680,8 +8672,6 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 'settings.str.stageTitle': '全域階段顏色',
 'settings.str.stageContextTitle': '上下文佔比階段顏色',
 'settings.str.stageQuotaTitle': '額度佔比階段顏色',
-'settings.str.stageGlobalTag': '全域生效',
-'settings.str.stageGlobalHint': '修改後同步影響膠囊、懸浮窗、總覽、呼叫明細與 CLI',
 'settings.str.stageCountAria': '色階檔位數量',
 'settings.str.stageCount3': '3 檔',
 'settings.str.stageCount4': '4 檔',
@@ -10294,9 +10284,6 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'settings.oth.proxyModeOff': 'Off',
 'settings.oth.proxyModeSystem': 'System',
 'settings.oth.proxyModeManual': 'Manual',
-'settings.oth.proxyPluginActive': 'Plugin proxied: {url}',
-'settings.oth.proxyPluginDirect': 'Plugin direct',
-'settings.oth.proxyPluginSystemMissing': 'Plugin direct (no system proxy)',
 'settings.oth.proxySystemMissing': 'No active OS system proxy detected. Enable your proxy client or switch to Manual mode',
 'settings.oth.proxyServerLabel': 'Proxy Server',
 'settings.oth.proxyProtocolAria': 'Proxy Protocol',
@@ -10341,7 +10328,7 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'settings.oth.maintTitle': 'Cache & Reset',
 'settings.oth.cacheLabel': 'Local Trajectory Cache',
 'settings.oth.cacheDesc': 'Clear cached step records and rescan all conversation transcripts immediately',
-'settings.oth.rebuildBtn': 'Rebuild Trajectory Cache',
+'settings.oth.rebuildBtn': 'Rebuild Cache',
 'settings.oth.rebuildingBtn': 'Rebuilding…',
 'settings.oth.rebuildingProgress': 'Rebuilding ({completed}/{total})…',
 'settings.oth.rebuildDone': 'Trajectory cache rebuilt',
@@ -10705,8 +10692,6 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'settings.str.stageTitle': 'Global Stage Colors',
 'settings.str.stageContextTitle': 'Context Stage Colors',
 'settings.str.stageQuotaTitle': 'Quota Stage Colors',
-'settings.str.stageGlobalTag': 'Global',
-'settings.str.stageGlobalHint': 'Applies everywhere: capsule, hover, overview, steps, and CLI',
 'settings.str.stageCountAria': 'Number of stages',
 'settings.str.stageCount3': '3 Stages',
 'settings.str.stageCount4': '4 Stages',
@@ -12298,9 +12283,6 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "settings.oth.proxyModeOff": "オフ",
 "settings.oth.proxyModeSystem": "システムに従う",
 "settings.oth.proxyModeManual": "手動",
-"settings.oth.proxyPluginActive": "プラグイン経由：{url}",
-"settings.oth.proxyPluginDirect": "プラグイン直結",
-"settings.oth.proxyPluginSystemMissing": "プラグイン直結（システムプロキシなし）",
 "settings.oth.proxySystemMissing": "有効なシステムプロキシが見つかりません。プロキシクライアントを確認するか手動モードを使用してください",
 "settings.oth.proxyServerLabel": "プロキシサーバー",
 "settings.oth.proxyProtocolAria": "プロキシプロトコル",
@@ -12345,7 +12327,7 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "settings.oth.maintTitle": "キャッシュと初期化",
 "settings.oth.cacheLabel": "ローカル軌跡キャッシュ",
 "settings.oth.cacheDesc": "ステップ解析キャッシュを消去し、全会話ログを直ちに再スキャンします",
-"settings.oth.rebuildBtn": "軌跡キャッシュを再構築",
+"settings.oth.rebuildBtn": 'キャッシュを再構築',
 "settings.oth.rebuildingBtn": "再構築中…",
 "settings.oth.rebuildingProgress": "再構築中 ({completed}/{total})…",
 "settings.oth.rebuildDone": "ローカル軌跡キャッシュを再構築しました",
@@ -12705,8 +12687,6 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 'settings.str.stageTitle': 'グローバル段階カラー',
 'settings.str.stageContextTitle': 'コンテキスト段階カラー',
 'settings.str.stageQuotaTitle': 'クォータ段階カラー',
-'settings.str.stageGlobalTag': '全体適用',
-'settings.str.stageGlobalHint': 'カプセル・ホバー・概要・ステップ表・CLI すべてに同期されます',
 'settings.str.stageCountAria': '段階数',
 'settings.str.stageCount3': '3段階',
 'settings.str.stageCount4': '4段階',
@@ -14298,9 +14278,6 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "settings.oth.proxyModeOff": "끄기",
 "settings.oth.proxyModeSystem": "시스템 따름",
 "settings.oth.proxyModeManual": "수동",
-"settings.oth.proxyPluginActive": "플러그인 프록시 적용: {url}",
-"settings.oth.proxyPluginDirect": "플러그인 직접 연결",
-"settings.oth.proxyPluginSystemMissing": "플러그인 직접 연결 (시스템 프록시 없음)",
 "settings.oth.proxySystemMissing": "활성화된 시스템 프록시를 찾을 수 없습니다. 프록시 앱을 확인하거나 수동 모드를 사용하세요",
 "settings.oth.proxyServerLabel": "프록시 서버",
 "settings.oth.proxyProtocolAria": "프록시 프로토콜",
@@ -14345,7 +14322,7 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "settings.oth.maintTitle": "캐시 및 초기화",
 "settings.oth.cacheLabel": "로컬 궤적 캐시",
 "settings.oth.cacheDesc": "캐시된 단계 기록을 비우고 모든 대화 기록을 즉시 다시 스캔",
-"settings.oth.rebuildBtn": "궤적 캐시 재구축",
+"settings.oth.rebuildBtn": '캐시 재구축',
 "settings.oth.rebuildingBtn": "재구축 중…",
 "settings.oth.rebuildingProgress": "재구축 중 ({completed}/{total})…",
 "settings.oth.rebuildDone": "궤적 캐시를 재구축했습니다",
@@ -14705,8 +14682,6 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 'settings.str.stageTitle': '전역 단계 색상',
 'settings.str.stageContextTitle': '컨텍스트 단계 색상',
 'settings.str.stageQuotaTitle': '할당량 단계 색상',
-'settings.str.stageGlobalTag': '전역 적용',
-'settings.str.stageGlobalHint': '캡슐·호버·개요·호출 내역·CLI 전체에 즉시 반영됩니다',
 'settings.str.stageCountAria': '단계 수',
 'settings.str.stageCount3': '3단계',
 'settings.str.stageCount4': '4단계',
@@ -16298,9 +16273,6 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "settings.oth.proxyModeOff": "Aus",
 "settings.oth.proxyModeSystem": "System",
 "settings.oth.proxyModeManual": "Manuell",
-"settings.oth.proxyPluginActive": "Plugin über Proxy: {url}",
-"settings.oth.proxyPluginDirect": "Plugin direkt",
-"settings.oth.proxyPluginSystemMissing": "Plugin direkt (kein System-Proxy)",
 "settings.oth.proxySystemMissing": "Kein aktiver System-Proxy erkannt. Proxy-Client aktivieren oder manuellen Modus wählen",
 "settings.oth.proxyServerLabel": "Proxy-Server",
 "settings.oth.proxyProtocolAria": "Proxy-Protokoll",
@@ -16345,7 +16317,7 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "settings.oth.maintTitle": "Cache & Zurücksetzen",
 "settings.oth.cacheLabel": "Lokaler Trajektorien-Cache",
 "settings.oth.cacheDesc": "Zwischengespeicherte Schritt-Datensätze leeren und alle Sitzungsprotokolle sofort neu einlesen",
-"settings.oth.rebuildBtn": "Trajektorien-Cache neu aufbauen",
+"settings.oth.rebuildBtn": 'Cache neu aufbauen',
 "settings.oth.rebuildingBtn": "Wird neu aufgebaut…",
 "settings.oth.rebuildingProgress": "Neuaufbau ({completed}/{total})…",
 "settings.oth.rebuildDone": "Trajektorien-Cache neu aufgebaut",
@@ -16705,8 +16677,6 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 'settings.str.stageTitle': 'Globale Farbstufen',
 'settings.str.stageContextTitle': 'Kontext-Farbstufen',
 'settings.str.stageQuotaTitle': 'Kontingent-Farbstufen',
-'settings.str.stageGlobalTag': 'Global',
-'settings.str.stageGlobalHint': 'Gilt überall: Kapsel, Hover, Übersicht, Tabelle und CLI',
 'settings.str.stageCountAria': 'Anzahl der Stufen',
 'settings.str.stageCount3': '3 Stufen',
 'settings.str.stageCount4': '4 Stufen',
@@ -18298,9 +18268,6 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "settings.oth.proxyModeOff": "Désactivé",
 "settings.oth.proxyModeSystem": "Système",
 "settings.oth.proxyModeManual": "Manuel",
-"settings.oth.proxyPluginActive": "Plugin via proxy : {url}",
-"settings.oth.proxyPluginDirect": "Plugin direct",
-"settings.oth.proxyPluginSystemMissing": "Plugin direct (aucun proxy système)",
 "settings.oth.proxySystemMissing": "Aucun proxy système actif détecté. Activez votre client proxy ou passez en mode manuel",
 "settings.oth.proxyServerLabel": "Serveur proxy",
 "settings.oth.proxyProtocolAria": "Protocole proxy",
@@ -18345,7 +18312,7 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "settings.oth.maintTitle": "Cache et réinitialisation",
 "settings.oth.cacheLabel": "Cache local des trajectoires",
 "settings.oth.cacheDesc": "Vide les étapes en cache et réanalyse immédiatement toutes les conversations",
-"settings.oth.rebuildBtn": "Reconstruire le cache des trajectoires",
+"settings.oth.rebuildBtn": 'Reconstruire le cache',
 "settings.oth.rebuildingBtn": "Reconstruction…",
 "settings.oth.rebuildingProgress": "Reconstruction ({completed}/{total})…",
 "settings.oth.rebuildDone": "Cache des trajectoires reconstruit",
@@ -18705,8 +18672,6 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 'settings.str.stageTitle': 'Couleurs de paliers globales',
 'settings.str.stageContextTitle': 'Paliers de contexte',
 'settings.str.stageQuotaTitle': 'Paliers de quota',
-'settings.str.stageGlobalTag': 'Global',
-'settings.str.stageGlobalHint': 'S’applique partout : capsule, survol, aperçu, étapes et CLI',
 'settings.str.stageCountAria': 'Nombre de paliers',
 'settings.str.stageCount3': '3 paliers',
 'settings.str.stageCount4': '4 paliers',
@@ -20319,9 +20284,6 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'settings.oth.proxyModeOff': 'Tắt',
 'settings.oth.proxyModeSystem': 'Theo hệ thống',
 'settings.oth.proxyModeManual': 'Thủ công',
-'settings.oth.proxyPluginActive': 'Plugin qua proxy: {url}',
-'settings.oth.proxyPluginDirect': 'Plugin trực tiếp',
-'settings.oth.proxyPluginSystemMissing': 'Plugin trực tiếp (không có proxy hệ thống)',
 'settings.oth.proxySystemMissing': 'Không tìm thấy proxy hệ thống đang hoạt động. Hãy bật ứng dụng proxy hoặc chuyển sang chế độ Thủ công',
 'settings.oth.proxyServerLabel': 'Máy chủ Proxy',
 'settings.oth.proxyProtocolAria': 'Giao thức Proxy',
@@ -20366,7 +20328,7 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'settings.oth.maintTitle': 'Cache & Đặt lại',
 'settings.oth.cacheLabel': 'Cache lịch sử cục bộ',
 'settings.oth.cacheDesc': 'Xóa cache các bước đã lưu và quét lại toàn bộ nhật ký hội thoại ngay lập tức',
-'settings.oth.rebuildBtn': 'Tạo lại Cache lịch sử',
+'settings.oth.rebuildBtn': 'Tạo lại bộ nhớ đệm',
 'settings.oth.rebuildingBtn': 'Đang tạo lại…',
 'settings.oth.rebuildingProgress': 'Đang tạo lại ({completed}/{total})…',
 'settings.oth.rebuildDone': 'Đã tạo lại cache lịch sử',
@@ -20730,8 +20692,6 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'settings.str.stageTitle': 'Màu theo mức toàn cục',
 'settings.str.stageContextTitle': 'Màu mức ngữ cảnh',
 'settings.str.stageQuotaTitle': 'Màu mức hạn mức',
-'settings.str.stageGlobalTag': 'Toàn cục',
-'settings.str.stageGlobalHint': 'Đồng bộ khắp viên nang, cửa sổ nổi, tổng quan, bảng bước và CLI',
 'settings.str.stageCountAria': 'Số bậc màu',
 'settings.str.stageCount3': '3 bậc',
 'settings.str.stageCount4': '4 bậc',
@@ -22344,9 +22304,6 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'settings.oth.proxyModeOff': 'Выкл',
 'settings.oth.proxyModeSystem': 'Системный',
 'settings.oth.proxyModeManual': 'Вручную',
-'settings.oth.proxyPluginActive': 'Плагин через прокси: {url}',
-'settings.oth.proxyPluginDirect': 'Плагин напрямую',
-'settings.oth.proxyPluginSystemMissing': 'Плагин напрямую (нет системного прокси)',
 'settings.oth.proxySystemMissing': 'Активный системный прокси не обнаружен. Включите клиент прокси или переключитесь в ручной режим',
 'settings.oth.proxyServerLabel': 'Прокси-сервер',
 'settings.oth.proxyProtocolAria': 'Протокол прокси',
@@ -22391,7 +22348,7 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'settings.oth.maintTitle': 'Кэш и сброс',
 'settings.oth.cacheLabel': 'Локальный кэш траекторий',
 'settings.oth.cacheDesc': 'Очистить кэшированные записи шагов и немедленно пересканировать все транскрипты диалогов',
-'settings.oth.rebuildBtn': 'Пересобрать кэш траекторий',
+'settings.oth.rebuildBtn': 'Перестроить кэш',
 'settings.oth.rebuildingBtn': 'Пересборка…',
 'settings.oth.rebuildingProgress': 'Пересборка ({completed}/{total})…',
 'settings.oth.rebuildDone': 'Кэш траекторий пересобран',
@@ -22755,8 +22712,6 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'settings.str.stageTitle': 'Глобальные цвета уровней',
 'settings.str.stageContextTitle': 'Уровни контекста',
 'settings.str.stageQuotaTitle': 'Уровни квоты',
-'settings.str.stageGlobalTag': 'Глобально',
-'settings.str.stageGlobalHint': 'Применяется везде: капсула, ховер, обзор, шаги и CLI',
 'settings.str.stageCountAria': 'Количество уровней',
 'settings.str.stageCount3': '3 уровня',
 'settings.str.stageCount4': '4 уровня',
@@ -24369,9 +24324,6 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'settings.oth.proxyModeOff': 'Off',
 'settings.oth.proxyModeSystem': 'Sistema',
 'settings.oth.proxyModeManual': 'Manuale',
-'settings.oth.proxyPluginActive': 'Plugin via proxy: {url}',
-'settings.oth.proxyPluginDirect': 'Plugin diretto',
-'settings.oth.proxyPluginSystemMissing': 'Plugin diretto (nessun proxy di sistema)',
 'settings.oth.proxySystemMissing': 'Nessun proxy di sistema attivo rilevato. Attiva il client proxy o passa a modalità Manuale',
 'settings.oth.proxyServerLabel': 'Server proxy',
 'settings.oth.proxyProtocolAria': 'Protocollo proxy',
@@ -24416,7 +24368,7 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'settings.oth.maintTitle': 'Cache e ripristino',
 'settings.oth.cacheLabel': 'Cache traiettorie locale',
 'settings.oth.cacheDesc': 'Svuota i passi in cache e riscansiona subito tutte le trascrizioni delle conversazioni',
-'settings.oth.rebuildBtn': 'Ricostruisci cache traiettorie',
+'settings.oth.rebuildBtn': 'Ricostruisci cache',
 'settings.oth.rebuildingBtn': 'Ricostruzione…',
 'settings.oth.rebuildingProgress': 'Ricostruzione ({completed}/{total})…',
 'settings.oth.rebuildDone': 'Cache traiettorie ricostruita',
@@ -24780,8 +24732,6 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'settings.str.stageTitle': 'Colori fasce globali',
 'settings.str.stageContextTitle': 'Colori fasce contesto',
 'settings.str.stageQuotaTitle': 'Colori fasce quota',
-'settings.str.stageGlobalTag': 'Globale',
-'settings.str.stageGlobalHint': 'Si applica ovunque: capsula, hover, panoramica, passi e CLI',
 'settings.str.stageCountAria': 'Numero di fasce',
 'settings.str.stageCount3': '3 fasce',
 'settings.str.stageCount4': '4 fasce',
@@ -70133,11 +70083,6 @@ childComponents.push(countSeg);
 const headTitle = h('span',{className: 'stage-rule-title'},[
 createSvgIcon('palette',{size: 12}),
 h('span',{text: props?.title || t('settings.str.stageTitle')}),
-h('span',{
-className: 'stage-rule-global-tag',
-text: t('settings.str.stageGlobalTag'),
-title: t('settings.str.stageGlobalHint'),
-}),
 ]);
 const headEl = h('div',{className: 'stage-rule-head'},[headTitle,countSeg.el]);
 const rowsHostEl = h('div',{className: 'stage-rule-rows'});
@@ -71648,13 +71593,6 @@ if(normalizeNetworkProxyBypass(draftBypass)!== savedBypass)return true;
 return false;
 }
 
-const pluginPillDotEl = h('span',{className: 'proxy-status-pill-dot'});
-const pluginPillTextEl = h('span',{className: 'proxy-status-pill-text'});
-const pluginPillEl = h('div',{className: 'proxy-status-pill'},[
-pluginPillDotEl,
-pluginPillTextEl,
-]);
-
 const modeLabelEl = h('span',{
 className: 'form-label',
 text: t('settings.oth.proxyModeLabel'),
@@ -71851,7 +71789,6 @@ void handleSaveDraft();
 const actionsRowEl = h('div',{className: 'proxy-actions-row'},[
 testBtn,
 saveBtn,
-pluginPillEl,
 ]);
 async function refreshRuntimeStatus(forceRefresh = false){
 if(isRefreshingSys || destroyed)return;
@@ -72014,38 +71951,11 @@ patchAttr(clearAuthBtn,'hidden',!draftAuth);
 patchAttr(bypassHintEl,'hidden',!bypassInvalid);
 patchText(bypassHintEl,bypassInvalid ? t('settings.oth.proxyErrInvalidBypass'): '');
 
-const pluginUrl = String(
-st.pluginUrl ||
-(st.pluginActive === undefined
-? activeMode === 'manual'
-? st.configuredUrl || ''
-: activeMode === 'system'
-? st.systemProxyDetected || ''
-: ''
-: '')
-).trim();
-const pluginActive =
-typeof st.pluginActive === 'boolean' ? st.pluginActive : Boolean(pluginUrl);
-let pluginTone = 'idle';
-let pluginLabel = t('settings.oth.proxyPluginDirect');
-if(pluginActive && pluginUrl){
-pluginTone = 'active';
-pluginLabel = t('settings.oth.proxyPluginActive',{url: pluginUrl});
-} else if(activeMode === 'system' && st.state === 'system_unavailable'){
-pluginTone = 'warn';
-pluginLabel = t('settings.oth.proxyPluginSystemMissing');
-}
-patchClasses(pluginPillEl,{
-'is-active': pluginTone === 'active',
-'is-warn': pluginTone === 'warn',
-});
-patchText(pluginPillTextEl,pluginLabel);
-patchAttr(pluginPillEl,'title',pluginLabel);
-
 const showManual = activeMode === 'manual';
 const showSharedConfig = activeMode !== 'off';
 patchAttr(manualGroupEl,'hidden',!showManual);
 patchAttr(bypassGroupEl,'hidden',!showSharedConfig);
+patchAttr(actionsRowEl,'hidden',!showSharedConfig);
 patchAttr(testBtn,'hidden',!showSharedConfig);
 patchAttr(saveBtn,'hidden',!showSharedConfig || !dirty);
 if(showSharedConfig){
@@ -72154,7 +72064,6 @@ testBtn,
 saveBtn,
 headerStatusEl,
 actionsRowEl,
-pluginPillEl,
 update,
 refreshLabels,
 },
@@ -76482,7 +76391,7 @@ const opts =[
 {
 value: DEFAULT_DISPLAY_CURRENCY,
 label: autoLabel,
-shortLabel: autoRateStr ? `${autoLabel} · 1 USD ≈ ${autoRateStr}` : autoLabel,
+shortLabel: autoLabel,
 subLabel: autoCaption,
 meta: autoRateStr ? `≈ ${autoRateStr}` : '',
 title: autoCaption,
@@ -76511,7 +76420,7 @@ fxStatus,
 opts.push({
 value: code,
 label,
-shortLabel: `${code} (${sym}) · 1 USD ≈ ${rateStr}`,
+shortLabel: `${code} (${sym})`,
 subLabel: caption,
 meta: `≈ ${rateStr}`,
 title: caption,
@@ -90999,7 +90908,7 @@ syncRebuildButtonState();
 }
 },
 },
-[createSvgIcon('refresh',{size: 12}),rebuildBtnText]
+[rebuildBtnText]
 );
 function syncRebuildButtonState(){
 const bgActive = Boolean(latestCacheRebuild?.active);

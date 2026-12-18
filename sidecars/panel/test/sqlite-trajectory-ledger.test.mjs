@@ -1171,7 +1171,7 @@ test('SettingsOtherTab renders live progressive cacheRebuild status, supports lo
   };
 
   assert.equal(rebuildBtn.hasAttribute('disabled'), false);
-  assert.match(rebuildBtn.textContent, /重建本地轨迹缓存/);
+  assert.match(rebuildBtn.textContent, /重建缓存/);
 
   // Click Rebuild -> foreground poll returns active progressive rebuild (17/48) after 220ms force-sync feedback minimum
   rebuildBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
@@ -1210,7 +1210,7 @@ test('SettingsOtherTab renders live progressive cacheRebuild status, supports lo
     updatedAtMs: 3000,
   });
   assert.equal(rebuildBtn.hasAttribute('disabled'), false, 'button re-enabled automatically once background rebuild finishes');
-  assert.match(rebuildBtn.textContent, /重建本地轨迹缓存/);
+  assert.match(rebuildBtn.textContent, /重建缓存/);
   assert.equal(getMaintStatusText(), '本地轨迹缓存已重建');
 });
 

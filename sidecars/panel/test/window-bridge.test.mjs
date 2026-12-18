@@ -2805,7 +2805,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       .filter((btn) => !btn.classList.contains('ctx-risk-accept-btn'));
     const exportReserveLogBtn = maintBtns.find((b) => /导出预占日志/.test(b.textContent));
     assert.ok(exportReserveLogBtn, 'Experimental quota reservation log export button rendered');
-    const rebuildBtn = maintBtns.find((b) => /重建本地轨迹缓存/.test(b.textContent));
+    const rebuildBtn = maintBtns.find((b) => /重建缓存/.test(b.textContent));
     const resetAllBtn = maintBtns.find((b) => /恢复全部默认设置/.test(b.textContent));
     rebuildBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));

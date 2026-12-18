@@ -1286,7 +1286,7 @@ export const SettingsOtherTab = defineComponent({
           }
         },
       },
-      [createSvgIcon('refresh', { size: 12 }), rebuildBtnText]
+      [rebuildBtnText]
     );
 
     function syncRebuildButtonState() {
