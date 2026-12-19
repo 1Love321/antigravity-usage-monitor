@@ -1849,6 +1849,83 @@ function writeSimpleForkConvDb(convDir, cid, trajectoryType, promptText, created
   db.close();
 }
 
+test('Desktop keeps the requested chat separate until its summary reaches SQLite (#202)', async (t) => {
+  if (!process.getBuiltinModule?.('node:sqlite')?.DatabaseSync) return t.skip('node:sqlite unavailable');
+  const root = mkdtempSync(join(tmpdir(), 'agy-pending-chat-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const oldId = 'aaaaaaaa-1111-4111-8111-111111111111';
+  const newId = 'bbbbbbbb-2222-4222-8222-222222222222';
+  const app = join(root, 'antigravity');
+  const dir = join(app, 'conversations');
+  mkdirSync(dir, { recursive: true });
+  createForkTestSummaryDb(app, [{
+    cid: oldId, title: 'Previous chat', stepCount: 2,
+    lastModifiedTime: '2026-12-01T00:00:04Z', rawSummary: null,
+  }]);
+  writeSimpleForkConvDb(dir, oldId, 4, 'Previous prompt', Date.parse('2026-12-01T00:00:00Z') / 1000);
+
+  const builder = new URL('../backend/telemetry/service.mjs', import.meta.url).href;
+  const script = `
+    const [oldId, newId] = process.argv.slice(1);
+    const { buildTelemetryPayload } = await import(${JSON.stringify(builder)});
+    const trajectorySummaries = {
+      'cccccccc-3333-4333-8333-333333333333': { summary: 'Unrelated Hub chat' },
+    };
+    let summaryCalls = 0;
+    globalThis.fetch = async (url, options) => {
+      const method = url.split('/').pop();
+      if (method === 'GetUserStatus') return Response.json({ userStatus: { email: 'dev@example.test' } });
+      if (method === 'GetAllCascadeTrajectories') {
+        summaryCalls++;
+        return Response.json({ trajectorySummaries });
+      }
+      if (method === 'GetCascadeTrajectory' && trajectorySummaries[newId] && JSON.parse(options.body).cascadeId === newId) {
+        return Response.json({ trajectory: { steps: [{
+          type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', status: 'CORTEX_STEP_STATUS_DONE',
+          metadata: { createdAt: '2026-12-02T00:00:00Z', completedAt: '2026-12-02T00:00:01Z',
+            modelUsage: { model: 'gemini-4-carbon-high', inputTokens: '500', outputTokens: '42' } },
+        }] } });
+      }
+      return Response.json({});
+    };
+    async function read(id) {
+      const { activeConversation: ac, runningConversations, conversations } = await buildTelemetryPayload(id);
+      return { id: ac.cascadeId, title: ac.title, output: ac.outputTokens, steps: ac.recentSteps.length,
+        running: runningConversations.map(c => c.cascadeId), count: conversations.length, summaryCalls };
+    }
+    const previous = await read(oldId);
+    const pending = await read(newId);
+    trajectorySummaries[newId] = { summary: 'New chat', status: 'CASCADE_RUN_STATUS_RUNNING',
+      stepCount: 1, lastModifiedTime: new Date().toISOString() };
+    const live = await read(newId.toUpperCase());
+    const automatic = await read('');
+    const resumed = await read(newId);
+    process.stdout.write(JSON.stringify({ previous, pending, live, automatic, resumed }));
+  `;
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script, oldId, newId], {
+    env: {
+      ...process.env, ANTIGRAVITY_GEMINI_DIR: root, USAGE_MONITOR_APP_DATA_DIR: app,
+      USAGE_MONITOR_DATA_DIR: join(root, 'data'), ANTIGRAVITY_LS_ADDRESS: 'test.invalid',
+    },
+  });
+  const { previous, pending, live, automatic, resumed } = JSON.parse(stdout);
+  assert.equal(previous.output, 200);
+  assert.equal(previous.summaryCalls, 0);
+  assert.equal(pending.id, newId);
+  assert.equal(pending.steps, 0);
+  assert.equal(pending.output, 0);
+  assert.equal(pending.count, 1);
+  assert.equal(live.id, newId);
+  assert.equal(live.title, 'New chat');
+  assert.equal(live.output, 42);
+  assert.equal(live.count, 2);
+  assert.deepEqual(live.running, [newId]);
+  assert.equal(automatic.id, oldId);
+  assert.equal(automatic.summaryCalls, live.summaryCalls);
+  assert.equal(resumed.id, newId);
+  assert.equal(resumed.output, 42);
+});
+
 test('standalone /fork conversations remain top-level roots instead of subagents of their fork parent', async (t) => {
   const sqliteMod =
     typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null;

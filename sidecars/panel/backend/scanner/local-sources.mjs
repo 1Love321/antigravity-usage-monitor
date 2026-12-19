@@ -582,10 +582,15 @@ function indexScanSummaries(summariesObj, sideQuestionParents) {
  *
  * @param {Record<string, object>|null|undefined} localSummariesObj
  * @param {Record<string, object>|null|undefined} hubSummariesObj
+ * @param {string} [missingId] Desktop 路由先于摘要落盘时，只补入当前窗口缺失的会话（小写 ID）。
  * @returns {Record<string, object>}
  */
-export function mergeLocalAndHubSummaries(localSummariesObj, hubSummariesObj) {
+export function mergeLocalAndHubSummaries(localSummariesObj, hubSummariesObj, missingId = '') {
   const baseObj = localSummariesObj && typeof localSummariesObj === 'object' ? localSummariesObj : {};
+  if (missingId && hubSummariesObj) {
+    const key = Object.keys(hubSummariesObj).find((id) => id.toLowerCase() === missingId);
+    return key ? { ...baseObj, [key]: hubSummariesObj[key] } : baseObj;
+  }
   const hubEntries =
     hubSummariesObj && typeof hubSummariesObj === 'object' ? Object.entries(hubSummariesObj) : [];
   if (hubEntries.length === 0) {

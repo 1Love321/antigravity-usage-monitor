@@ -94,7 +94,7 @@ import {
 } from '../proxy/system-proxy.mjs';
 import { getEffectiveHostTheme } from '../host/theme-store.mjs';
 import { getEndpointCacheStore, isTrueRemoteEndpoint } from '../upstream/endpoints.mjs';
-import { mergeLocalAndHubSummaries } from '../scanner/local-sources.mjs';
+import { mergeLocalAndHubSummaries, UUID_RE } from '../scanner/local-sources.mjs';
 import { getFxStatus } from '../pricing/fx-rates.mjs';
 import {
   getLocalCacheRebuildStatus,
@@ -361,10 +361,12 @@ async function readTelemetrySources(
     : readLocalSummarySnapshot(undefined, {
         forceRefresh: Boolean(forceQuotaRefresh && !skipRedundantSummaryForce),
       });
+  const requestedId = String(requestedConvId || '').trim().toLowerCase();
+  const missingId = !isRemote && localSummaries.available &&
+    UUID_RE.test(requestedId) && !localSummaries.byId.has(requestedId) ? requestedId : '';
+  const needsHub = !localSummaries.available || endpoint?.isLocalVsCode || missingId;
   const [allTrajRes, officialQuotaInfo, contextModelCatalog] = await Promise.all([
-    localSummaries.available && !endpoint?.isLocalVsCode
-      ? Promise.resolve(null)
-      : callLsRpc('GetAllCascadeTrajectories', {}, 5000, endpoint).catch(() => ({})),
+    needsHub ? callLsRpc('GetAllCascadeTrajectories', {}, 5000, endpoint).catch(() => ({})) : null,
     userStatus
       ? getOfficialQuotaSummary(forceQuotaRefresh, currentAccountName, endpoint)
       : !isRemote && lsRuntimeEndpoint.addr !== 'test.invalid'
@@ -384,7 +386,7 @@ async function readTelemetrySources(
         : '';
 
   const mergedSummariesObj = localSummaries.available
-    ? mergeLocalAndHubSummaries(localSummaries.summariesObj, allTrajRes?.trajectorySummaries)
+    ? mergeLocalAndHubSummaries(localSummaries.summariesObj, allTrajRes?.trajectorySummaries, missingId)
     : allTrajRes?.trajectorySummaries || {};
   const sessions = await enumerateAndSyncConversations({
     summariesObj: mergedSummariesObj,
